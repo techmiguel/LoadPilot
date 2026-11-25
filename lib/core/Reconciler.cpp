@@ -1,10 +1,11 @@
 #include "Reconciler.h"
 
 namespace {
-// Lo que ejecuta el relé coincide con lo enviado. Un "encender durante T" que ya caducó (relé apagado)
-// es el final natural del temporizador, no una anulación manual.
+// Lo que ejecuta el relé coincide con lo enviado. Para "encender durante T" el relé informa del tiempo
+// restante (no del original), y si ya caducó está apagado: ninguna de las dos cosas es anulación manual.
 bool matches(const Action& running, const Action& sent) {
-  return running == sent || (sent.type == ActionType::OnFor && running.type == ActionType::Off);
+  if (sent.type == ActionType::OnFor) return running.type == ActionType::OnFor || running.type == ActionType::Off;
+  return running == sent;
 }
 bool due(uint32_t nowMs, uint32_t atMs) { return int32_t(nowMs - atMs) >= 0; }  // seguro ante la vuelta de millis()
 }  // namespace

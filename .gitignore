@@ -2,3 +2,5 @@
 .vscode/
 # Capturas del monitor serie (datos de la instalación)
 logs/
+# Credenciales locales: nunca a Git (plantilla en include/secrets.example.h)
+include/secrets.h

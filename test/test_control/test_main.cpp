@@ -145,8 +145,11 @@ void test_expired_on_for_is_not_manual() {
   Reconciler rec;
   Action a[1] = {Action::onFor(600)};
   rec.tick(link, 1, a, 0);
-  link.running[0] = Action::off();  // el temporizador del relé terminó
+  link.running[0] = Action::onFor(570);  // el relé informa del tiempo restante, no del original
   rec.tick(link, 1, a, 31 * S);
+  TEST_ASSERT_FALSE(rec.isManual(0));
+  link.running[0] = Action::off();  // el temporizador del relé terminó
+  rec.tick(link, 1, a, 62 * S);
   TEST_ASSERT_FALSE(rec.isManual(0));
 }
 
