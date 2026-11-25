@@ -24,7 +24,8 @@ void Safety::apply(const RelayConfig* cfgs, uint8_t n, const Decision* in, const
     const RelayConfig& c = cfgs[i];
     Command cmd{in[i].action, in[i].rule, in[i].rule >= 0 ? Reason::Rule : Reason::Default};
 
-    if (critical_ && !c.essential && energized(cmd.action)) {
+    // Aunque la regla ya pida apagar: así el tiempo mínimo encendido no puede retenerlo con batería crítica.
+    if (critical_ && !c.essential) {
       cmd.action = Action::off();
       cmd.reason = Reason::BatteryProtection;
     }
