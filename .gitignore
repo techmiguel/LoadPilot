@@ -1,0 +1,4 @@
+.pio/
+.vscode/
+# Capturas del monitor serie (datos de la instalación)
+logs/
