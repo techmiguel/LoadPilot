@@ -306,6 +306,11 @@ Cada fase termina con algo que funciona y un criterio de terminado comprobable.
 
 **Terminado cuando:** ante cada intención el relé real responde, y un cambio manual se detecta y respeta.
 
+> Estado F2 (rama `f2-relays`): driver y digest hechos. En hardware: el D1 Mini llega al relé por el punto
+> de acceso del móvil (no aísla clientes), `/api/status` responde en 40–80 ms y quedan 48 KB de RAM libre.
+> Pendiente: probar las órdenes (lo hace el usuario a mano) y la autenticación digest con contraseña real
+> (el relé de pruebas no tiene contraseña de administrador).
+
 ### F3 · Firmware del maestro en el D1 Mini
 - App con reparto de tiempo cooperativo (sin bloqueos largos), Wi-Fi AP+STA, hora NTP.
 - Configuración y estado de SOC persistentes en LittleFS.
