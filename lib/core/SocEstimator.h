@@ -1,0 +1,47 @@
+// SOC combinado (ADR 0013): conteo de carga con la corriente del inversor, recalibrado con la tensión.
+//  - Arranque: si no hay SOC guardado, parte de la estimación por tensión.
+//  - Cada lectura: integra la corriente (Ah) sobre la capacidad.
+//  - Batería llena (tensión alta y corriente de carga baja sostenidas): fuerza 100 %.
+//  - En reposo (corriente casi nula sostenida): se acerca poco a poco a la estimación por tensión,
+//    que entonces es más fiable; así el error del conteo no crece sin límite.
+// C++ puro: el tiempo llega como parámetro (ms monotónicos).
+#pragma once
+#include <stdint.h>
+
+#include "InverterDriver.h"
+
+// Fuera de la clase: GCC no acepta una struct anidada con inicializadores como argumento por defecto.
+struct SocConfig {
+  float capacityAh = 100;        // WattCycle 24 V 100 Ah
+  float fullVoltageV = 28.4f;    // por encima, con poca corriente, se considera llena (bulk 29,2 / flot. 28,6)
+  float fullCurrentA = 3;        // corriente de carga por debajo de la cual "ya no admite más"
+  uint32_t fullHoldMs = 5 * 60 * 1000UL;
+  float restCurrentA = 1.5f;     // |I| por debajo = reposo (la corriente llega en A enteros)
+  uint32_t restHoldMs = 15 * 60 * 1000UL;
+  float restBlend = 0.02f;       // fracción de la diferencia con la tensión corregida por lectura en reposo
+  uint32_t maxStepMs = 60 * 1000UL;  // un hueco sin lecturas no se integra más de esto
+};
+
+class SocEstimator {
+ public:
+  using Config = SocConfig;
+
+  explicit SocEstimator(const Config& cfg = Config()) : cfg_(cfg) {}
+
+  // Restaura un SOC guardado (NAN = desconocido: se inicializará por tensión).
+  void restore(float socPct) { soc_ = socPct; }
+
+  // Procesa una lectura válida del inversor. Devuelve el SOC combinado (NAN si aún no hay datos).
+  float update(const InverterState& s, uint32_t nowMs);
+
+  float soc() const { return soc_; }
+  float voltageSoc() const { return voltageSoc_; }  // última estimación solo por tensión
+  bool isFull() const { return full_; }
+
+ private:
+  Config cfg_;
+  float soc_ = NAN, voltageSoc_ = NAN;
+  bool started_ = false, full_ = false;
+  uint32_t lastMs_ = 0, fullSinceMs_ = 0, restSinceMs_ = 0;
+  bool fullCandidate_ = false, restCandidate_ = false;
+};

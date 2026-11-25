@@ -291,8 +291,10 @@ Cada fase termina con algo que funciona y un criterio de terminado comprobable.
 - `SocEstimator` combinado (tensión + conteo) con pruebas.
 - Motor de reglas: condiciones, histéresis, confirmación, acciones, plantillas.
 - Capa de seguridad y reconciliador (con un `RelayLink` simulado).
-- Validación de configuración y esquema versionado.
+- Validación de configuración. (El esquema JSON versionado pasa a F3, junto al almacén de configuración.)
 - Simulador de escenarios de 24 h / 7 días.
+
+> Estado F1: hecho en la rama `f1-core` (37 pruebas en PC). Falta ampliar escenarios a 7 días con FV.
 
 **Terminado cuando:** las pruebas native cubren cada plantilla y protección, y el escenario "apagón de
 12 h con SOC bajando" produce exactamente las acciones esperadas.

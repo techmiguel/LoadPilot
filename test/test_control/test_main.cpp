@@ -1,0 +1,196 @@
+// Pruebas de la capa de seguridad, el reconciliador y un escenario completo (plan §4.3, §3.2).
+#include <unity.h>
+
+#include "Controller.h"
+#include "SimDriver.h"
+#include "SimRelay.h"
+#include "Templates.h"
+
+void setUp() {}
+void tearDown() {}
+
+namespace {
+constexpr uint32_t S = 1000, MIN = 60 * S, H = 60 * MIN;
+
+SystemState soc(float pct) {
+  SystemState s;
+  s.inv.gridVoltageV = 0;
+  s.socPct = pct;
+  return s;
+}
+RelayConfig fixed(Action a, bool essential = false, float watts = 100) {
+  RelayConfig c;
+  c.defaultAction = a;
+  c.essential = essential;
+  c.nominalW = watts;
+  return c;
+}
+Decision want(Action a) { return {a, -1}; }
+}  // namespace
+
+// ---------- Seguridad ----------
+
+void test_battery_protection_spares_essentials_and_has_hysteresis() {
+  RelayConfig cfg[2] = {fixed(Action::on(), true), fixed(Action::on(), false)};
+  Decision in[2] = {want(Action::on()), want(Action::on())};
+  Command out[2];
+  SafetyConfig sc;
+  sc.staggerS = 0;
+  Safety safety(sc);
+  safety.apply(cfg, 2, in, soc(50), 0, out);
+  TEST_ASSERT_TRUE(energized(out[1].action));
+  safety.apply(cfg, 2, in, soc(19), 1 * S, out);
+  TEST_ASSERT_TRUE(energized(out[0].action));  // esencial: sigue
+  TEST_ASSERT_FALSE(energized(out[1].action));
+  TEST_ASSERT_EQUAL(int(Reason::BatteryProtection), int(out[1].reason));
+  safety.apply(cfg, 2, in, soc(23), 2 * S, out);  // dentro de la histéresis (libera con > 25 %)
+  TEST_ASSERT_FALSE(energized(out[1].action));
+  safety.apply(cfg, 2, in, soc(26), 3 * S, out);
+  TEST_ASSERT_TRUE(energized(out[1].action));
+}
+
+void test_min_off_time_delays_restart() {
+  RelayConfig cfg[1] = {fixed(Action::on())};
+  cfg[0].minOffS = 180;
+  Command out[1];
+  Safety safety;
+  Decision on[1] = {want(Action::on())}, off[1] = {want(Action::off())};
+  safety.apply(cfg, 1, on, soc(80), 0, out);
+  safety.apply(cfg, 1, off, soc(80), 10 * S, out);
+  safety.apply(cfg, 1, on, soc(80), 60 * S, out);  // solo 50 s apagado
+  TEST_ASSERT_EQUAL(int(Reason::MinOffTime), int(out[0].reason));
+  TEST_ASSERT_FALSE(energized(out[0].action));
+  safety.apply(cfg, 1, on, soc(80), 200 * S, out);  // 190 s apagado
+  TEST_ASSERT_TRUE(energized(out[0].action));
+}
+
+void test_min_on_time_holds_but_battery_protection_overrides() {
+  RelayConfig cfg[1] = {fixed(Action::on())};
+  cfg[0].minOnS = 600;
+  Command out[1];
+  Safety safety;
+  Decision on[1] = {want(Action::on())}, off[1] = {want(Action::off())};
+  safety.apply(cfg, 1, on, soc(80), 0, out);
+  safety.apply(cfg, 1, off, soc(80), 60 * S, out);
+  TEST_ASSERT_EQUAL(int(Reason::MinOnTime), int(out[0].reason));
+  TEST_ASSERT_TRUE(energized(out[0].action));
+  safety.apply(cfg, 1, off, soc(10), 61 * S, out);  // batería crítica: apaga ya
+  TEST_ASSERT_FALSE(energized(out[0].action));
+}
+
+void test_staggered_start_and_power_limit() {
+  RelayConfig cfg[3] = {fixed(Action::on(), false, 1500), fixed(Action::on(), false, 1000),
+                        fixed(Action::on(), false, 1000)};
+  Decision in[3] = {want(Action::on()), want(Action::on()), want(Action::on())};
+  Command out[3];
+  Safety safety;  // escalonado 10 s, límite 3000 W
+  safety.apply(cfg, 3, in, soc(80), 0, out);
+  TEST_ASSERT_TRUE(energized(out[0].action));
+  TEST_ASSERT_EQUAL(int(Reason::Stagger), int(out[1].reason));
+  TEST_ASSERT_EQUAL(int(Reason::Stagger), int(out[2].reason));
+  safety.apply(cfg, 3, in, soc(80), 11 * S, out);
+  TEST_ASSERT_TRUE(energized(out[1].action));
+  safety.apply(cfg, 3, in, soc(80), 22 * S, out);  // 1500 + 1000 + 1000 > 3000
+  TEST_ASSERT_EQUAL(int(Reason::PowerLimit), int(out[2].reason));
+}
+
+// ---------- Reconciliador ----------
+
+void test_sends_only_on_change() {
+  SimRelay link;
+  Reconciler rec;
+  Action a[1] = {Action::cycle(3600, 10800)};
+  for (uint32_t t = 0; t < 10 * MIN; t += 5 * S) rec.tick(link, 1, a, t);
+  TEST_ASSERT_EQUAL_UINT32(1, link.applyCount[0]);  // reenviar la rutina la reiniciaría
+  a[0] = Action::on();
+  rec.tick(link, 1, a, 11 * MIN);
+  TEST_ASSERT_EQUAL_UINT32(2, link.applyCount[0]);
+}
+
+void test_retries_with_backoff_when_offline() {
+  SimRelay link;
+  link.online[0] = false;
+  Reconciler rec;
+  Action a[1] = {Action::on()};
+  rec.tick(link, 1, a, 0);
+  TEST_ASSERT_FALSE(rec.isReachable(0));
+  link.online[0] = true;
+  rec.tick(link, 1, a, 2 * S);  // aún dentro de la espera (5 s)
+  TEST_ASSERT_EQUAL_UINT32(0, link.applyCount[0]);
+  rec.tick(link, 1, a, 6 * S);
+  TEST_ASSERT_EQUAL_UINT32(1, link.applyCount[0]);
+  TEST_ASSERT_TRUE(rec.isReachable(0));
+}
+
+void test_manual_override_is_respected_then_expires() {
+  SimRelay link;
+  ReconcilerConfig rc;
+  rc.overrideS = 3600;
+  Reconciler rec(rc);
+  Action a[1] = {Action::off()};
+  rec.tick(link, 1, a, 0);
+  link.running[0] = Action::on();  // alguien lo enciende desde la web del relé
+  rec.tick(link, 1, a, 31 * S);    // siguiente consulta: lo detecta
+  TEST_ASSERT_TRUE(rec.isManual(0));
+  TEST_ASSERT_TRUE(rec.isEnergized(0));
+  rec.tick(link, 1, a, 30 * MIN);
+  TEST_ASSERT_EQUAL(int(ActionType::On), int(link.running[0].type));  // respetado
+  rec.tick(link, 1, a, 31 * S + H);
+  TEST_ASSERT_FALSE(rec.isManual(0));
+  TEST_ASSERT_EQUAL(int(ActionType::Off), int(link.running[0].type));  // el maestro retoma
+}
+
+void test_expired_on_for_is_not_manual() {
+  SimRelay link;
+  Reconciler rec;
+  Action a[1] = {Action::onFor(600)};
+  rec.tick(link, 1, a, 0);
+  link.running[0] = Action::off();  // el temporizador del relé terminó
+  rec.tick(link, 1, a, 31 * S);
+  TEST_ASSERT_FALSE(rec.isManual(0));
+}
+
+// ---------- Escenario completo ----------
+
+// Apagón de 6 h de noche con la nevera y una bomba solar, y vuelta de la red.
+void test_scenario_night_outage() {
+  SimDriver inv;
+  inv.gridOn = false;
+  inv.loadW = 400;
+  inv.socPct = 60;
+  SimRelay link;
+  RelayConfig cfg[2] = {
+      templates::essentialRationing("Nevera", Action::cycle(3600, 10800), Action::cycle(3600, 18000), 40),
+      templates::solarSurplus("Bomba", 800, 800, 60)};
+  Controller ctl(link);
+  ctl.setRelays(cfg, 2);
+
+  bool sawAustere = false;
+  for (uint32_t t = 0; t <= 8 * H; t += 5 * S) {
+    if (t == 6 * H) inv.gridOn = true;
+    inv.step(5);
+    SystemState s;
+    inv.read(s.inv);
+    s.socPct = inv.socPct;
+    ctl.tick(s, t);
+    if (link.running[0] == Action::cycle(3600, 18000)) sawAustere = true;
+    TEST_ASSERT_EQUAL(int(ActionType::Off), int(link.running[1].type));  // de noche la bomba no arranca
+  }
+  TEST_ASSERT_TRUE(sawAustere);                                      // el SOC cruzó el 40 %
+  TEST_ASSERT_EQUAL(int(ActionType::On), int(link.running[0].type));  // volvió la red: encendida
+  TEST_ASSERT_EQUAL_UINT32(3, link.applyCount[0]);                   // normal, austera, encendida: sin repeticiones
+}
+
+int main(int, char**) {
+  UNITY_BEGIN();
+  RUN_TEST(test_battery_protection_spares_essentials_and_has_hysteresis);
+  RUN_TEST(test_min_off_time_delays_restart);
+  RUN_TEST(test_min_on_time_holds_but_battery_protection_overrides);
+  RUN_TEST(test_staggered_start_and_power_limit);
+  RUN_TEST(test_sends_only_on_change);
+  RUN_TEST(test_retries_with_backoff_when_offline);
+  RUN_TEST(test_manual_override_is_respected_then_expires);
+  RUN_TEST(test_expired_on_for_is_not_manual);
+  RUN_TEST(test_scenario_night_outage);
+  return UNITY_END();
+}

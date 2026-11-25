@@ -1,0 +1,95 @@
+// Motor de reglas (plan §4). C++ puro, tamaños fijos (sin memoria dinámica, apto para ESP8266).
+// Cada relé tiene reglas ordenadas: manda la primera cuyas condiciones se cumplen todas; si ninguna,
+// la acción por defecto. El resultado es una INTENCIÓN que el relé ejecuta por sí mismo (ADR 0006).
+#pragma once
+#include <stdint.h>
+
+#include "InverterDriver.h"
+
+constexpr uint8_t MAX_RELAYS = 8;      // límite del D1 Mini (ADR 0015)
+constexpr uint8_t MAX_RULES = 6;       // por relé
+constexpr uint8_t MAX_CONDITIONS = 3;  // por regla (se combinan con Y)
+
+// Foto del sistema que ven las reglas.
+struct SystemState {
+  InverterState inv;
+  float socPct = NAN;         // SOC combinado (SocEstimator), no el del inversor
+  int16_t minuteOfDay = -1;   // 0..1439; -1 = hora desconocida (ADR 0010)
+
+  // shortcut: red presente si su tensión supera 80 V; registro 4502 aún sin validar (docs/inverters/sumry.md).
+  bool gridPresent() const { return !isnan(inv.gridVoltageV) && inv.gridVoltageV > 80; }
+};
+
+enum class Var : uint8_t {
+  Grid,        // 1 = hay red
+  Soc,         // %
+  BatteryV,    // V
+  PvW,         // W
+  PvSurplusW,  // FV - consumo, sumando el consumo nominal del propio relé si está encendido
+  LoadW,       // W
+  TimeOfDay,   // franja [value, value2) en minutos del día; admite cruzar medianoche
+  Alarm,       // 1 = alguna alarma del inversor
+};
+
+enum class Op : uint8_t { Lt, Gt, Is, InWindow };
+
+struct Condition {
+  Var var = Var::Grid;
+  Op op = Op::Is;
+  float value = 0;     // Lt/Gt: umbral · Is: 1 sí / 0 no · InWindow: inicio (min)
+  float value2 = 0;    // Lt/Gt: histéresis (≥ 0) · InWindow: fin (min)
+  uint16_t holdS = 0;  // segundos que debe mantenerse el cambio antes de aceptarlo (en ambos sentidos)
+};
+
+enum class ActionType : uint8_t { Off, On, Cycle, OnFor };
+
+struct Action {
+  ActionType type = ActionType::Off;
+  uint32_t onS = 0;   // Cycle: fase encendida · OnFor: duración máxima
+  uint32_t offS = 0;  // Cycle: fase apagada
+  bool operator==(const Action& o) const { return type == o.type && onS == o.onS && offS == o.offS; }
+  bool operator!=(const Action& o) const { return !(*this == o); }
+  static Action off() { return {ActionType::Off, 0, 0}; }
+  static Action on() { return {ActionType::On, 0, 0}; }
+  static Action cycle(uint32_t onS, uint32_t offS) { return {ActionType::Cycle, onS, offS}; }
+  static Action onFor(uint32_t s) { return {ActionType::OnFor, s, 0}; }
+};
+
+struct Rule {
+  Condition cond[MAX_CONDITIONS];
+  uint8_t nCond = 0;
+  Action action;
+};
+
+struct RelayConfig {
+  char name[16] = "";
+  Rule rules[MAX_RULES];
+  uint8_t nRules = 0;
+  Action defaultAction;
+  bool essential = false;   // la protección de batería no lo apaga (plan §4.3)
+  float nominalW = 0;       // consumo aproximado; para excedente FV y límite de potencia
+  uint32_t minOnS = 0, minOffS = 0;
+};
+
+struct Decision {
+  Action action;
+  int8_t rule = -1;  // índice de la regla que manda; -1 = acción por defecto
+};
+
+// Estado de evaluación de un relé (histéresis y confirmaciones). Se reinicia si cambia su configuración.
+class RelayRules {
+ public:
+  // relayOn: si el relé está encendido ahora (para el excedente FV). nowMs: tiempo monotónico.
+  Decision evaluate(const RelayConfig& cfg, const SystemState& s, bool relayOn, uint32_t nowMs);
+  void reset() { *this = RelayRules(); }
+
+ private:
+  struct CondState {
+    bool latched = false, pending = false;
+    uint32_t sinceMs = 0;
+  };
+  CondState st_[MAX_RULES][MAX_CONDITIONS];
+  bool initialized_ = false;
+  bool step(const Condition& c, CondState& st, const SystemState& s, const RelayConfig& cfg, bool relayOn,
+            uint32_t nowMs);
+};

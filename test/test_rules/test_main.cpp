@@ -1,0 +1,155 @@
+// Pruebas del motor de reglas y las plantillas (plan §4).
+#include <unity.h>
+
+#include "Rules.h"
+#include "Templates.h"
+
+void setUp() {}
+void tearDown() {}
+
+namespace {
+constexpr uint32_t S = 1000, MIN = 60 * S, H = 60 * MIN;
+
+SystemState state(bool grid, float soc, float pvW = 0, float loadW = 300, int16_t minute = -1) {
+  SystemState s;
+  s.inv.gridVoltageV = grid ? 120 : 0;
+  s.inv.pvPowerW = pvW;
+  s.inv.loadPowerW = loadW;
+  s.socPct = soc;
+  s.minuteOfDay = minute;
+  return s;
+}
+
+void assertAction(const Action& expected, const Decision& d) {
+  TEST_ASSERT_EQUAL(int(expected.type), int(d.action.type));
+  TEST_ASSERT_EQUAL_UINT32(expected.onS, d.action.onS);
+  TEST_ASSERT_EQUAL_UINT32(expected.offS, d.action.offS);
+}
+
+const Action NORMAL = Action::cycle(1 * 3600, 3 * 3600);
+const Action AUSTERE = Action::cycle(1 * 3600, 5 * 3600);
+}  // namespace
+
+// El ejemplo del usuario: se va la luz -> rutina 1/3; SOC < 40 % -> 1/5; vuelve la luz -> encendido.
+void test_fridge_scenario() {
+  RelayConfig cfg = templates::essentialRationing("Nevera", NORMAL, AUSTERE, 40);
+  RelayRules rr;
+  uint32_t t = 0;
+  assertAction(Action::on(), rr.evaluate(cfg, state(true, 90), true, t));
+
+  t += S;  // se va la luz: hasta 30 s de confirmación sigue encendida
+  assertAction(Action::on(), rr.evaluate(cfg, state(false, 90), true, t));
+  t += 31 * S;
+  Decision d = rr.evaluate(cfg, state(false, 90), true, t);
+  assertAction(NORMAL, d);
+  TEST_ASSERT_EQUAL(2, d.rule);
+
+  t += 3 * H;  // SOC baja a 39 %: tras 60 s pasa a la rutina austera
+  rr.evaluate(cfg, state(false, 39), true, t);
+  t += 61 * S;
+  d = rr.evaluate(cfg, state(false, 39), true, t);
+  assertAction(AUSTERE, d);
+  TEST_ASSERT_EQUAL(1, d.rule);
+
+  t += 10 * MIN;  // 42 % está dentro de la histéresis (sale con > 45 %): sigue austera
+  rr.evaluate(cfg, state(false, 42), true, t);
+  t += 2 * MIN;
+  assertAction(AUSTERE, rr.evaluate(cfg, state(false, 42), true, t));
+
+  t += MIN;  // vuelve la luz
+  rr.evaluate(cfg, state(true, 42), true, t);
+  t += 31 * S;
+  assertAction(Action::on(), rr.evaluate(cfg, state(true, 42), true, t));
+}
+
+void test_short_grid_flicker_is_ignored() {
+  RelayConfig cfg = templates::essentialRationing("Nevera", NORMAL, AUSTERE, 40);
+  RelayRules rr;
+  rr.evaluate(cfg, state(true, 80), true, 0);
+  rr.evaluate(cfg, state(false, 80), true, 1 * S);
+  assertAction(Action::on(), rr.evaluate(cfg, state(false, 80), true, 10 * S));
+  assertAction(Action::on(), rr.evaluate(cfg, state(true, 80), true, 11 * S));  // volvió antes de 30 s
+  assertAction(Action::on(), rr.evaluate(cfg, state(true, 80), true, 60 * S));
+}
+
+void test_first_evaluation_needs_no_confirmation() {
+  // Al arrancar el maestro en pleno apagón decide en el acto.
+  RelayConfig cfg = templates::essentialRationing("Nevera", NORMAL, AUSTERE, 40);
+  RelayRules rr;
+  assertAction(AUSTERE, rr.evaluate(cfg, state(false, 30), false, 0));
+}
+
+void test_unknown_soc_does_not_trigger_low_soc_rule() {
+  RelayConfig cfg = templates::essentialRationing("Nevera", NORMAL, AUSTERE, 40);
+  RelayRules rr;
+  assertAction(NORMAL, rr.evaluate(cfg, state(false, NAN), false, 0));
+}
+
+void test_solar_surplus_counts_own_load() {
+  // 1500 W FV, 300 W de consumo: sobran 1200 W > 800 W -> enciende tras 120 s.
+  RelayConfig cfg = templates::solarSurplus("Bomba", 800, 800, 60);
+  RelayRules rr;
+  assertAction(Action::off(), rr.evaluate(cfg, state(false, 80, 0, 300), false, 0));
+  rr.evaluate(cfg, state(false, 80, 1500, 300), false, 1 * S);
+  assertAction(Action::on(), rr.evaluate(cfg, state(false, 80, 1500, 300), false, 122 * S));
+  // Ya encendida, el consumo sube a 1100 W: el excedente "real" sigue siendo 1200 W -> no oscila.
+  assertAction(Action::on(), rr.evaluate(cfg, state(false, 80, 1500, 1100), true, 10 * MIN));
+  // Se nubla: 700 W FV -> 700 - 1100 + 800 = 400 W < 600 W (800 - 200 de histéresis) -> apaga tras 120 s.
+  rr.evaluate(cfg, state(false, 80, 700, 1100), true, 11 * MIN);
+  assertAction(Action::off(), rr.evaluate(cfg, state(false, 80, 700, 1100), true, 14 * MIN));
+}
+
+void test_solar_surplus_respects_soc_minimum() {
+  RelayConfig cfg = templates::solarSurplus("Bomba", 800, 800, 60);
+  RelayRules rr;
+  assertAction(Action::off(), rr.evaluate(cfg, state(false, 50, 3000, 300), false, 0));
+}
+
+void test_schedule_window_across_midnight_and_unknown_time() {
+  RelayConfig cfg = templates::scheduleIf("Patio", 22 * 60, 6 * 60, 50);
+  RelayRules a, b, c, d;
+  assertAction(Action::on(), a.evaluate(cfg, state(false, 80, 0, 300, 23 * 60), false, 0));
+  assertAction(Action::on(), b.evaluate(cfg, state(false, 80, 0, 300, 5 * 60), false, 0));
+  assertAction(Action::off(), c.evaluate(cfg, state(false, 80, 0, 300, 12 * 60), false, 0));
+  assertAction(Action::off(), d.evaluate(cfg, state(false, 80, 0, 300, -1), false, 0));  // sin hora: no
+}
+
+void test_grid_only() {
+  RelayConfig cfg = templates::gridOnly("Horno");
+  RelayRules rr;
+  assertAction(Action::off(), rr.evaluate(cfg, state(false, 100), false, 0));
+  RelayRules rr2;
+  assertAction(Action::on(), rr2.evaluate(cfg, state(true, 10), false, 0));
+}
+
+void test_first_matching_rule_wins_and_default_applies() {
+  RelayConfig cfg;
+  cfg.defaultAction = Action::onFor(600);
+  cfg.nRules = 2;
+  cfg.rules[0].nCond = 1;
+  cfg.rules[0].cond[0] = {Var::Soc, Op::Lt, 20, 0, 0};
+  cfg.rules[0].action = Action::off();
+  cfg.rules[1].nCond = 1;
+  cfg.rules[1].cond[0] = {Var::Soc, Op::Lt, 50, 0, 0};
+  cfg.rules[1].action = Action::cycle(600, 600);
+  RelayRules a, b, c;
+  assertAction(Action::off(), a.evaluate(cfg, state(false, 10), false, 0));
+  assertAction(Action::cycle(600, 600), b.evaluate(cfg, state(false, 30), false, 0));
+  Decision d = c.evaluate(cfg, state(false, 80), false, 0);
+  assertAction(Action::onFor(600), d);
+  TEST_ASSERT_EQUAL(-1, d.rule);
+}
+
+int main(int, char**) {
+  UNITY_BEGIN();
+  RUN_TEST(test_fridge_scenario);
+  RUN_TEST(test_short_grid_flicker_is_ignored);
+  RUN_TEST(test_first_evaluation_needs_no_confirmation);
+  RUN_TEST(test_unknown_soc_does_not_trigger_low_soc_rule);
+  RUN_TEST(test_solar_surplus_counts_own_load);
+  RUN_TEST(test_solar_surplus_respects_soc_minimum);
+  RUN_TEST(test_schedule_window_across_midnight_and_unknown_time);
+  RUN_TEST(test_grid_only);
+  RUN_TEST(test_first_matching_rule_wins_and_default_applies);
+  return UNITY_END();
+}

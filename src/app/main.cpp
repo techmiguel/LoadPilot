@@ -4,6 +4,7 @@
 #include <SoftwareSerial.h>
 #include "BatterySoc.h"
 #include "SimDriver.h"
+#include "SocEstimator.h"
 #include "SumryDriver.h"
 #include "modbus_ro.h"
 
@@ -18,13 +19,16 @@ InverterDriver& inverter = sumry;
 constexpr uint32_t PERIOD_MS = 5000;
 #endif
 
+SocEstimator soc;  // shortcut: arranca por tensión en cada reinicio; se guardará en flash en F3
+
 void printState(const InverterState& s) {
   Serial.printf("modo=%s red=%.1fV/%.1fHz FV=%.0fW(%.1fV) carga=%.0fW/%.0fVA(%.0f%%) "
-                "bat=%.1fV %+.1fA SOCinv=%.0f%% SOCest=%.0f%% sal=%.1fV T=%.0fC alarmas=0x%X fallo=%u modoCrudo=%u\n",
+                "bat=%.1fV %+.1fA SOCinv=%.0f%% SOCtension=%.0f%% SOC=%.1f%% sal=%.1fV T=%.0fC "
+                "alarmas=0x%X fallo=%u modoCrudo=%u\n",
                 toString(s.mode), s.gridVoltageV, s.gridFrequencyHz, s.pvPowerW, s.pvVoltageV, s.loadPowerW,
                 s.loadApparentVA, s.loadPercent, s.batteryVoltageV, s.batteryCurrentA, s.batterySocPct,
-                socLfp24(s.batteryVoltageV, s.batteryCurrentA),
-                s.outputVoltageV, s.temperatureC, s.alarms, s.vendorFault, s.vendorMode);
+                soc.voltageSoc(), soc.soc(), s.outputVoltageV, s.temperatureC, s.alarms, s.vendorFault,
+                s.vendorMode);
 }
 
 void setup() {
@@ -54,7 +58,11 @@ void loop() {
   hour = fmodf(hour + 0.25f, 24);
 #endif
   InverterState s;
-  if (inverter.read(s)) printState(s);
-  else Serial.println("sin respuesta del inversor");
+  if (inverter.read(s)) {
+    soc.update(s, millis());
+    printState(s);
+  } else {
+    Serial.println("sin respuesta del inversor");
+  }
   delay(PERIOD_MS);
 }
