@@ -10,18 +10,21 @@
 
 #include "InverterDriver.h"
 
+// Fuera de la clase: GCC no acepta una struct anidada con inicializadores como argumento por defecto.
+struct SocConfig {
+  float capacityAh = 100;        // WattCycle 24 V 100 Ah
+  float fullVoltageV = 28.4f;    // por encima, con poca corriente, se considera llena (bulk 29,2 / flot. 28,6)
+  float fullCurrentA = 3;        // corriente de carga por debajo de la cual "ya no admite más"
+  uint32_t fullHoldMs = 5 * 60 * 1000UL;
+  float restCurrentA = 1.5f;     // |I| por debajo = reposo (la corriente llega en A enteros)
+  uint32_t restHoldMs = 15 * 60 * 1000UL;
+  float restBlend = 0.02f;       // fracción de la diferencia con la tensión corregida por lectura en reposo
+  uint32_t maxStepMs = 60 * 1000UL;  // un hueco sin lecturas no se integra más de esto
+};
+
 class SocEstimator {
  public:
-  struct Config {
-    float capacityAh = 100;        // WattCycle 24 V 100 Ah
-    float fullVoltageV = 28.4f;    // por encima, con poca corriente, se considera llena (bulk 29,2 / flot. 28,6)
-    float fullCurrentA = 3;        // corriente de carga por debajo de la cual "ya no admite más"
-    uint32_t fullHoldMs = 5 * 60 * 1000UL;
-    float restCurrentA = 1.5f;     // |I| por debajo = reposo (la corriente llega en A enteros)
-    uint32_t restHoldMs = 15 * 60 * 1000UL;
-    float restBlend = 0.02f;       // fracción de la diferencia con la tensión corregida por lectura en reposo
-    uint32_t maxStepMs = 60 * 1000UL;  // un hueco sin lecturas no se integra más de esto
-  };
+  using Config = SocConfig;
 
   explicit SocEstimator(const Config& cfg = Config()) : cfg_(cfg) {}
 
