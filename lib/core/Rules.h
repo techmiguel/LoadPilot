@@ -6,7 +6,11 @@
 
 #include "InverterDriver.h"
 
-constexpr uint8_t MAX_RELAYS = 8;      // límite del D1 Mini (ADR 0015)
+// Por placa: el D1 Mini compila con LP_MAX_RELAYS=4 (RAM, ADR 0015); el resto, 8.
+#ifndef LP_MAX_RELAYS
+#define LP_MAX_RELAYS 8
+#endif
+constexpr uint8_t MAX_RELAYS = LP_MAX_RELAYS;
 constexpr uint8_t MAX_RULES = 6;       // por relé
 constexpr uint8_t MAX_CONDITIONS = 3;  // por regla (se combinan con Y)
 constexpr uint16_t SHORT_HOLD_S = 300;  // confirmaciones de hasta 5 min: filtran parpadeos; más largas miden duraciones

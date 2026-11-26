@@ -2,6 +2,15 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones [SemVer](https://semver.org/lang/es/).
 
+## [Sin publicar] · 0.2.1
+### Añadido
+- Plantilla esencial: "empezar por la fase apagada" al irse la red (casa: 3 h apagado, 1 h encendido).
+- Mensajes del maestro también por el USB (TX por software en GPIO1, libre tras el intercambio de UART).
+### Corregido
+- Sin memoria con Telegram conectado (~5 KB libres): la web y Telegram dejaban de responder tras usar el relé.
+  Ahora ~12 KB: 4 relés como máximo en el D1 Mini, registro de 1 KB, TLS de 2 KB con reanudación de sesión.
+- Tras un reinicio, las esperas largas (> 5 min) se cumplen enteras en vez de darse por cumplidas.
+
 ## [Sin publicar] · F6 OTA por Telegram
 ### Añadido
 - Enviar el .bin al bot + /actualizar: descarga por trozos (MFLN 4 KB), solo imágenes con la marca

@@ -9,7 +9,8 @@
 #include "SocEstimator.h"
 #include "WebApi.h"
 
-extern LogBuffer<2048> LOG;
+constexpr size_t LOG_SIZE = 1024;  // últimos mensajes servidos en /log (RAM del D1 Mini)
+extern LogBuffer<LOG_SIZE> LOG;
 extern ESP8266WebServer web;
 extern AppConfig cfg;
 extern RelayConfig relayCfg[MAX_RELAYS];
@@ -37,6 +38,7 @@ void buildStatusView(StatusView& v);
 
 // Telegram (F6): llamar en cada vuelta; los avisos salen de historyEvent().
 void telegramLoop();
+bool telegramOpen();
 extern const char LP_FW_MARKER[];  // "LOADPILOT-FW:<placa>:<versión>" (telegram.cpp)
 void telegramNotify(const Event& e);
 

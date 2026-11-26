@@ -5,7 +5,10 @@
 class SimRelay : public RelayLink {
  public:
   Action running[MAX_RELAYS];
-  bool online[MAX_RELAYS] = {true, true, true, true, true, true, true, true};
+  bool online[MAX_RELAYS];
+  SimRelay() {
+    for (bool& o : online) o = true;
+  }
   uint32_t applyCount[MAX_RELAYS] = {};
 
   bool apply(uint8_t i, const Action& a) override {

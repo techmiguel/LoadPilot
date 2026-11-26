@@ -145,9 +145,16 @@ String handle(const String& text) {
 
 }  // namespace
 
+bool telegramOpen() { return bot.isOpen(); }
+
 void telegramLoop() {
   if (!bot.enabled()) return;
+  bool wasOpen = bot.isOpen();
+  uint32_t before = ESP.getFreeHeap(), t0 = millis();
   bot.loop(handle, onDocument);
+  if (wasOpen != bot.isOpen() || millis() - t0 > 2000)  // memoria y tiempo al abrir/cerrar la conexión TLS
+    LOG.printf("# telegram: conexion %s · %lu ms · heap %u -> %u\n", bot.isOpen() ? "abierta" : "cerrada",
+               (unsigned long)(millis() - t0), before, ESP.getFreeHeap());
   static String shown;  // registrar cada error nuevo una sola vez
   if (bot.lastError() != shown) {
     shown = bot.lastError();

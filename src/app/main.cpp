@@ -7,6 +7,7 @@
 #include <ESP8266WebServer.h>
 #include <ESP8266WiFi.h>
 #include <ESP8266mDNS.h>
+#include <SoftwareSerial.h>
 #include <TZ.h>
 #include <time.h>
 
@@ -39,15 +40,25 @@ constexpr char SOC_PATH[] = "/soc.txt";
 
 // Inversor por la UART hardware intercambiada (Serial.swap): RX = D7 (GPIO13), TX = D8 (GPIO15). Frente a
 // SoftwareSerial ahorra ~10,5 KB de RAM y no depende de interrupciones por flanco con el Wi-Fi activo (ADR 0017).
-// Los mensajes salen por Serial1 = D4 (solo TX) y por la web (/). Con el simulado, por el USB.
+// Los mensajes salen por Serial1 = D4, por la web (/log) y por el USB: tras el intercambio, el pin TX del USB
+// (GPIO1) queda libre y se usa con un puerto por software solo de transmisión (sin interrupciones de recepción).
+// Con el simulado, por el USB normal.
 #ifdef USE_SIM
 SimDriver sim;
 InverterDriver& inverter = sim;
-LogBuffer<2048> LOG(Serial);
+LogBuffer<LOG_SIZE> LOG(Serial);
 #else
 SumryDriver sumry(Serial);
 InverterDriver& inverter = sumry;
-LogBuffer<2048> LOG(Serial1);
+EspSoftwareSerial::UART usbLog;
+struct Tee : Print {  // escribe en dos salidas a la vez
+  size_t write(uint8_t c) override {
+    Serial1.write(c);
+    usbLog.write(c);
+    return 1;
+  }
+} logOut;
+LogBuffer<LOG_SIZE> LOG(logOut);
 #endif
 ESP8266WebServer web(80);  // rutas en history_web.cpp
 
@@ -144,6 +155,7 @@ void setup() {
   Serial.begin(2400);  // 8N1
   Serial.swap();       // a partir de aquí Serial habla con el inversor, no con el USB
   Serial1.begin(115200);
+  usbLog.begin(115200, SWSERIAL_8N1, -1, 1);  // solo TX, en GPIO1 = TX del USB
 #endif
   delay(500);
   uint32_t boots = bootguard::begin();

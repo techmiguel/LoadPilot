@@ -8,7 +8,10 @@
 
 namespace {
 constexpr char HOST[] = "api.telegram.org";
-constexpr uint32_t POLL_MS = 15000;
+constexpr uint32_t POLL_MS = 30000;
+// Conexión persistente: reconectar en cada consulta tardaba 4–14 s con el bucle parado y acababa en reinicios del
+// watchdog (medido en placa). Para que quepa en el D1 Mini se reducen búferes (2 KB de TLS, ver ensureConnected).
+constexpr uint32_t KEEP_OPEN_MS = 60000;  // solo para close(), que hoy no se usa
 constexpr uint32_t IO_TIMEOUT_MS = 5000;
 constexpr size_t MAX_BODY = 3000;  // respuestas de getUpdates con limit=3; más grande = se descarta
 
@@ -51,15 +54,20 @@ TelegramBot::TelegramBot(const char* token, const char* csv) : token_(token ? to
 
 bool TelegramBot::ensureConnected() {
   if (tls_ && tls_->connected()) return true;
+  release();  // conexión caída: se descarta el cliente entero (su destructor libera la memoria TLS)
   if (WiFi.status() != WL_CONNECTED || int32_t(millis() - nextConnectMs_) < 0) return false;
   time_t now = time(nullptr);
   if (now < 1700000000) return false;  // sin hora no se puede validar el certificado
   if (!ca_) ca_ = new BearSSL::X509List(TELEGRAM_ROOT_CA);
-  if (!tls_) tls_ = new BearSSL::WiFiClientSecure();
+  tls_ = new BearSSL::WiFiClientSecure();
   tls_->setTrustAnchors(ca_);
   tls_->setX509Time(now);
-  tls_->setBufferSizes(4096, 512);  // medido en tools_net: ~15 KB de RAM durante TLS
+  // 2 KB de recepción (MFLN) ahorran RAM frente a 4 KB; si Telegram no lo aceptara, se vuelve a 4 KB.
+  tls_->setBufferSizes(rxBuffer_, 512);
   tls_->setTimeout(IO_TIMEOUT_MS);
+  // Reanudación de sesión: tras el primer saludo completo, los siguientes evitan el cálculo criptográfico pesado
+  // (~1,5 s sin ceder la CPU, que con reconexiones frecuentes acababa disparando el watchdog).
+  tls_->setSession(&session_);
   if (tls_->connect(HOST, 443)) {
     backoffS_ = 0;
     return true;
@@ -67,6 +75,8 @@ bool TelegramBot::ensureConnected() {
   char err[96];
   tls_->getLastSSLError(err, sizeof err);
   lastError_ = String("TLS: ") + err;
+  release();
+  if (rxBuffer_ < 4096) rxBuffer_ = 4096;  // por si el servidor no admite fragmentos de 2 KB
   backoffS_ = backoffS_ ? min<uint32_t>(backoffS_ * 2, 600) : 30;  // de 30 s a 10 min
   nextConnectMs_ = millis() + backoffS_ * 1000UL;
   return false;
@@ -192,6 +202,19 @@ void TelegramBot::notify(const String& text) {
   qCount_++;
 }
 
+void TelegramBot::close() {
+  if (tls_ && millis() - lastActivityMs_ > KEEP_OPEN_MS) release();
+}
+
+// stop() no devuelve los búferes de BearSSL en este núcleo (medido: la memoria libre caía a <1 KB al reconectar):
+// hay que destruir el cliente.
+void TelegramBot::release() {
+  if (!tls_) return;
+  tls_->stop();
+  delete tls_;
+  tls_ = nullptr;
+}
+
 bool TelegramBot::send(const String& text) {
   bool ok = true;
   for (uint8_t i = 0; i < nChats_; i++) ok = sendTo(chats_[i], text) && ok;
@@ -223,6 +246,7 @@ void TelegramBot::poll(Handler handler, DocHandler docHandler) {
     String reply;
     if (!d.isNull()) reply = docHandler ? docHandler(d["file_id"] | "", d["file_name"] | "", d["file_size"] | 0UL) : "";
     else reply = handler(u["message"]["text"] | "");
+    lastActivityMs_ = millis();
     if (reply.length()) sendTo(chat, reply);
   }
 }

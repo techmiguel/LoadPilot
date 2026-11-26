@@ -1,7 +1,7 @@
 // Cliente mínimo de la API de bots de Telegram para el ESP8266 (ADR 0011).
 //  - TLS validando el certificado con la raíz de TelegramCa.h (necesita la hora: se espera a NTP).
-//  - Conexión persistente (keep-alive): el saludo TLS cuesta ~1,8 s y ~15 KB de RAM; no se repite en cada consulta.
-//  - Consulta de mensajes cada 15 s (sin espera larga: el ESP8266 tiene un solo hilo).
+//  - Conexión persistente con reanudación de sesión; búfer de recepción de 2 KB (MFLN) para que quepa en el D1 Mini.
+//  - Consulta de mensajes cada 20 s (sin espera larga: el ESP8266 tiene un solo hilo).
 //  - Solo atiende a los chats autorizados; los demás se registran (para poder autorizarlos) y se ignoran.
 //  - Avisos en cola (máx. 8) que se envían a todos los chats autorizados cuando hay conexión.
 #pragma once
@@ -26,6 +26,7 @@ class TelegramBot {
   bool send(const String& text);        // mensaje inmediato a todos los chats autorizados
   void notify(const String& text);      // aviso a todos los chats autorizados
   const String& lastError() const { return lastError_; }
+  bool isOpen() const { return tls_ != nullptr; }  // conexión TLS reservada (diagnóstico de memoria)
 
  private:
   bool ensureConnected();
@@ -39,14 +40,18 @@ class TelegramBot {
   int request(const char* method, const String& path, const String& body, String& resp);
   bool sendTo(long long chat, const String& text);
   void poll(Handler handler, DocHandler docHandler);
+  void close();    // cierra la conexión si no hubo actividad reciente
+  void release();  // destruye el cliente TLS y libera su memoria
 
   const char* token_;
   long long chats_[MAX_CHATS] = {};
   uint8_t nChats_ = 0;
   BearSSL::WiFiClientSecure* tls_ = nullptr;
   BearSSL::X509List* ca_ = nullptr;
+  BearSSL::Session session_;  // se conserva entre conexiones (reanudación TLS)
+  uint16_t rxBuffer_ = 2048;
   long long offset_ = 0;
-  uint32_t nextPollMs_ = 0, nextConnectMs_ = 0, backoffS_ = 0;
+  uint32_t nextPollMs_ = 0, nextConnectMs_ = 0, backoffS_ = 0, lastActivityMs_ = 0;
   String queue_[QUEUE];
   uint8_t qHead_ = 0, qCount_ = 0;
   String lastError_;
