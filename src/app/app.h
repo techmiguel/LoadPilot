@@ -37,6 +37,7 @@ void buildStatusView(StatusView& v);
 
 // Telegram (F6): llamar en cada vuelta; los avisos salen de historyEvent().
 void telegramLoop();
+extern const char LP_FW_MARKER[];  // "LOADPILOT-FW:<placa>:<versión>" (telegram.cpp)
 void telegramNotify(const Event& e);
 
 // Rutas web: / registro, /api/status, /api/history, /api/events, /api/config (solo lectura por ahora).

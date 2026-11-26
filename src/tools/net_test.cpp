@@ -14,6 +14,8 @@
 #include "secrets.example.h"
 #endif
 
+constexpr char HOST_TG[] = "api.telegram.org";
+
 void setup() {
   Serial.begin(115200);
   delay(500);
@@ -53,6 +55,19 @@ void setup() {
       tls.getLastSSLError(err, sizeof err);
       Serial.printf("# error TLS: %s\n", err);
     }
+  }
+
+  // Para la OTA por Telegram: ¿acepta Telegram fragmentos TLS de 4 KB (MFLN)? Si no, hacen falta 16 KB de recepción.
+  bool mfln = BearSSL::WiFiClientSecure::probeMaxFragmentLength(HOST_TG, 443, 4096);
+  Serial.printf("# MFLN 4096 en %s: %s\n", HOST_TG, mfln ? "SI" : "NO");
+  {
+    uint32_t before = ESP.getFreeHeap();
+    BearSSL::WiFiClientSecure big;
+    big.setInsecure();
+    big.setBufferSizes(16384, 512);
+    bool ok = big.connect(HOST_TG, 443);
+    Serial.printf("# TLS con 16 KB de recepcion: %s · usa %u · heap libre %u · bloque %u\n", ok ? "OK" : "FALLO",
+                  before - ESP.getFreeHeap(), ESP.getFreeHeap(), ESP.getMaxFreeBlockSize());
   }
 
   if (MDNS.begin("loadpilot-test")) {

@@ -3,6 +3,7 @@
 //   /estado                         resumen del sistema
 //   /forzar <relé> on|off [tiempo]  fuerza un relé (tiempo: 30m, 2h, 90 = minutos; por defecto 2 h; máx. 24 h)
 //   /liberar <relé>                 devuelve el relé a sus reglas
+//   /actualizar                     instala el firmware .bin enviado antes al bot (OTA, ADR 0016)
 //   /ayuda                          lista de órdenes
 // <relé> es su número (1, 2…) o el principio de su nombre, sin distinguir mayúsculas.
 #pragma once
@@ -11,7 +12,7 @@
 #include "History.h"
 #include "WebApi.h"
 
-enum class TgCmd : uint8_t { Help, Status, Force, Release, Unknown };
+enum class TgCmd : uint8_t { Help, Status, Force, Release, Update, Unknown };
 
 struct TgRequest {
   TgCmd cmd = TgCmd::Unknown;

@@ -147,7 +147,7 @@ void setup() {
 #endif
   delay(500);
   uint32_t boots = bootguard::begin();
-  LOG.printf("\nLoadPilot %s · %s · reinicio: %s · arranques seguidos: %u\n", LOADPILOT_VERSION, inverter.name(),
+  LOG.printf("\n%s · %s · reinicio: %s · arranques seguidos: %u\n", LP_FW_MARKER, inverter.name(),
                 ESP.getResetReason().c_str(), boots);
   setupWifi();
   setupOta();
@@ -269,8 +269,8 @@ void loop() {
     healthy = true;
     bootguard::markHealthy();
   }
+  telegramLoop();  // también en modo seguro: permite instalar otro firmware a distancia
   if (safeMode) return;
-  telegramLoop();
 
   static uint32_t lastRead = 0, lastSave = 0, lastSummary = 0;
   static float savedSoc = NAN;

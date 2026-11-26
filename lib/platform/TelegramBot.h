@@ -12,19 +12,33 @@ class TelegramBot {
  public:
   // Respuesta a un mensaje de un chat autorizado ("" = no responder).
   using Handler = String (*)(const String& text);
+  // Mensaje con fichero adjunto (p. ej. un firmware .bin). Devuelve la respuesta ("" = no responder).
+  using DocHandler = String (*)(const String& fileId, const String& fileName, uint32_t size);
+  // Recibe los datos de una descarga por trozos; false = abortar.
+  using Sink = bool (*)(const uint8_t* data, size_t n, void* ctx);
   static constexpr uint8_t MAX_CHATS = 4, QUEUE = 8;
 
   TelegramBot(const char* token, const char* allowedChatsCsv);
   bool enabled() const { return token_[0] && nChats_; }
-  void loop(Handler handler);           // llamar en cada vuelta de loop()
+  void loop(Handler handler, DocHandler docHandler = nullptr);  // llamar en cada vuelta de loop()
+  // Descarga un fichero recibido por el bot (máx. 20 MB según Telegram) hacia `sink`. 200 = completo.
+  int download(const String& fileId, Sink sink, void* ctx);
+  bool send(const String& text);        // mensaje inmediato a todos los chats autorizados
   void notify(const String& text);      // aviso a todos los chats autorizados
   const String& lastError() const { return lastError_; }
 
  private:
   bool ensureConnected();
+  struct Response {
+    size_t length = 0;
+    bool chunked = false, close = false;
+  };
+  int begin(const char* method, const String& fullPath, const String& body, Response& r);
+  size_t readExact(uint8_t* buf, size_t n);
+  bool readBody(const Response& r, Sink sink, void* ctx);
   int request(const char* method, const String& path, const String& body, String& resp);
   bool sendTo(long long chat, const String& text);
-  void poll(Handler handler);
+  void poll(Handler handler, DocHandler docHandler);
 
   const char* token_;
   long long chats_[MAX_CHATS] = {};

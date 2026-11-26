@@ -72,11 +72,12 @@ bool TelegramBot::ensureConnected() {
   return false;
 }
 
-int TelegramBot::request(const char* method, const String& path, const String& body, String& resp) {
+// Envía la petición y lee la línea de estado y las cabeceras. Devuelve el código HTTP (<0 = error de conexión).
+int TelegramBot::begin(const char* method, const String& fullPath, const String& body, Response& r) {
   if (!ensureConnected()) return -1;
   String req;
   req.reserve(220 + body.length());
-  req = String(method) + " /bot" + token_ + path + " HTTP/1.1\r\nHost: " + HOST + "\r\nConnection: keep-alive\r\n";
+  req = String(method) + " " + fullPath + " HTTP/1.1\r\nHost: " + HOST + "\r\nConnection: keep-alive\r\n";
   if (body.length()) req += "Content-Type: application/json\r\nContent-Length: " + String(body.length()) + "\r\n";
   req += "\r\n";
   req += body;
@@ -86,52 +87,93 @@ int TelegramBot::request(const char* method, const String& path, const String& b
   }
   String status = tls_->readStringUntil('\n');  // "HTTP/1.1 200 OK"
   int code = status.substring(9, 12).toInt();
-  size_t length = 0;
-  bool chunked = false, close = false;
+  r = Response();
   for (;;) {  // cabeceras
     String h = tls_->readStringUntil('\n');
     h.trim();
     if (!h.length()) break;
     h.toLowerCase();
-    if (h.startsWith("content-length:")) length = h.substring(15).toInt();
-    if (h.startsWith("transfer-encoding:") && h.indexOf("chunked") > 0) chunked = true;
-    if (h.startsWith("connection:") && h.indexOf("close") > 0) close = true;
+    if (h.startsWith("content-length:")) r.length = h.substring(15).toInt();
+    if (h.startsWith("transfer-encoding:") && h.indexOf("chunked") > 0) r.chunked = true;
+    if (h.startsWith("connection:") && h.indexOf("close") > 0) r.close = true;
   }
-  resp = "";
-  if (chunked) {
+  if (code <= 0) tls_->stop();
+  return code > 0 ? code : -4;
+}
+
+// Lee n bytes exactos (o hasta que se corte), con espera máxima entre trozos.
+size_t TelegramBot::readExact(uint8_t* buf, size_t n) {
+  size_t got = 0;
+  uint32_t last = millis();
+  while (got < n && millis() - last < IO_TIMEOUT_MS) {
+    int k = tls_->read(buf + got, n - got);
+    if (k > 0) {
+      got += k;
+      last = millis();
+    } else {
+      if (!tls_->connected() && !tls_->available()) break;
+      yield();
+    }
+  }
+  return got;
+}
+
+// Cuerpo de la respuesta en trozos hacia `sink` (false = abortar). Admite Content-Length y chunked.
+bool TelegramBot::readBody(const Response& r, Sink sink, void* ctx) {
+  uint8_t buf[256];
+  auto pump = [&](size_t n) {
+    while (n) {
+      size_t k = readExact(buf, n < sizeof buf ? n : sizeof buf);
+      if (!k || !sink(buf, k, ctx)) return false;
+      n -= k;
+    }
+    return true;
+  };
+  bool ok = true;
+  if (r.chunked) {
     for (;;) {
       size_t n = strtoul(tls_->readStringUntil('\n').c_str(), nullptr, 16);
       if (!n) {
         tls_->readStringUntil('\n');
         break;
       }
-      for (size_t i = 0; i < n; i++) {
-        int c = tls_->read();
-        uint32_t t0 = millis();
-        while (c < 0 && millis() - t0 < IO_TIMEOUT_MS && tls_->connected()) {
-          yield();
-          c = tls_->read();
-        }
-        if (c < 0) return -3;
-        if (resp.length() < MAX_BODY) resp += char(c);
-      }
+      if (!(ok = pump(n))) break;
       tls_->readStringUntil('\n');
     }
   } else {
-    uint32_t t0 = millis();
-    while (resp.length() < length && millis() - t0 < IO_TIMEOUT_MS) {
-      int c = tls_->read();
-      if (c < 0) {
-        if (!tls_->connected()) break;
-        yield();
-        continue;
-      }
-      if (resp.length() < MAX_BODY) resp += char(c);
-      else length--;  // se descarta lo que no cabe, pero se consume
-    }
+    ok = pump(r.length);
   }
-  if (close || code <= 0) tls_->stop();
-  return code > 0 ? code : -4;
+  if (!ok || r.close) tls_->stop();  // a medio leer, la conexión ya no sirve
+  return ok;
+}
+
+int TelegramBot::request(const char* method, const String& path, const String& body, String& resp) {
+  Response r;
+  int code = begin(method, String("/bot") + token_ + path, body, r);
+  if (code <= 0) return code;
+  resp = "";
+  bool ok = readBody(r, [](const uint8_t* d, size_t n, void* ctx) {
+    String& s = *static_cast<String*>(ctx);
+    for (size_t i = 0; i < n && s.length() < MAX_BODY; i++) s += char(d[i]);  // lo que no cabe se consume y descarta
+    return true;
+  }, &resp);
+  return ok ? code : -3;
+}
+
+int TelegramBot::download(const String& fileId, Sink sink, void* ctx) {
+  String resp;
+  if (request("GET", "/getFile?file_id=" + fileId, "", resp) != 200) return -10;
+  JsonDocument doc;
+  if (deserializeJson(doc, resp)) return -11;
+  const char* path = doc["result"]["file_path"] | "";
+  if (!*path) return -12;
+  Response r;
+  int code = begin("GET", String("/file/bot") + token_ + "/" + path, "", r);
+  if (code != 200) {
+    if (code > 0) readBody(r, [](const uint8_t*, size_t, void*) { return true; }, nullptr);
+    return code;
+  }
+  return readBody(r, sink, ctx) ? 200 : -13;
 }
 
 bool TelegramBot::sendTo(long long chat, const String& text) {
@@ -150,41 +192,50 @@ void TelegramBot::notify(const String& text) {
   qCount_++;
 }
 
-void TelegramBot::poll(Handler handler) {
+bool TelegramBot::send(const String& text) {
+  bool ok = true;
+  for (uint8_t i = 0; i < nChats_; i++) ok = sendTo(chats_[i], text) && ok;
+  return ok;
+}
+
+void TelegramBot::poll(Handler handler, DocHandler docHandler) {
   String resp;
   if (request("GET", "/getUpdates?offset=" + i64(offset_) + "&timeout=0&limit=3", "", resp) != 200) return;
   JsonDocument filter;
   filter["result"][0]["update_id"] = true;
   filter["result"][0]["message"]["chat"]["id"] = true;
   filter["result"][0]["message"]["text"] = true;
+  filter["result"][0]["message"]["document"]["file_id"] = true;
+  filter["result"][0]["message"]["document"]["file_name"] = true;
+  filter["result"][0]["message"]["document"]["file_size"] = true;
   JsonDocument doc;
   if (deserializeJson(doc, resp, DeserializationOption::Filter(filter))) return;
   for (JsonObject u : doc["result"].as<JsonArray>()) {
     offset_ = (u["update_id"] | 0LL) + 1;  // confirmado: Telegram no lo vuelve a entregar
     long long chat = u["message"]["chat"]["id"] | 0LL;
-    const char* text = u["message"]["text"] | "";
     bool allowed = false;
     for (uint8_t i = 0; i < nChats_; i++) allowed |= chats_[i] == chat;
     if (!allowed) {
       lastError_ = "mensaje de un chat no autorizado: " + i64(chat) + " (añádelo a LP_TG_CHATS si es tuyo)";
       continue;
     }
-    String reply = handler(text);
+    JsonObject d = u["message"]["document"];
+    String reply;
+    if (!d.isNull()) reply = docHandler ? docHandler(d["file_id"] | "", d["file_name"] | "", d["file_size"] | 0UL) : "";
+    else reply = handler(u["message"]["text"] | "");
     if (reply.length()) sendTo(chat, reply);
   }
 }
 
-void TelegramBot::loop(Handler handler) {
+void TelegramBot::loop(Handler handler, DocHandler docHandler) {
   if (!enabled()) return;
   while (qCount_ && ensureConnected()) {  // avisos pendientes primero
-    bool ok = true;
-    for (uint8_t i = 0; i < nChats_; i++) ok = sendTo(chats_[i], queue_[qHead_]) && ok;
-    if (!ok) break;  // se reintenta en la próxima vuelta
+    if (!send(queue_[qHead_])) break;    // se reintenta en la próxima vuelta
     queue_[qHead_] = String();
     qHead_ = (qHead_ + 1) % QUEUE;
     qCount_--;
   }
   if (int32_t(millis() - nextPollMs_) < 0) return;
   nextPollMs_ = millis() + POLL_MS;
-  poll(handler);
+  poll(handler, docHandler);
 }
