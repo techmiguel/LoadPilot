@@ -56,6 +56,7 @@ pio run -e d1mini -t uploadfs
 pio run -e d1mini -t upload
 ```
 Los mensajes del maestro se leen en `http://<maestro>/` (el USB ya no los muestra, ver [cableado](docs/hardware.md)).
+Estado en `/api/status`; historial en `/api/history` y `/api/events` (CSV). Ver [arquitectura](docs/ARCHITECTURE.md).
 
 Pruebas del núcleo (necesitan `gcc`; en Windows, [MSYS2](https://www.msys2.org/)). La CI de GitHub las
 ejecuta en cada cambio:

@@ -60,6 +60,28 @@ Ficheros en LittleFS: `/config.json` (se sube desde `data/` con `pio run -e d1mi
 
 **Regla de memoria:** la pila principal del ESP8266 es de 4 KB: nada grande en la pila (ADR 0017).
 
+## Historial y API web (F4/F5)
+
+| Pieza | Dónde | Qué hace |
+|---|---|---|
+| `MinuteAggregator`, `Sample` | `lib/core/History.*` | Media por minuto (20 bytes por muestra); sin hora real, marca `TIME_UPTIME_FLAG` |
+| `Event` | `lib/core/History.*` | Cambio de relé con motivo y regla, red, inversor, anulación manual, batería crítica, arranque |
+| `RecordRing` | `lib/core/History.*` | Anillo de registros con cabecera en un fichero (`BlockFile`); se reinicia si la cabecera no cuadra |
+| `LittleFsBlockFile` | `lib/platform/` | `BlockFile` sobre LittleFS |
+| `encodeStatus`, CSV | `lib/core/WebApi.*` | JSON de estado (NaN → null) y CSV de muestras y eventos |
+| Rutas | `src/app/history_web.cpp` | Ver tabla de la API |
+
+Capacidad: 10 080 muestras (7 días, ~197 KB) y 2000 eventos (~31 KB) en `/hist_samples.bin` y
+`/hist_events.bin`. Se escriben por lotes cada 10 min o al llenarse el búfer (≤ 10 min de pérdida, ADR 0014).
+
+| Ruta | Respuesta |
+|---|---|
+| `GET /` | Últimos 2 KB de mensajes (texto) |
+| `GET /api/status` | Estado: inversor, SOC (combinado, tensión, inversor), relés con acción, motivo y regla |
+| `GET /api/history[?last=N]` | CSV de muestras por minuto |
+| `GET /api/events[?last=N]` | CSV de eventos |
+| `GET /api/config` | Configuración actual (JSON, sin secretos) |
+
 ## Pruebas en PC (`pio test -e native`)
 
 | Suite | Qué cubre |

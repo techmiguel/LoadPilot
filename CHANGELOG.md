@@ -2,6 +2,13 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones [SemVer](https://semver.org/lang/es/).
 
+## [Sin publicar] · F4/F5 Historial y API web
+### Añadido
+- Historial: media por minuto (`Sample`, 20 bytes) y eventos con motivo (`Event`) en anillos de 7 días sobre
+  LittleFS, escritos por lotes cada 10 min.
+- API web de lectura: `/api/status` (JSON), `/api/history` y `/api/events` (CSV, `?last=N`), `/api/config`.
+- Pruebas en PC del historial y de los formatos de la API.
+
 ## [Sin publicar] · F2 Relés y F3 Firmware del maestro
 ### Añadido
 - F2: `SmartReleHttp` con autenticación digest; `tools_relay`; credenciales en `include/secrets.h`.
