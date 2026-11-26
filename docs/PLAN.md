@@ -349,8 +349,8 @@ ni cables.
 
 ### F6 · Telegram
 
-> Estado: bot hecho (órdenes, avisos, forzar relés) con pruebas en PC; TLS con validación de certificado probado
-> en la placa. Falta: token y chat reales, y la OTA por Telegram.
+> Estado: bot funcionando en la placa (@LoadPilotCu_bot): aviso de arranque, /start y /estado verificados con el
+> chat real; 7 min de carga con TLS sin reinicios. Falta: probar /forzar con el control activo y la OTA por Telegram.
 - Bot con lista blanca, alertas y comandos de §6; memoria TLS medida en el D1 Mini.
 - OTA remota: recibir el `.bin`, confirmar con `/actualizar`, descargar por HTTPS e instalar (§6b).
 
