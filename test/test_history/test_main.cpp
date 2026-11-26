@@ -41,6 +41,7 @@ SystemState st(float batV, float batA, float loadW, float soc, bool grid = false
   s.inv.loadPowerW = loadW;
   s.inv.pvPowerW = 0;
   s.inv.gridVoltageV = grid ? 120 : 0;
+  s.inv.gridFrequencyHz = grid ? 60 : 0;
   s.inv.mode = grid ? WorkMode::Bypass : WorkMode::Battery;
   s.socPct = soc;
   return s;
@@ -145,6 +146,7 @@ void test_minute_marks_inverter_loss_and_grid() {
   TEST_ASSERT_TRUE(agg.add(st(26.5f, 2, 300, 80, true), true, 0, 60, false, out));
   TEST_ASSERT_EQUAL_UINT8(0x08 | 0x01, out.flags);
   TEST_ASSERT_EQUAL_UINT16(1200, out.gridDv);
+  TEST_ASSERT_EQUAL_UINT16(600, out.gridDHz);
 }
 
 void test_wall_time_arrival_closes_minute() {

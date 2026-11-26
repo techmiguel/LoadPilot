@@ -61,8 +61,12 @@ input[type=checkbox]{width:auto;margin:0 8px 0 0;vertical-align:-2px}
 .rcfg{border-top:1px solid var(--ln);margin-top:18px;padding-top:4px}
 .rcfg .btn{width:auto;padding:9px 14px;font-size:13px}
 .row{display:flex;gap:8px}.row .btn{flex:1}
-svg.chart{width:100%;height:auto;display:block}.axis{stroke:var(--ln)}.lbl{fill:var(--mu);font-size:14px}
-.leg{font-size:12px;color:var(--mu2);text-align:center;margin-top:6px}
+.ch{margin-top:20px}.chh{display:flex;justify-content:space-between;align-items:baseline}
+.chh small{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--mu)}
+.chh span{font-size:20px;font-weight:300;font-variant-numeric:tabular-nums}
+svg.c{width:100%;height:84px;display:block;margin-top:6px;overflow:visible}
+.chs{margin:4px 0 0;font-size:12px;color:var(--mu2);font-variant-numeric:tabular-nums}
+.xax{display:flex;justify-content:space-between;margin-top:16px;font-size:11px;color:var(--mu);font-variant-numeric:tabular-nums}
 .ev{display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--ln);font-size:14px}.ev:first-child{border:0}
 .ev time{flex:none;width:92px;color:var(--mu2);font-size:13px;font-variant-numeric:tabular-nums}
 .foot{display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:22px;font-size:12px;color:var(--mu);text-align:center}
@@ -103,9 +107,13 @@ a{color:var(--mu2)}
 <button class="btn ghost" onclick="force('release')">Volver a las reglas</button>
 </section>
 
-<section class="sh" id="sh-hi"><div class="grab"></div><h2>Últimas 24 h</h2><p class="sub"></p>
-<svg class="chart" id="chart" viewBox="0 0 600 220" role="img" aria-label="Batería y consumo de las últimas 24 horas"></svg>
-<div class="leg"><span style="color:var(--g1)">━</span> batería (%) · <span style="color:var(--mu)">━</span> consumo (W) · <a href="api/history">CSV</a></div>
+<section class="sh" id="sh-hi"><div class="grab"></div><h2>Últimas 24 h</h2><p class="sub" id="hisub"></p>
+<div class="ch"><div class="chh"><small>Red</small><span id="v-grid"></span></div><svg class="c" id="c-grid" viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Red y frecuencia"></svg><p class="chs" id="s-grid"></p></div>
+<div class="ch" id="b-pv"><div class="chh"><small>Solar</small><span id="v-pv"></span></div><svg class="c" id="c-pv" viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Potencia solar"></svg><p class="chs" id="s-pv"></p></div>
+<div class="ch"><div class="chh"><small>Batería</small><span id="v-soc"></span></div><svg class="c" id="c-soc" viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Nivel de batería"></svg><p class="chs" id="s-soc"></p></div>
+<div class="ch"><div class="chh"><small>Salida</small><span id="v-load"></span></div><svg class="c" id="c-load" viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Potencia de salida"></svg><p class="chs" id="s-load"></p></div>
+<div class="xax"><span id="x0"></span><span id="x1"></span><span>ahora</span></div>
+<p class="sub" style="margin-top:14px"><a href="api/history">Descargar CSV</a></p>
 </section>
 
 <section class="sh" id="sh-ev"><div class="grab"></div><h2>Eventos</h2><p class="sub"><a href="api/events">Descargar CSV</a></p>
@@ -166,19 +174,55 @@ async function force(a){if(await post('api/force',{relay:sel,action:a,minutes:12
 function openSheet(k){closeSheet();$('ov').classList.add('open');$('sh-'+k).classList.add('open');
  if(k==='hi')chart();if(k==='ev')events();if(k==='cf')loadCfg()}
 function closeSheet(){sel=-1;$('ov').classList.remove('open');document.querySelectorAll('.sh.open').forEach(s=>s.classList.remove('open'))}
+// Historial. Columnas del CSV: 0 t · 1 sin_hora · 2 fv_w · 3 carga_w · 6 red_v · 7 soc · 8 red · 13 red_hz
+// Las muestras "sin hora" llevan segundos desde el arranque: no se mezclan con las que tienen hora real.
+function points(rows){
+ const w=rows.filter(r=>r[1]==='0');
+ if(w.length>=2){const end=+w[w.length-1][0];return w.filter(r=>+r[0]>end-86400).map(r=>({t:+r[0],r,wall:true}))}
+ return rows.map((r,i)=>({t:i*60,r,wall:false}))  // sin hora real: una muestra por minuto
+}
+// Tramos continuos: un hueco de más de 3 min (el maestro apagado) corta la línea
+function segs(pts,val){const out=[];let cur=[],prev=null;
+ for(const p of pts){const v=val(p.r);if(v==null||(prev!=null&&p.t-prev>180)){if(cur.length)out.push(cur);cur=[]}if(v!=null)cur.push([p.t,v]);prev=p.t}
+ if(cur.length)out.push(cur);return out}
+function plot(id,pts,val,lo,hi,color,bands){
+ const W=600,H=100,t0=pts[0].t,t1=pts[pts.length-1].t,x=t=>+(W*(t-t0)/Math.max(60,t1-t0)).toFixed(1),
+  y=v=>(H-2-(H-4)*(Math.min(hi,Math.max(lo,v))-lo)/((hi-lo)||1)).toFixed(1);
+ let g=`<line x1="0" x2="${W}" y1="${H}" y2="${H}" stroke="#e5e7eb" vector-effect="non-scaling-stroke"/>`;
+ if(bands)for(const s of segs(pts,bands))g+=`<rect x="${x(s[0][0])}" y="0" width="${Math.max(1,x(s[s.length-1][0]+60)-x(s[0][0]))}" height="${H}" fill="${color}" opacity=".1"/>`;
+ for(const s of segs(pts,val)){if(s.length<2)continue;const d='M'+s.map(p=>x(p[0])+','+y(p[1])).join('L');
+  if(!bands)g+=`<path d="${d}L${x(s[s.length-1][0])},${H}L${x(s[0][0])},${H}Z" fill="${color}" opacity=".08"/>`;
+  g+=`<path d="${d}" fill="none" stroke="${color}" stroke-width="1.8" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`}
+ $(id).innerHTML=g}
+const hm=s=>{const m=Math.round(s/60);return (m>=60?Math.floor(m/60)+' h ':'')+(m%60)+' min'};
+const kwh=(pts,c)=>(pts.reduce((a,p)=>a+Math.max(0,+p.r[c]||0),0)/60000).toFixed(1);  // W·min → kWh
 async function chart(){
  let txt;try{txt=await (await get('api/history?last=1440')).text()}catch(e){return}
- const rows=txt.trim().split('\n').slice(1).map(l=>l.split(','));
- const svg=$('chart'),W=600,H=220,L=40,R=56,T=10,B=26;
- if(rows.length<2){svg.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle" class="lbl">Aún no hay historial</text>`;return}
- const soc=rows.map(r=>r[7]===''?null:+r[7]),load=rows.map(r=>+r[3]),maxW=Math.max(100,...load);
- const x=i=>L+(W-L-R)*i/(rows.length-1),ys=v=>T+(H-T-B)*(1-v/100),yl=v=>T+(H-T-B)*(1-v/maxW);
- const path=(arr,y)=>arr.map((v,i)=>v==null?'':`${x(i).toFixed(1)},${y(v).toFixed(1)}`).filter(Boolean).join(' ');
- let g='';for(const p of [0,25,50,75,100])g+=`<line class="axis" x1="${L}" x2="${W-R}" y1="${ys(p)}" y2="${ys(p)}"/><text class="lbl" x="${L-4}" y="${ys(p)+4}" text-anchor="end">${p}</text>`;
- g+=`<text class="lbl" x="${W-R+4}" y="${T+8}">${Math.round(maxW)} W</text><text class="lbl" x="${W-R+4}" y="${H-B}">0 W</text>`;
- const span=Math.round((+rows[rows.length-1][0]-+rows[0][0])/3600);
- g+=`<text class="lbl" x="${L}" y="${H-6}">hace ${span} h</text><text class="lbl" x="${W-R}" y="${H-6}" text-anchor="end">ahora</text>`;
- svg.innerHTML=g+`<polyline fill="none" stroke="var(--mu)" stroke-width="1.5" points="${path(load,yl)}"/><polyline fill="none" stroke="var(--g1)" stroke-width="2.2" points="${path(soc,ys)}"/>`;
+ const rows=txt.trim().split('\n').slice(1).filter(Boolean).map(l=>l.split(','));
+ if(rows.length<2){$('hisub').textContent='Aún no hay historial';return}
+ const pts=points(rows),last=pts[pts.length-1].r,span=pts[pts.length-1].t-pts[0].t,G='#16a34a';
+ const clock=t=>new Date(t*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+ $('hisub').textContent=pts[0].wall?'':'El maestro aún no tiene hora: muestras en orden';
+ $('x0').textContent=pts[0].wall?clock(pts[0].t):'hace '+hm(span);$('x1').textContent=pts[0].wall?clock(pts[0].t+span/2):'';
+ // Red: franjas verdes = había luz; línea = frecuencia
+ const hz=r=>r[13]&&+r[13]>0?+r[13]:null,fr=pts.map(p=>hz(p.r)).filter(v=>v!=null);
+ plot('c-grid',pts,hz,fr.length?Math.min(...fr)-.3:59,fr.length?Math.max(...fr)+.3:61,G,r=>r[8]==='1'?1:null);
+ $('v-grid').textContent=last[8]==='1'?(hz(last)?hz(last).toFixed(1)+' Hz · ':'')+Math.round(+last[6])+' V':'Sin red';
+ const off=pts.filter(p=>p.r[8]==='0').length*60;
+ $('s-grid').textContent=(off?'Sin luz '+hm(off):'Con luz todo el tiempo')+(fr.length?' · '+Math.min(...fr).toFixed(1)+'–'+Math.max(...fr).toFixed(1)+' Hz':'');
+ // Solar, solo si hay paneles produciendo
+ const pvMax=Math.max(...pts.map(p=>+p.r[2]||0));$('b-pv').hidden=pvMax<=1;
+ if(pvMax>1){plot('c-pv',pts,r=>+r[2]||0,0,pvMax,'#d97706');$('v-pv').textContent=Math.round(+last[2]||0)+' W';$('s-pv').textContent='Máx. '+Math.round(pvMax)+' W · producido '+kwh(pts,2)+' kWh'}
+ // Batería
+ const sv=pts.map(p=>p.r[7]).filter(v=>v!=='').map(Number);
+ plot('c-soc',pts,r=>r[7]===''?null:+r[7],0,100,G);
+ $('v-soc').textContent=last[7]!==''?Math.round(+last[7])+' %':'–';
+ $('s-soc').textContent=sv.length?'Mín. '+Math.round(Math.min(...sv))+' % · máx. '+Math.round(Math.max(...sv))+' %':'';
+ // Salida
+ const ld=pts.map(p=>+p.r[3]||0);
+ plot('c-load',pts,r=>+r[3]||0,0,Math.max(100,...ld),'#6b7280');
+ $('v-load').textContent=Math.round(+last[3]||0)+' W';
+ $('s-load').textContent='Media '+Math.round(ld.reduce((a,b)=>a+b,0)/ld.length)+' W · máx. '+Math.round(Math.max(...ld))+' W · '+kwh(pts,3)+' kWh';
 }
 async function events(){
  let txt;try{txt=await (await get('api/events?last=30')).text()}catch(e){return}

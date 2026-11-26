@@ -61,11 +61,11 @@ void test_sample_csv() {
   s.relaysOn = 1;
   char buf[160];
   TEST_ASSERT_TRUE(sampleCsv(s, buf, sizeof buf) > 0);
-  TEST_ASSERT_EQUAL_STRING("1764000000,0,0,150,26.30,-4.0,0.0,44.0,0,1,0,0,1\n", buf);
+  TEST_ASSERT_EQUAL_STRING("1764000000,0,0,150,26.30,-4.0,0.0,44.0,0,1,0,0,1,0.0\n", buf);
   s.t = TIME_UPTIME_FLAG | 120;
   s.socHalf = 255;
   sampleCsv(s, buf, sizeof buf);
-  TEST_ASSERT_EQUAL_STRING("120,1,0,150,26.30,-4.0,0.0,,0,1,0,0,1\n", buf);
+  TEST_ASSERT_EQUAL_STRING("120,1,0,150,26.30,-4.0,0.0,,0,1,0,0,1,0.0\n", buf);
 }
 
 void test_event_csv() {

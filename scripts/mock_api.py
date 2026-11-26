@@ -38,13 +38,20 @@ def status():
 
 def history(last):
     now = int(time.time()) // 60 * 60
-    lines = ["t,sin_hora,fv_w,carga_w,bat_v,bat_a,red_v,soc,red,bateria,alarma,sin_inversor,reles"]
+    lines = ["t,sin_hora,fv_w,carga_w,bat_v,bat_a,red_v,soc,red,bateria,alarma,sin_inversor,reles,red_hz"]
+    # Las primeras muestras, sin hora (segundos desde el arranque), como tras un reinicio sin Internet.
+    for k in range(5):
+        lines.append(f"{60 * k},1,0,80,26.30,-4.0,0.0,60.0,0,1,0,0,1,0.0")
+    soc = 60.0
     for k in range(min(last, 1440), 0, -1):
         t = now - k * 60
         h = (t % 86400) / 3600
+        grid = not (8 <= h < 12 or 20 <= h < 23)  # dos apagones al día
         load = 90 + 60 * math.sin(h / 3) + (300 if 18 <= h < 22 else 0)
-        soc = 60 - 25 * (1 - k / 1440)
-        lines.append(f"{t},0,0,{load:.0f},26.30,-4.0,0.0,{soc:.1f},0,1,0,0,1")
+        pv = max(0, 900 * math.sin((h - 6) / 12 * math.pi)) if 6 <= h < 18 else 0
+        soc = min(100, soc + 0.08) if grid else max(10, soc - 0.06)
+        v, hz = (122 + 3 * math.sin(k / 37), 60 + 0.2 * math.sin(k / 23)) if grid else (0, 0)
+        lines.append(f"{t},0,{pv:.0f},{load:.0f},26.30,-4.0,{v:.1f},{soc:.1f},{int(grid)},{int(not grid)},0,0,1,{hz:.1f}")
     return "\n".join(lines) + "\n"
 
 
