@@ -272,7 +272,7 @@ void controlStep(uint32_t now) {
       unreachableSince[i] = 0;
       reported[i] = false;
     } else {
-      if (!unreachableSince[i]) unreachableSince[i] = now | 1;
+      if (!unreachableSince[i]) unreachableSince[i] = now ? now : 1;  // 0 significa "responde" (no usar now | 1: puede pasarse de now)
       if (!reported[i] && now - unreachableSince[i] > 300000UL) {
         reported[i] = true;
         LOG.printf("# %s no responde desde hace 5 min\n", relayCfg[i].name);
