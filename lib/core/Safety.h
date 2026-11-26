@@ -20,6 +20,7 @@ enum class Reason : uint8_t {
   MinOffTime,         // se mantiene apagado hasta cumplir su mínimo
   Stagger,            // espera su turno de arranque
   PowerLimit,         // encenderlo superaría el límite de potencia
+  Forced,             // forzado por el usuario (Telegram), hasta que caduque
 };
 
 const char* toString(Reason r);

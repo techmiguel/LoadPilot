@@ -22,6 +22,11 @@ class Reconciler {
   void tick(RelayLink& link, uint8_t n, const Action* desired, uint32_t nowMs);
 
   bool isManual(uint8_t i) const { return st_[i].manual; }
+  // Termina una anulación manual ya (p. ej. el usuario fuerza el relé por Telegram): se reenvía la intención.
+  void clearManual(uint8_t i) {
+    st_[i].manual = false;
+    st_[i].sentValid = false;
+  }
   bool isReachable(uint8_t i) const { return st_[i].reachable; }
   // Lo que el relé está ejecutando según lo último sabido (para el excedente FV de las reglas).
   bool isEnergized(uint8_t i) const;
