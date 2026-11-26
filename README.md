@@ -4,9 +4,9 @@
 [SmartRele](https://github.com/techmiguel/smartRele) según reglas configurables, para estirar la batería
 durante los apagones y aprovechar la energía solar.
 
-> Estado: **fase F3 (firmware del maestro)**. Lee el inversor, estima el SOC, decide con las reglas y controla
-> SmartRele por HTTP (en modo observación por defecto). Web completa, historial y Telegram llegan en F4–F6.
-> Ver [docs/PLAN.md](docs/PLAN.md).
+> Estado: **v0.2.1 · fase F7 (piloto en casa)**. Lee el inversor, estima el SOC, decide con reglas y controla
+> SmartRele; web local, historial de 7 días, Telegram con OTA. Ver [docs/PLAN.md](docs/PLAN.md) y
+> [docs/PILOTO.md](docs/PILOTO.md).
 
 ## Seguridad: solo lectura
 LoadPilot **nunca escribe en el inversor**: solo envía lecturas Modbus `0x03`/`0x04`. Cualquier otra función
@@ -70,5 +70,6 @@ pio test -e native
 ```
 
 ## Documentación
+- [Guía de instalación y uso](docs/GUIA.md) · [Piloto en casa](docs/PILOTO.md)
 - [Plan del proyecto](docs/PLAN.md) · [Arquitectura](docs/ARCHITECTURE.md) · [Decisiones](docs/adr/)
 - [Inversor Sumry/PowMr](docs/inverters/sumry.md) · [Cableado](docs/hardware.md) · [Cambios](CHANGELOG.md)
