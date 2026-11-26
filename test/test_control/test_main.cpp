@@ -211,6 +211,7 @@ void test_grid_return_beats_forced_off() {
   for (; t <= back + 2 * MIN; t += 5 * S) ctl.tick(gridState(true), t);  // vuelve la luz
   TEST_ASSERT_FALSE(ctl.isForced(0));
   TEST_ASSERT_EQUAL(int(ActionType::On), int(link.running[0].type));
+  TEST_ASSERT_EQUAL(1, ctl.grid());
 }
 
 void test_grid_return_beats_manual_change() {
@@ -267,6 +268,7 @@ void test_short_grid_flicker_keeps_overrides() {
   ctl.tick(gridState(true), 15 * S);
   ctl.tick(gridState(true), 60 * S);
   TEST_ASSERT_TRUE(ctl.isForced(0));
+  TEST_ASSERT_EQUAL(1, ctl.grid());  // el parpadeo no cambió el estado confirmado
 }
 
 int main(int, char**) {

@@ -55,6 +55,8 @@ class Controller {
   const Reconciler& reconciler() const { return rec_; }
   const Safety& safety() const { return safety_; }
   uint32_t overridesCleared() const { return overridesCleared_; }  // para el registro
+  // Estado de la red confirmado (30 s): -1 aún sin lectura, 0 sin red, 1 con red. Para avisos sin parpadeos.
+  int8_t grid() const { return gridKnown_ ? (grid_ ? 1 : 0) : -1; }
 
  private:
   // Cuando la red cambia de estado (confirmado GRID_CONFIRM_MS) se anulan los forzados y los cambios manuales:

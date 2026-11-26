@@ -235,13 +235,6 @@ void controlStep(uint32_t now) {
     return;
   }
 
-  static int8_t lastGrid = -1;
-  bool grid = s.gridPresent();
-  if (lastGrid >= 0 && grid != bool(lastGrid))  // valor: qué fuente detectó la red (1 tensión, 2 bits del inversor)
-    historyEvent(grid ? EventType::GridBack : EventType::GridLost, 0, nullptr,
-                 uint16_t((s.gridByVoltage() ? 1 : 0) | (s.gridByFlag() ? 2 : 0)));
-  lastGrid = grid;
-
   // Estado crudo del inversor: se registra cada cambio, y los cambios de modo se avisan por Telegram, para validar
   // con datos reales cómo indica este modelo la red (docs/inverters/sumry.md).
   static uint16_t lastMode = 0xFFFF, lastSt0 = 0, lastSt1 = 0;
@@ -261,6 +254,14 @@ void controlStep(uint32_t now) {
   ctl->tick(s, now);
   if (ctl->overridesCleared() != clearedBefore)
     LOG.println("# la red cambio de estado: anulados los forzados y cambios manuales, mandan las reglas");
+  // Aviso de red con el estado confirmado por el Controller (30 s): un parpadeo no genera avisos.
+  // Valor del evento: qué fuente detectó la red (1 tensión, 2 bits del inversor).
+  static int8_t lastGrid = -1;
+  int8_t grid = ctl->grid();
+  if (lastGrid >= 0 && grid >= 0 && grid != lastGrid)
+    historyEvent(grid ? EventType::GridBack : EventType::GridLost, 0, nullptr,
+                 uint16_t((s.gridByVoltage() ? 1 : 0) | (s.gridByFlag() ? 2 : 0)));
+  if (grid >= 0) lastGrid = grid;
 
   // Relé sin respuesta 5 min seguidos: aviso (y otro cuando vuelva).
   static uint32_t unreachableSince[MAX_RELAYS] = {};
