@@ -1,0 +1,39 @@
+// Formatos de la API web (plan F4/F5), en C++ puro para probarlos en PC:
+//   GET /api/status     -> encodeStatus()  (JSON)
+//   GET /api/history    -> sampleCsv…()    (CSV, una muestra por minuto)
+//   GET /api/events     -> eventCsv…()     (CSV, un evento por línea con su motivo)
+// La configuración (GET/POST /api/config) usa ConfigCodec.
+#pragma once
+#include <stddef.h>
+
+#include "History.h"
+#include "Safety.h"
+
+struct RelayView {
+  const char* name = "";
+  Command cmd;            // lo que se quiere y por qué
+  bool manual = false;    // anulación manual en curso (ADR 0012)
+  bool reachable = true;  // responde
+  bool energized = false; // con energía según lo último sabido
+};
+
+struct StatusView {
+  const char* version = "";
+  uint32_t uptimeS = 0;
+  uint32_t epoch = 0;     // 0 = sin hora válida
+  bool dryRun = true;
+  bool inverterOk = false;
+  bool batteryCritical = false;
+  const SystemState* state = nullptr;
+  float socVoltage = NAN;  // SOC solo por tensión (para comparar)
+  uint32_t reads = 0, fails = 0, freeHeap = 0;
+  uint8_t nRelays = 0;
+  RelayView relays[MAX_RELAYS];
+};
+
+size_t encodeStatus(const StatusView& v, char* buf, size_t size);  // 0 si no cabe
+
+size_t sampleCsvHeader(char* buf, size_t size);
+size_t sampleCsv(const Sample& s, char* buf, size_t size);
+size_t eventCsvHeader(char* buf, size_t size);
+size_t eventCsv(const Event& e, char* buf, size_t size);
