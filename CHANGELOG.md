@@ -2,6 +2,14 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones [SemVer](https://semver.org/lang/es/).
 
+## [Sin publicar] · F4 Web local
+### Añadido
+- Página web del maestro: estado, relés (forzar 2 h / liberar), gráfica de SOC y consumo de 24 h, eventos,
+  editor de configuración por plantillas, hora del navegador y enlace a OTA. Sin librerías externas.
+- Rutas de escritura con contraseña digest (`LP_ADMIN_PASS`): `/api/config`, `/api/force`, `/api/time`, `/update`.
+- `scripts/embed_web.py` (incrusta la página al compilar) y `scripts/mock_api.py` (API simulada para probar la web).
+- Guardar la configuración reinicia el maestro sin contar para el modo seguro.
+
 ## [Sin publicar] · F6 Telegram
 ### Añadido
 - Bot de Telegram: `/estado`, `/forzar <relé> on|off [tiempo]`, `/liberar <relé>`, `/ayuda`; avisos de red,

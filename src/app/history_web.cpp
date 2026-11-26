@@ -7,7 +7,19 @@
 #include "ConfigCodec.h"
 #include "LittleFsBlockFile.h"
 #include "WebApi.h"
+#include <ArduinoJson.h>
+#include <ESP8266HTTPUpdateServer.h>
+#include <sys/time.h>
+
+#include "Persist.h"
 #include "app.h"
+#include "web_ui.h"
+
+#if __has_include("secrets.h")
+#include "secrets.h"
+#else
+#include "secrets.example.h"
+#endif
 
 namespace {
 constexpr uint32_t SAMPLE_CAPACITY = 7 * 1440;  // 7 días a 1 por minuto (ADR 0014)
@@ -25,6 +37,7 @@ Event pendE[PENDING_EVENTS];
 uint8_t nPendS = 0, nPendE = 0;
 uint32_t lastFlushMs = 0;
 bool ready = false;
+ESP8266HTTPUpdateServer updater;
 }  // namespace
 
 uint32_t recordTime(bool* hasWallTime) {
@@ -146,23 +159,108 @@ void handleStatus() {
   else web.send(500, "text/plain", "estado demasiado grande");
 }
 
+// Rutas de lectura y de escritura con contraseña (usuario admin, digest). Sin LP_ADMIN_PASS la web es solo de lectura.
+bool authorized() {
+  if (!LP_ADMIN_PASS[0]) return false;
+  if (web.authenticate("admin", LP_ADMIN_PASS)) return true;
+  web.requestAuthentication(DIGEST_AUTH, "LoadPilot");
+  return false;
+}
+
+// La página y todas las rutas piden la contraseña: el navegador la recuerda tras la primera vez.
+bool guard() {
+  if (!LP_ADMIN_PASS[0]) return true;  // sin contraseña: solo lectura (las escrituras se rechazan aparte)
+  return authorized();
+}
+
+void reply(int code, const String& msg) {
+  web.send(code, "application/json", "{\"ok\":" + String(code == 200 ? "true" : "false") + ",\"msg\":\"" + msg + "\"}");
+}
+
 void handleConfig() {
+  if (!guard()) return;
   std::unique_ptr<char[]> buf(new char[2048]);
   size_t n = buf ? encodeConfig(cfg, buf.get(), 2048) : 0;
   if (n) web.send(200, "application/json", buf.get(), n);
   else web.send(500, "text/plain", "configuracion demasiado grande");
 }
 
+// POST /api/config: se valida entera (ConfigCodec) en objetos aparte; si es válida se guarda y el maestro se
+// reinicia para aplicarla (los relés siguen con su última intención mientras tanto, ADR 0006).
+void handleConfigSet() {
+  if (!authorized()) return;
+  const String& body = web.arg("plain");
+  std::unique_ptr<AppConfig> tmp(new AppConfig());
+  std::unique_ptr<RelayConfig[]> built(new RelayConfig[MAX_RELAYS]);
+  if (!tmp || !built) return reply(500, "sin memoria");
+  if (const char* err = decodeConfig(body.c_str(), body.length(), *tmp, built.get())) return reply(400, err);
+  if (!persist::write(CONFIG_PATH, body)) return reply(500, "no se pudo guardar");
+  historyEvent(EventType::ConfigChange);
+  historyFlush();
+  restartAtMs = millis() + 1500;
+  reply(200, "guardada; el maestro se reinicia para aplicarla");
+}
+
+// POST /api/force {"relay":0,"action":"on|off|release","minutes":120}
+void handleForce() {
+  if (!authorized()) return;
+  JsonDocument doc;
+  if (deserializeJson(doc, web.arg("plain"))) return reply(400, "JSON no valido");
+  int relay = doc["relay"] | -1;
+  const char* action = doc["action"] | "";
+  uint32_t minutes = doc["minutes"] | 120UL;
+  if (!ctl || relay < 0 || relay >= ctl->size()) return reply(400, "rele no valido");
+  if (!strcmp(action, "release")) {
+    ctl->force(relay, Action::off(), 0, millis());
+    return reply(200, "vuelve a sus reglas");
+  }
+  if (strcmp(action, "on") && strcmp(action, "off")) return reply(400, "accion: on, off o release");
+  if (minutes < 1 || minutes > 24 * 60) return reply(400, "minutos entre 1 y 1440");
+  ctl->force(relay, action[1] == 'n' ? Action::on() : Action::off(), minutes * 60, millis());
+  historyEvent(EventType::ConfigChange, relay);
+  reply(200, cfg.dryRun ? "forzado (modo observacion: no se ordena al rele)" : "forzado");
+}
+
+// POST /api/time {"epoch":...}: hora del navegador, solo si no hay hora por NTP (ADR 0010).
+void handleTime() {
+  if (!authorized()) return;
+  bool wall;
+  recordTime(&wall);
+  if (wall) return reply(200, "ya hay hora por internet");
+  JsonDocument doc;
+  uint32_t epoch = deserializeJson(doc, web.arg("plain")) ? 0 : (doc["epoch"] | 0UL);
+  if (epoch < 1700000000UL) return reply(400, "hora no valida");
+  timeval tv{time_t(epoch), 0};
+  settimeofday(&tv, nullptr);
+  reply(200, "hora ajustada desde el navegador");
+}
+
 }  // namespace
 
 void webRoutesBegin() {
   web.on("/", [] {
+    if (!guard()) return;
+    web.sendHeader("Cache-Control", "no-store");
+    web.send_P(200, "text/html; charset=utf-8", WEB_UI);
+  });
+  web.on("/log", [] {
+    if (!guard()) return;
     web.sendHeader("Cache-Control", "no-store");
     web.send(200, "text/plain; charset=utf-8", LOG.text());
   });
-  web.on("/api/status", handleStatus);
+  web.on("/api/status", [] {
+    if (guard()) handleStatus();
+  });
   web.on("/api/config", HTTP_GET, handleConfig);
-  web.on("/api/history", [] { streamCsv<Sample>(samples, sampleCsvHeader, sampleCsv); });
-  web.on("/api/events", [] { streamCsv<Event>(events, eventCsvHeader, eventCsv); });
+  web.on("/api/config", HTTP_POST, handleConfigSet);
+  web.on("/api/force", HTTP_POST, handleForce);
+  web.on("/api/time", HTTP_POST, handleTime);
+  web.on("/api/history", [] {
+    if (guard()) streamCsv<Sample>(samples, sampleCsvHeader, sampleCsv);
+  });
+  web.on("/api/events", [] {
+    if (guard()) streamCsv<Event>(events, eventCsvHeader, eventCsv);
+  });
+  if (LP_ADMIN_PASS[0]) updater.setup(&web, "/update", "admin", LP_ADMIN_PASS);  // OTA desde el navegador
   web.begin();
 }

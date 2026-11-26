@@ -18,6 +18,9 @@ extern SocEstimator* soc;
 extern SystemState lastState;   // última foto del sistema (para /api/status)
 extern bool inverterFresh;      // hay datos recientes del inversor
 extern uint32_t statReads, statFails;
+extern uint32_t restartAtMs;  // != 0: reiniciar en ese instante (p. ej. tras guardar la configuración)
+
+constexpr char CONFIG_PATH[] = "/config.json";
 
 // Hora para registros: segundos Unix si hay hora válida; si no, segundos desde el arranque con la marca
 // TIME_UPTIME_FLAG (History.h).

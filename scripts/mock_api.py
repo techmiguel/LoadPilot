@@ -1,0 +1,118 @@
+"""Servidor que imita la API del maestro para probar la web en el PC, sin placa.
+
+    python scripts/mock_api.py [puerto]      -> http://localhost:8765
+
+Sirve src/app/web_ui.html y respuestas de ejemplo (24 h de historial simulado). Las escrituras solo validan lo
+básico y responden como el firmware; la validación completa la hace ConfigCodec en el maestro.
+"""
+import json
+import math
+import pathlib
+import sys
+import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import parse_qs, urlparse
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+CONFIG = json.loads((ROOT / "data/config.json").read_text(encoding="utf-8"))
+FORCED = {}
+
+
+def status():
+    rel = []
+    for i, r in enumerate(CONFIG["relays"]):
+        if i in FORCED:
+            a, reason, rule = {"action": FORCED[i]}, "forzado por el usuario", None
+        else:
+            a, reason, rule = {"action": "cycle", "onS": 3600, "offS": 10800}, "regla", 3
+        rel.append(dict(name=r["name"], reason=reason, rule=rule, manual=False, reachable=True,
+                        energized=a["action"] != "off", **a))
+    return {"version": "0.2.0-sim", "uptime": 3600, "time": int(time.time()), "dryRun": CONFIG.get("dryRun", True),
+            "inverterOk": True, "batteryCritical": False, "reads": 720, "fails": 0, "heap": 24000,
+            "inverter": {"mode": "BATERIA", "grid": False, "gridV": 0, "pvW": None, "loadW": 87, "loadVA": 143,
+                         "batV": 26.4, "batA": -5, "outV": 120.0, "tempC": 35, "alarms": 0, "fault": 0},
+            "soc": {"combined": 43.6, "voltage": 40, "inverter": 100}, "relays": rel}
+
+
+def history(last):
+    now = int(time.time()) // 60 * 60
+    lines = ["t,sin_hora,fv_w,carga_w,bat_v,bat_a,red_v,soc,red,bateria,alarma,sin_inversor,reles"]
+    for k in range(min(last, 1440), 0, -1):
+        t = now - k * 60
+        h = (t % 86400) / 3600
+        load = 90 + 60 * math.sin(h / 3) + (300 if 18 <= h < 22 else 0)
+        soc = 60 - 25 * (1 - k / 1440)
+        lines.append(f"{t},0,0,{load:.0f},26.30,-4.0,0.0,{soc:.1f},0,1,0,0,1")
+    return "\n".join(lines) + "\n"
+
+
+def events(last):
+    now = int(time.time())
+    rows = ["t,sin_hora,evento,rele,motivo,regla,accion,on_min,off_min,valor",
+            f"{now - 7200},0,se fue la red,0,,0,off,0,0,0",
+            f"{now - 7170},0,cambio de rele,0,regla,3,cycle,60,180,0",
+            f"{now - 3600},0,cambio de rele,0,regla,2,cycle,60,300,0",
+            f"{now - 60},0,arranque,0,,0,off,0,0,1"]
+    return "\n".join(rows[:1] + rows[1:][-last:]) + "\n"
+
+
+class Handler(BaseHTTPRequestHandler):
+    def send(self, code, body, ctype="application/json"):
+        data = body.encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", ctype + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def reply(self, code, msg):
+        self.send(code, json.dumps({"ok": code == 200, "msg": msg}))
+
+    def do_GET(self):
+        u = urlparse(self.path)
+        last = int(parse_qs(u.query).get("last", ["1440"])[0])
+        if u.path == "/":
+            self.send(200, (ROOT / "src/app/web_ui.html").read_text(encoding="utf-8"), "text/html")
+        elif u.path == "/api/status":
+            self.send(200, json.dumps(status()))
+        elif u.path == "/api/config":
+            self.send(200, json.dumps(CONFIG))
+        elif u.path == "/api/history":
+            self.send(200, history(last), "text/csv")
+        elif u.path == "/api/events":
+            self.send(200, events(last), "text/csv")
+        elif u.path == "/log":
+            self.send(200, "# registro simulado\n", "text/plain")
+        else:
+            self.send(404, "no encontrado", "text/plain")
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+        path = urlparse(self.path).path
+        if path == "/api/config":
+            if body.get("schema") != 1:
+                return self.reply(400, "configuracion: version de esquema no soportada")
+            for r in body.get("relays", []):
+                if not r.get("name") or not r.get("host"):
+                    return self.reply(400, "rele: falta el nombre o la direccion")
+            CONFIG.clear()
+            CONFIG.update(body)
+            return self.reply(200, "guardada; el maestro se reinicia para aplicarla")
+        if path == "/api/force":
+            if body.get("action") == "release":
+                FORCED.pop(body.get("relay"), None)
+                return self.reply(200, "vuelve a sus reglas")
+            FORCED[body.get("relay")] = body.get("action")
+            return self.reply(200, "forzado (modo observacion: no se ordena al rele)")
+        if path == "/api/time":
+            return self.reply(200, "ya hay hora por internet")
+        self.reply(404, "no encontrado")
+
+    def log_message(self, *args):
+        pass
+
+
+if __name__ == "__main__":
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
+    print(f"API simulada en http://localhost:{port}")
+    HTTPServer(("127.0.0.1", port), Handler).serve_forever()

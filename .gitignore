@@ -4,3 +4,5 @@
 logs/
 # Credenciales locales: nunca a Git (plantilla en include/secrets.example.h)
 include/secrets.h
+# Generado al compilar desde web_ui.html
+src/app/web_ui.h

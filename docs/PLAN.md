@@ -328,8 +328,9 @@ fallidas; una OTA local funciona, y un firmware que se reinicia a propósito aca
 
 ### F4 · Web local
 
-> Estado: hecha la API de lectura (`/api/status`, `/api/history`, `/api/events`, `/api/config`), con sus formatos probados
-> en PC. Falta: interfaz web, escritura de configuración con autenticación y página de OTA.
+> Estado: hecha. Página web (estado, relés con forzar/liberar, gráfica de 24 h, eventos, editor de configuración por
+> plantillas, hora del navegador, OTA en `/update`), todo con contraseña digest. Probada en el PC con
+> `scripts/mock_api.py`; en la placa solo compilada y sin reinicios (falta abrirla desde la red local).
 
 - API REST del maestro y una interfaz ligera: estado, relés, plantillas y valores, ajustes.
 - Autenticación; envío de hora desde el navegador.
@@ -340,8 +341,7 @@ ni cables.
 
 ### F5 · Historial
 
-> Estado: hecho el núcleo (media por minuto, eventos con motivo, anillos de 7 días) e integrado en el firmware.
-> Falta: gráficas en la web y prueba de 7 días en la placa.
+> Estado: hecho, con gráfica de 24 h y lista de eventos en la web. Falta la prueba de 7 días en la placa.
 
 - Almacén de muestras y eventos; gráficas y línea de tiempo en la web; exportación CSV.
 
