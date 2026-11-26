@@ -2,6 +2,18 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones [SemVer](https://semver.org/lang/es/).
 
+## [Sin publicar] · F2 Relés y F3 Firmware del maestro
+### Añadido
+- F2: `SmartReleHttp` con autenticación digest; `tools_relay`; credenciales en `include/secrets.h`.
+- F3: firmware completo: ciclo de control cada 5 s, modo observación (`dryRun`), configuración JSON versionada
+  (`data/config.json`), SOC guardado en LittleFS, Wi-Fi propia + móvil, hora NTP (Cuba), ArduinoOTA
+  (`d1mini_ota`), modo seguro tras 3 reinicios, registro en `http://<maestro>/`.
+### Cambiado
+- El inversor pasa a la UART hardware: **R1OUT → D7, T1IN → D8** (antes D5/D6); mensajes por D4 y web.
+### Corregido
+- Cuelgue por desbordamiento de la pila de 4 KB en `decodeConfig()` (ahora usa el montón).
+- Lectura Modbus: los bucles de lectura ya no pueden quedarse sin ceder la CPU si llega basura sin fin.
+
 ## [Sin publicar] · F1 Núcleo
 ### Añadido
 - `SocEstimator`: SOC combinado (conteo de carga + tensión en reposo + 100 % al llenarse). El firmware ya

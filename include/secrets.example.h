@@ -6,3 +6,5 @@
 #define LP_WIFI_PASS ""
 #define LP_SMARTRELE_HOST ""   // IP o nombre del SmartRele, p. ej. "192.168.1.50"
 #define LP_SMARTRELE_PASS ""   // contraseña de administrador del SmartRele (vacía si no tiene)
+#define LP_AP_PASS ""          // clave de la Wi-Fi propia del maestro (8+ caracteres; vacía = sin red propia)
+#define LP_OTA_PASS ""         // clave de actualización OTA (vacía = OTA desactivada)

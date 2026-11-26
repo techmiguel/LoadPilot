@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "dryRun": true,
+  "batteryAh": 100,
+  "safety": { "criticalSoc": 20, "criticalHyst": 5, "staggerS": 10, "maxTotalW": 3000 },
+  "relays": [
+    {
+      "name": "Rele 1",
+      "host": "192.168.159.251",
+      "template": "essential",
+      "nominalW": 150,
+      "normal": { "on": 3600, "off": 10800 },
+      "austere": { "on": 3600, "off": 18000 },
+      "socLow": 40,
+      "hyst": 5
+    }
+  ]
+}

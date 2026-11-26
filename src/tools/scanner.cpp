@@ -3,8 +3,8 @@
 #include <SoftwareSerial.h>
 #include "modbus_ro.h"
 
-constexpr uint8_t PIN_RX = 14;  // D5 <- R1OUT del MAX3232
-constexpr uint8_t PIN_TX = 12;  // D6 -> T1IN del MAX3232
+constexpr uint8_t PIN_RX = 13;  // D7 <- R1OUT del MAX3232
+constexpr uint8_t PIN_TX = 15;  // D8 -> T1IN del MAX3232
 
 constexpr uint32_t BAUDS[]  = {9600, 2400, 19200, 4800};
 constexpr uint8_t  SLAVES[] = {1, 2, 4, 5, 10, 247, 3, 6, 7, 8, 9};  // prioritarios y luego el resto de 1-10

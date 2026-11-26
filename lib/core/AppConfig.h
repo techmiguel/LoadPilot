@@ -1,0 +1,39 @@
+// Configuración de la aplicación (plan §8). Se guarda como JSON versionado (ConfigCodec) y se edita en
+// términos de PLANTILLA + valores (lo que verá el usuario), no de reglas expandidas.
+// Los secretos (Wi-Fi, contraseñas) NO están aquí: van en include/secrets.h. C++ puro.
+#pragma once
+#include "Rules.h"
+#include "Safety.h"
+
+constexpr uint8_t CONFIG_SCHEMA = 1;  // subir al cambiar el formato y añadir la migración en ConfigCodec
+
+enum class Template : uint8_t { Fixed, Essential, Solar, GridOnly, Schedule };
+
+struct RelaySpec {
+  char name[16] = "";
+  char host[40] = "";   // IP o nombre del SmartRele
+  Template tpl = Template::Fixed;
+  float nominalW = 0;
+  bool essential = false;  // solo Fixed: las demás plantillas lo deciden ellas
+  // Fixed
+  Action fixed = Action::off();
+  // Essential: con red encendido; sin red `normal`; sin red y SOC < socLow, `austere`
+  Action normal = Action::cycle(3600, 10800), austere = Action::cycle(3600, 18000);
+  float socLow = 40, hyst = 5;
+  // Solar: excedente > surplusW y SOC > socMin, mínimo minOnS encendido · Schedule: franja si SOC > socMin
+  float surplusW = 800, socMin = 60;
+  uint32_t minOnS = 1200;
+  uint16_t startMin = 19 * 60, endMin = 23 * 60;
+};
+
+struct AppConfig {
+  bool dryRun = true;     // modo observación: decide y lo registra, pero NO ordena a los relés
+  float batteryAh = 100;
+  SafetyConfig safety;
+  uint8_t nRelays = 0;
+  RelaySpec relays[MAX_RELAYS];
+};
+
+// Expande una plantilla a reglas. No valida: usar validate() después.
+RelayConfig buildRelay(const RelaySpec& s);
+const char* toString(Template t);

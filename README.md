@@ -4,8 +4,9 @@
 [SmartRele](https://github.com/techmiguel/smartRele) según reglas configurables, para estirar la batería
 durante los apagones y aprovechar la energía solar.
 
-> Estado: **v0.1.0 · fase F0 (cimientos)**. Lee el inversor Sumry/PowMr real; el motor de reglas, los relés,
-> la web, el historial, Telegram y la OTA llegan en las fases siguientes. Ver [docs/PLAN.md](docs/PLAN.md).
+> Estado: **fase F3 (firmware del maestro)**. Lee el inversor, estima el SOC, decide con las reglas y controla
+> SmartRele por HTTP (en modo observación por defecto). Web completa, historial y Telegram llegan en F4–F6.
+> Ver [docs/PLAN.md](docs/PLAN.md).
 
 ## Seguridad: solo lectura
 LoadPilot **nunca escribe en el inversor**: solo envía lecturas Modbus `0x03`/`0x04`. Cualquier otra función
@@ -39,15 +40,22 @@ docs/           plan, arquitectura, decisiones (adr/), inversores, hardware
 | Entorno | Para qué |
 |---|---|
 | `d1mini` | Maestro con el inversor real (por defecto) |
+| `d1mini_ota` | Maestro por OTA (`LOADPILOT_OTA_PASS` en el entorno = `LP_OTA_PASS`) |
 | `d1mini_sim` | Maestro con el inversor simulado |
 | `tools_scanner` | Busca velocidad y esclavo Modbus |
 | `tools_dump` | Vuelca registros a CSV (sesión guardada en `logs/`) |
 | `tools_panel` / `tools_panel_sim` | Panel web: Wi-Fi `Inversor-Panel` → `http://192.168.4.1` |
+| `tools_relay` | Prueba un SmartRele: estado cada 10 s; conmuta solo con órdenes por serie |
 | `native` | Pruebas del núcleo en PC |
 
+Primera vez: copia `include/secrets.example.h` a `include/secrets.h` y rellénalo; ajusta `data/config.json`.
 ```powershell
-pio run -e d1mini -t upload; pio device monitor -e d1mini
+pio run -e d1mini -t uploadfs
 ```
+```powershell
+pio run -e d1mini -t upload
+```
+Los mensajes del maestro se leen en `http://<maestro>/` (el USB ya no los muestra, ver [cableado](docs/hardware.md)).
 
 Pruebas del núcleo (necesitan `gcc`; en Windows, [MSYS2](https://www.msys2.org/)). La CI de GitHub las
 ejecuta en cada cambio:
