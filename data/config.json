@@ -6,7 +6,7 @@
   "relays": [
     {
       "name": "Rele 1",
-      "host": "192.168.159.251",
+      "host": "smartrele-5c7450.local",
       "template": "essential",
       "nominalW": 150,
       "normal": { "on": 3600, "off": 10800 },

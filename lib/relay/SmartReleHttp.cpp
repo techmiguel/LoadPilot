@@ -3,14 +3,42 @@
 #include <ArduinoJson.h>
 #include <ESP8266HTTPClient.h>
 #include <ESP8266WiFi.h>
+#include <ESP8266mDNS.h>
 
 namespace {
-constexpr uint16_t TIMEOUT_MS = 2500;  // bloquea como mucho esto por petición (F3 lo tendrá en cuenta)
+constexpr uint16_t TIMEOUT_MS = 4000;  // bloquea como mucho esto por petición (por la red del móvil se han visto ~2 s)
+constexpr uint32_t RESOLVE_EVERY_MS = 15000;  // como mucho una búsqueda mDNS (~1 s) cada 15 s por relé
+
+bool endsWith(const char* s, const char* suffix) {
+  size_t a = strlen(s), b = strlen(suffix);
+  return a >= b && strcmp(s + a - b, suffix) == 0;
+}
+}  // namespace
+
+// Nombres "xxx.local": la DNS del móvil no los conoce, así que se buscan por mDNS entre los servicios http
+// (SmartRele anuncia el suyo). Así el relé se encuentra aunque el móvil cambie de red y de IP.
+String SmartReleHttp::address(uint8_t i) {
+  const char* host = hosts_[i];
+  if (!endsWith(host, ".local")) return host;
+  if (ip_[i].isSet()) return ip_[i].toString();
+  if (resolvedMs_[i] && millis() - resolvedMs_[i] < RESOLVE_EVERY_MS) return "";
+  resolvedMs_[i] = millis() | 1;
+  String name(host);
+  name.remove(name.length() - 6);  // sin ".local"
+  int n = MDNS.queryService("http", "tcp");
+  for (int k = 0; k < n; k++)
+    if (MDNS.hostname(k).startsWith(name)) {
+      ip_[i] = MDNS.IP(k);
+      return ip_[i].toString();
+    }
+  return "";
 }
 
 int SmartReleHttp::request(uint8_t i, const char* method, const char* path, const String& body, String* resp) {
   if (i >= n_ || i >= MAX_RELAYS || !hosts_[i] || !hosts_[i][0]) return lastCode_ = -100;
   if (WiFi.status() != WL_CONNECTED) return lastCode_ = -101;
+  String addr = address(i);
+  if (!addr.length()) return lastCode_ = -103;  // nombre .local aún no encontrado
   const char* keys[] = {"WWW-Authenticate"};
   int code = 0;
   // Segundo intento solo si el relé pide (otra vez) autenticación: su nonce cambia si otro cliente se autentica.
@@ -18,7 +46,7 @@ int SmartReleHttp::request(uint8_t i, const char* method, const char* path, cons
     WiFiClient client;
     HTTPClient http;
     http.setTimeout(TIMEOUT_MS);
-    if (!http.begin(client, String("http://") + hosts_[i] + path)) return lastCode_ = -102;
+    if (!http.begin(client, String("http://") + addr + path)) return lastCode_ = -102;
     http.collectHeaders(keys, 1);
     if (body.length()) http.addHeader("Content-Type", "application/json");
     if (pass_[0] && auth_[i].valid()) http.addHeader("Authorization", auth_[i].header(user_, pass_, method, path));
@@ -31,6 +59,7 @@ int SmartReleHttp::request(uint8_t i, const char* method, const char* path, cons
     http.end();
     break;
   }
+  if (code < 0) ip_[i] = IPAddress();  // sin conexión: quizá cambió de IP; se vuelve a buscar
   return lastCode_ = code;
 }
 

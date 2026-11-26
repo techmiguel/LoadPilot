@@ -4,6 +4,7 @@
 //   on · off · cycle <on_s> <off_s> · onfor <s> · status
 #include <Arduino.h>
 #include <ESP8266WiFi.h>
+#include <ESP8266mDNS.h>
 
 #include "DigestAuth.h"
 #include "SmartReleHttp.h"
@@ -71,9 +72,11 @@ void setup() {
   }
   Serial.printf("\n# Wi-Fi: %s  IP %s  RSSI %d dBm\n", WiFi.status() == WL_CONNECTED ? "conectada" : "SIN CONEXION",
                 WiFi.localIP().toString().c_str(), WiFi.RSSI());
+  MDNS.begin("loadpilot-relaytest");  // para encontrar relés por nombre .local
 }
 
 void loop() {
+  MDNS.update();
   static String line;
   while (Serial.available()) {
     char ch = Serial.read();

@@ -6,6 +6,7 @@
 #include <ArduinoOTA.h>
 #include <ESP8266WebServer.h>
 #include <ESP8266WiFi.h>
+#include <ESP8266mDNS.h>
 #include <TZ.h>
 #include <time.h>
 
@@ -98,6 +99,7 @@ void setupWifi() {
   WiFi.setAutoReconnect(true);
   if (LP_WIFI_SSID[0]) WiFi.begin(LP_WIFI_SSID, LP_WIFI_PASS);
   configTime(TZ_America_Havana, "pool.ntp.org", "time.google.com");
+  MDNS.begin("loadpilot");  // loadpilot.local para OTA, y para buscar relés por nombre (.local)
 }
 
 void setupOta() {
@@ -109,7 +111,7 @@ void setupOta() {
   ArduinoOTA.setPassword(LP_OTA_PASS);
   ArduinoOTA.onStart([] { LOG.println("# OTA: actualizando; los relés siguen con su última intención"); });
   ArduinoOTA.onError([](ota_error_t e) { LOG.printf("# OTA: error %u\n", e); });
-  ArduinoOTA.begin();
+  ArduinoOTA.begin(false);  // mDNS ya iniciado en setupWifi()
 }
 
 void loadConfig() {
@@ -253,6 +255,7 @@ void controlStep(uint32_t now) {
 }
 
 void loop() {
+  MDNS.update();
   ArduinoOTA.handle();
   web.handleClient();
   uint32_t now = millis();
