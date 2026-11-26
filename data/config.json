@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "dryRun": true,
+  "dryRun": false,
   "batteryAh": 100,
   "safety": { "criticalSoc": 20, "criticalHyst": 5, "staggerS": 10, "maxTotalW": 3000 },
   "relays": [
