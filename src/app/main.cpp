@@ -1,11 +1,12 @@
-// LoadPilot · firmware del maestro (F3). Ciclo de control completo en el D1 Mini:
+// LoadPilot · firmware del maestro (F3–F5). Ciclo de control completo en el D1 Mini:
 //   inversor -> SOC combinado -> reglas -> seguridad -> reconciliador -> SmartRele (o modo observación)
 // Con Wi-Fi propia + punto de acceso del móvil (ADR 0008), hora NTP, configuración y SOC en LittleFS,
-// OTA y modo seguro (ADR 0016). docs/PLAN.md §10 F3.
+// OTA y modo seguro (ADR 0016), historial y API web (history_web.cpp). docs/PLAN.md §10.
 #include <Arduino.h>
 #include <ArduinoOTA.h>
 #include <ESP8266WebServer.h>
 #include <ESP8266WiFi.h>
+#include <ESP8266mDNS.h>
 #include <TZ.h>
 #include <time.h>
 
@@ -20,6 +21,7 @@
 #include "SmartReleHttp.h"
 #include "SocEstimator.h"
 #include "SumryDriver.h"
+#include "app.h"
 #include "modbus_ro.h"
 
 #if __has_include("secrets.h")
@@ -48,7 +50,7 @@ SumryDriver sumry(Serial);
 InverterDriver& inverter = sumry;
 LogBuffer<2048> LOG(Serial1);
 #endif
-ESP8266WebServer web(80);  // shortcut: solo /, el registro en texto; la web completa llega en F4
+ESP8266WebServer web(80);  // rutas en history_web.cpp
 
 AppConfig cfg;
 RelayConfig relayCfg[MAX_RELAYS];
@@ -58,10 +60,11 @@ SimRelay dryLink;  // modo observación: "recibe" las órdenes sin tocar ningún
 Controller* ctl = nullptr;
 SocEstimator* soc = nullptr;
 bool safeMode = false;
+SystemState lastState;
+bool inverterFresh = false;
+uint32_t statReads = 0, statFails = 0;
 
-struct Stats {
-  uint32_t reads = 0, fails = 0, minHeap = UINT32_MAX;
-} stats;
+uint32_t minHeap = UINT32_MAX;
 
 // ---------------------------------------------------------------- utilidades
 
@@ -96,6 +99,7 @@ void setupWifi() {
   WiFi.setAutoReconnect(true);
   if (LP_WIFI_SSID[0]) WiFi.begin(LP_WIFI_SSID, LP_WIFI_PASS);
   configTime(TZ_America_Havana, "pool.ntp.org", "time.google.com");
+  MDNS.begin("loadpilot");  // loadpilot.local para OTA, y para buscar relés por nombre (.local)
 }
 
 void setupOta() {
@@ -107,7 +111,7 @@ void setupOta() {
   ArduinoOTA.setPassword(LP_OTA_PASS);
   ArduinoOTA.onStart([] { LOG.println("# OTA: actualizando; los relés siguen con su última intención"); });
   ArduinoOTA.onError([](ota_error_t e) { LOG.printf("# OTA: error %u\n", e); });
-  ArduinoOTA.begin();
+  ArduinoOTA.begin(false);  // mDNS ya iniciado en setupWifi()
 }
 
 void loadConfig() {
@@ -147,11 +151,7 @@ void setup() {
                 ESP.getResetReason().c_str(), boots);
   setupWifi();
   setupOta();
-  web.on("/", [] {
-    web.sendHeader("Cache-Control", "no-store");
-    web.send(200, "text/plain; charset=utf-8", LOG.text());
-  });
-  web.begin();
+  webRoutesBegin();
 
   if (boots > bootguard::SAFE_MODE_AFTER) {
     safeMode = true;
@@ -171,6 +171,8 @@ void setup() {
   sc.capacityAh = cfg.batteryAh;
   soc = new SocEstimator(sc);
   restoreSoc();
+  historyBegin();
+  historyEvent(EventType::Boot, 0, nullptr, uint16_t(boots));
 
   for (uint8_t i = 0; i < cfg.nRelays; i++) hosts[i] = cfg.relays[i].host;
   httpLink = new SmartReleHttp(hosts, cfg.nRelays, LP_SMARTRELE_PASS);
@@ -195,22 +197,47 @@ void controlStep(uint32_t now) {
   sim.step(READ_PERIOD_MS / 1000.0f);
 #endif
   SystemState s;
-  stats.reads++;
+  statReads++;
   if (inverter.read(s.inv)) {
     soc->update(s.inv, now);
     lastOkMs = now;
   } else {
-    stats.fails++;
+    statFails++;
   }
   s.socPct = soc->soc();
   s.minuteOfDay = minuteOfDay();
 
   bool nowStale = now - lastOkMs > STALE_MS;
-  if (nowStale != stale) LOG.println(nowStale ? "# inversor sin datos: decisiones congeladas" : "# inversor OK");
+  if (nowStale != stale) {
+    LOG.println(nowStale ? "# inversor sin datos: decisiones congeladas" : "# inversor OK");
+    historyEvent(nowStale ? EventType::InverterLost : EventType::InverterBack);
+  }
   stale = nowStale;
-  if (stale) return;  // los relés siguen ejecutando su última intención (ADR 0006)
+  inverterFresh = !stale;
+  lastState = s;
+  uint8_t relaysOn = 0;
+  for (uint8_t i = 0; i < ctl->size(); i++)
+    if (ctl->reconciler().isEnergized(i)) relaysOn |= 1 << i;
+  if (stale) {  // los relés siguen ejecutando su última intención (ADR 0006)
+    historyTick(s, false, relaysOn);
+    return;
+  }
+
+  static int8_t lastGrid = -1;
+  bool grid = s.gridPresent();
+  if (lastGrid >= 0 && grid != bool(lastGrid)) historyEvent(grid ? EventType::GridBack : EventType::GridLost);
+  lastGrid = grid;
 
   ctl->tick(s, now);
+  static bool lastCritical = false, lastManual[MAX_RELAYS] = {};
+  bool critical = ctl->safety().batteryCritical();
+  if (critical && !lastCritical) historyEvent(EventType::BatteryCritical, 0, nullptr, uint16_t(s.socPct * 2));
+  lastCritical = critical;
+  for (uint8_t i = 0; i < ctl->size(); i++) {
+    bool manual = ctl->reconciler().isManual(i);
+    if (manual && !lastManual[i]) historyEvent(EventType::ManualOverride, i);
+    lastManual[i] = manual;
+  }
   LOG.printf("SOC=%.1f%% (tensión %.0f%%) bat=%.1fV %+.0fA carga=%.0fW red=%.0fV %s hora=%s\n", s.socPct,
                 soc->voltageSoc(), s.inv.batteryVoltageV, s.inv.batteryCurrentA, s.inv.loadPowerW,
                 s.inv.gridVoltageV, toString(s.inv.mode), s.minuteOfDay < 0 ? "?" : (String(s.minuteOfDay / 60) + ":" + (s.minuteOfDay % 60 < 10 ? "0" : "") + String(s.minuteOfDay % 60)).c_str());
@@ -222,10 +249,13 @@ void controlStep(uint32_t now) {
     lastReason[i] = c.reason;
     LOG.printf("> %s: %s · %s%s%s\n", relayCfg[i].name, describe(c.action).c_str(), toString(c.reason),
                   c.rule >= 0 ? (" " + String(c.rule + 1)).c_str() : "", cfg.dryRun ? " [observación]" : "");
+    historyEvent(EventType::RelayChange, i, &c);
   }
+  historyTick(s, true, relaysOn);
 }
 
 void loop() {
+  MDNS.update();
   ArduinoOTA.handle();
   web.handleClient();
   uint32_t now = millis();
@@ -235,6 +265,7 @@ void loop() {
     bootguard::markHealthy();
   }
   if (safeMode) return;
+  telegramLoop();
 
   static uint32_t lastRead = 0, lastSave = 0, lastSummary = 0;
   static float savedSoc = NAN;
@@ -247,12 +278,12 @@ void loop() {
     if (persist::write(SOC_PATH, String(soc->soc(), 1))) savedSoc = soc->soc();
   }
   uint32_t heap = ESP.getFreeHeap();
-  if (heap < stats.minHeap) stats.minHeap = heap;
+  if (heap < minHeap) minHeap = heap;
   if (now - lastSummary >= SUMMARY_MS) {
     lastSummary = now;
     LOG.printf("# resumen: lecturas %u, fallidas %u (%.1f%%), heap %u (mín %u, bloque %u), pila libre %u, Wi-Fi %s %s\n",
-                  stats.reads, stats.fails, stats.reads ? 100.0f * stats.fails / stats.reads : 0.0f, heap,
-                  stats.minHeap, ESP.getMaxFreeBlockSize(), ESP.getFreeContStack(), WiFi.status() == WL_CONNECTED ? "OK" : "sin conexión",
+                  statReads, statFails, statReads ? 100.0f * statFails / statReads : 0.0f, heap,
+                  minHeap, ESP.getMaxFreeBlockSize(), ESP.getFreeContStack(), WiFi.status() == WL_CONNECTED ? "OK" : "sin conexión",
                   WiFi.localIP().toString().c_str());
   }
 }

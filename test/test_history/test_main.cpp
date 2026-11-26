@@ -1,0 +1,170 @@
+// Pruebas del historial (plan §7): media por minuto y anillo de registros en fichero.
+#include <string.h>
+#include <unity.h>
+
+#include <vector>
+
+#include "History.h"
+
+void setUp() {}
+void tearDown() {}
+
+namespace {
+// Fichero en memoria; `failWrites` simula un fallo de escritura.
+struct MemFile : BlockFile {
+  std::vector<uint8_t> data;
+  bool failWrites = false;
+  bool readAt(uint32_t off, void* buf, size_t n) override {
+    if (off + n > data.size()) return false;
+    memcpy(buf, data.data() + off, n);
+    return true;
+  }
+  bool writeAt(uint32_t off, const void* buf, size_t n) override {
+    if (failWrites) return false;
+    if (off + n > data.size()) data.resize(off + n);
+    memcpy(data.data() + off, buf, n);
+    return true;
+  }
+};
+
+Event ev(uint32_t t) {
+  Event e{};
+  e.t = t;
+  e.type = EventType::RelayChange;
+  return e;
+}
+
+SystemState st(float batV, float batA, float loadW, float soc, bool grid = false) {
+  SystemState s;
+  s.inv.batteryVoltageV = batV;
+  s.inv.batteryCurrentA = batA;
+  s.inv.loadPowerW = loadW;
+  s.inv.pvPowerW = 0;
+  s.inv.gridVoltageV = grid ? 120 : 0;
+  s.inv.mode = grid ? WorkMode::Bypass : WorkMode::Battery;
+  s.socPct = soc;
+  return s;
+}
+}  // namespace
+
+// ---------- RecordRing ----------
+
+void test_ring_wraps_and_keeps_newest() {
+  MemFile f;
+  RecordRing r(f, sizeof(Event), 3);
+  TEST_ASSERT_TRUE(r.open());
+  for (uint32_t t = 1; t <= 5; t++) {
+    Event e = ev(t);
+    TEST_ASSERT_TRUE(r.append(&e, 1));
+  }
+  TEST_ASSERT_EQUAL_UINT32(3, r.count());
+  Event e;
+  TEST_ASSERT_TRUE(r.read(0, &e));
+  TEST_ASSERT_EQUAL_UINT32(3, e.t);  // el más antiguo que queda
+  TEST_ASSERT_TRUE(r.read(2, &e));
+  TEST_ASSERT_EQUAL_UINT32(5, e.t);
+  TEST_ASSERT_FALSE(r.read(3, &e));
+}
+
+void test_ring_survives_reopen_and_batches() {
+  MemFile f;
+  {
+    RecordRing r(f, sizeof(Event), 10);
+    r.open();
+    Event batch[4] = {ev(10), ev(11), ev(12), ev(13)};
+    TEST_ASSERT_TRUE(r.append(batch, 4));
+  }
+  RecordRing again(f, sizeof(Event), 10);  // como tras un reinicio
+  TEST_ASSERT_TRUE(again.open());
+  TEST_ASSERT_EQUAL_UINT32(4, again.count());
+  Event e;
+  again.read(3, &e);
+  TEST_ASSERT_EQUAL_UINT32(13, e.t);
+}
+
+void test_ring_resets_on_foreign_or_corrupt_header() {
+  MemFile f;
+  {
+    RecordRing r(f, sizeof(Event), 10);
+    r.open();
+    Event e = ev(1);
+    r.append(&e, 1);
+  }
+  RecordRing otherFormat(f, sizeof(Sample), 10);  // tamaño de registro distinto: no se mezclan
+  TEST_ASSERT_TRUE(otherFormat.open());
+  TEST_ASSERT_EQUAL_UINT32(0, otherFormat.count());
+
+  f.data[0] ^= 0xFF;  // cabecera corrupta
+  RecordRing r2(f, sizeof(Sample), 10);
+  TEST_ASSERT_TRUE(r2.open());
+  TEST_ASSERT_EQUAL_UINT32(0, r2.count());
+}
+
+void test_ring_reports_write_failure() {
+  MemFile f;
+  RecordRing r(f, sizeof(Event), 4);
+  r.open();
+  f.failWrites = true;
+  Event e = ev(1);
+  TEST_ASSERT_FALSE(r.append(&e, 1));
+}
+
+// ---------- MinuteAggregator ----------
+
+void test_minute_average_and_scaling() {
+  MinuteAggregator agg;
+  Sample out;
+  uint32_t base = 1764000000;  // múltiplo de 60: empieza un minuto
+  // 12 lecturas en el minuto: 26,2 / 26,4 V alternos, -4 A, 100/200 W, SOC 44 %
+  for (int i = 0; i < 12; i++)
+    TEST_ASSERT_FALSE(agg.add(st(i % 2 ? 26.4f : 26.2f, -4, i % 2 ? 200 : 100, 44), true, 0x01, base + i * 5, true, out));
+  TEST_ASSERT_TRUE(agg.add(st(26.0f, 0, 0, 40), true, 0, base + 60, true, out));  // nuevo minuto: cierra
+  TEST_ASSERT_EQUAL_UINT32(base, out.t);
+  TEST_ASSERT_EQUAL_UINT16(2630, out.batCv);
+  TEST_ASSERT_EQUAL_INT16(-40, out.batDa);
+  TEST_ASSERT_EQUAL_INT16(150, out.loadW);
+  TEST_ASSERT_EQUAL_UINT8(88, out.socHalf);
+  TEST_ASSERT_EQUAL_UINT8(0x01, out.relaysOn);
+  TEST_ASSERT_EQUAL_UINT8(0x02, out.flags);  // en batería, sin red
+}
+
+void test_minute_without_wall_time_and_unknown_soc() {
+  MinuteAggregator agg;
+  Sample out;
+  agg.add(st(26.2f, 0, 50, NAN), true, 0, 30, false, out);
+  TEST_ASSERT_TRUE(agg.add(st(26.2f, 0, 50, NAN), true, 0, 61, false, out));
+  TEST_ASSERT_EQUAL_UINT32(TIME_UPTIME_FLAG | 0, out.t);
+  TEST_ASSERT_EQUAL_UINT8(255, out.socHalf);
+}
+
+void test_minute_marks_inverter_loss_and_grid() {
+  MinuteAggregator agg;
+  Sample out;
+  agg.add(st(0, 0, 0, NAN), false, 0, 0, false, out);       // inversor sin datos
+  agg.add(st(26.5f, 2, 300, 80, true), true, 0, 10, false, out);  // y luego con red
+  TEST_ASSERT_TRUE(agg.add(st(26.5f, 2, 300, 80, true), true, 0, 60, false, out));
+  TEST_ASSERT_EQUAL_UINT8(0x08 | 0x01, out.flags);
+  TEST_ASSERT_EQUAL_UINT16(1200, out.gridDv);
+}
+
+void test_wall_time_arrival_closes_minute() {
+  // Al llegar la hora por NTP no se mezclan segundos de arranque con hora real en la misma muestra.
+  MinuteAggregator agg;
+  Sample out;
+  agg.add(st(26.2f, 0, 50, 50), true, 0, 100, false, out);
+  TEST_ASSERT_TRUE(agg.add(st(26.2f, 0, 50, 50), true, 0, 1764000010, true, out));
+  TEST_ASSERT_TRUE(out.t & TIME_UPTIME_FLAG);
+}
+
+int main(int, char**) {
+  UNITY_BEGIN();
+  RUN_TEST(test_ring_wraps_and_keeps_newest);
+  RUN_TEST(test_ring_survives_reopen_and_batches);
+  RUN_TEST(test_ring_resets_on_foreign_or_corrupt_header);
+  RUN_TEST(test_ring_reports_write_failure);
+  RUN_TEST(test_minute_average_and_scaling);
+  RUN_TEST(test_minute_without_wall_time_and_unknown_soc);
+  RUN_TEST(test_minute_marks_inverter_loss_and_grid);
+  RUN_TEST(test_wall_time_arrival_closes_minute);
+  return UNITY_END();
+}

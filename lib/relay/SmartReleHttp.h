@@ -6,6 +6,7 @@
 // Estado: GET /api/status -> rutina activa / temporizador de apagado / relé encendido o apagado.
 #pragma once
 #include <Arduino.h>
+#include <IPAddress.h>
 
 #include "DigestAuth.h"
 #include "RelayLink.h"
@@ -22,6 +23,7 @@ class SmartReleHttp : public RelayLink {
 
  private:
   int request(uint8_t relay, const char* method, const char* path, const String& body, String* resp = nullptr);
+  String address(uint8_t relay);  // IP a usar; los nombres .local se resuelven por mDNS ("" = no encontrado)
   bool post(uint8_t relay, const char* path, const String& body) { return request(relay, "POST", path, body) == 200; }
 
   const char* const* hosts_;
@@ -29,5 +31,7 @@ class SmartReleHttp : public RelayLink {
   const char* user_;
   const char* pass_;
   DigestAuth auth_[MAX_RELAYS];
+  IPAddress ip_[MAX_RELAYS];          // caché de nombres .local
+  uint32_t resolvedMs_[MAX_RELAYS] = {};
   int lastCode_ = 0;
 };

@@ -327,6 +327,10 @@ fallidas; una OTA local funciona, y un firmware que se reinicia a propósito aca
 > Pendiente: prueba de 48 h, OTA real y activar el control (`dryRun: false`).
 
 ### F4 · Web local
+
+> Estado: hecha la API de lectura (`/api/status`, `/api/history`, `/api/events`, `/api/config`), con sus formatos probados
+> en PC. Falta: interfaz web, escritura de configuración con autenticación y página de OTA.
+
 - API REST del maestro y una interfaz ligera: estado, relés, plantillas y valores, ajustes.
 - Autenticación; envío de hora desde el navegador.
 - Página *Actualizar firmware* (subida del `.bin`, versión actual y anterior).
@@ -335,11 +339,18 @@ fallidas; una OTA local funciona, y un firmware que se reinicia a propósito aca
 ni cables.
 
 ### F5 · Historial
+
+> Estado: hecho el núcleo (media por minuto, eventos con motivo, anillos de 7 días) e integrado en el firmware.
+> Falta: gráficas en la web y prueba de 7 días en la placa.
+
 - Almacén de muestras y eventos; gráficas y línea de tiempo en la web; exportación CSV.
 
 **Terminado cuando:** se ven 7 días de datos y el motivo de cada cambio de relé.
 
 ### F6 · Telegram
+
+> Estado: bot funcionando en la placa (@LoadPilotCu_bot): aviso de arranque, /start y /estado verificados con el
+> chat real; 7 min de carga con TLS sin reinicios. Falta: probar /forzar con el control activo y la OTA por Telegram.
 - Bot con lista blanca, alertas y comandos de §6; memoria TLS medida en el D1 Mini.
 - OTA remota: recibir el `.bin`, confirmar con `/actualizar`, descargar por HTTPS e instalar (§6b).
 

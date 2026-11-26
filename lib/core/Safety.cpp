@@ -9,6 +9,7 @@ const char* toString(Reason r) {
     case Reason::MinOffTime: return "tiempo minimo apagado";
     case Reason::Stagger: return "arranque escalonado";
     case Reason::PowerLimit: return "limite de potencia";
+    case Reason::Forced: return "forzado por el usuario";
   }
   return "?";
 }
