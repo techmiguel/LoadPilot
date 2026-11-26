@@ -30,6 +30,8 @@ svg{width:100%;height:auto;display:block}.axis{stroke:var(--line)}.lbl{fill:var(
 <header><h1>LoadPilot</h1><span id="mode" class="badge">…</span><span id="dry" class="badge b-warn" hidden>MODO OBSERVACIÓN</span>
 <div class="small" style="width:100%" id="meta">Cargando…</div></header>
 
+<form class="card" id="login" hidden><h2>Acceso</h2><div class="row"><input type="password" id="pw" placeholder="Contraseña" autocomplete="current-password" style="flex:1 1 180px"><button>Entrar</button></div></form>
+
 <div class="grid">
 <div class="card"><h2>Red</h2><div class="big" id="grid">–</div><div class="small" id="gridv"></div></div>
 <div class="card"><h2>Batería</h2><div class="big" id="soc">–</div><div class="small" id="bat"></div></div>
@@ -65,11 +67,13 @@ svg{width:100%;height:auto;display:block}.axis{stroke:var(--line)}.lbl{fill:var(
 const $=id=>document.getElementById(id);
 const TPL={essential:'Esencial con racionamiento',solar:'Excedente solar',gridOnly:'Solo con red',schedule:'Horario',fixed:'Fijo'};
 function toast(t){const m=$('msg');m.textContent=t;m.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>m.style.display='none',4000)}
-async function post(path,obj){try{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)});const j=await r.json();toast(j.msg||(r.ok?'Hecho':'Error'));return r.ok}catch(e){toast('Sin conexión con el maestro');return false}}
+function needLogin(){$('login').hidden=false;$('pw').focus()}
+async function get(path){const r=await fetch(path,{cache:'no-store'});if(r.status===401){needLogin();throw new Error('login')}return r}
+async function post(path,obj,quiet){try{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)});const j=await r.json();if(r.status===401&&path!=='api/login')needLogin();if(!quiet||!r.ok)toast(j.msg||(r.ok?'Hecho':'Error'));return r.ok}catch(e){toast('Sin conexión con el maestro');return false}}
 const n=(v,d=0)=>v==null?'–':Number(v).toFixed(d);
 function act(r){if(r.action==='cycle')return 'Rutina '+Math.round(r.onS/60)+'/'+Math.round(r.offS/60)+' min';if(r.action==='onfor')return 'Encendido '+Math.round(r.onS/60)+' min';return r.action==='on'?'Encendido':'Apagado'}
 async function status(){
- let s;try{s=await (await fetch('api/status',{cache:'no-store'})).json()}catch(e){$('meta').textContent='Sin conexión con el maestro';return}
+ let s;try{s=await (await get('api/status')).json()}catch(e){if(e.message!=='login')$('meta').textContent='Sin conexión con el maestro';return}
  const i=s.inverter||{},soc=s.soc||{};
  $('mode').textContent=i.mode||'?';$('mode').className='badge '+(i.mode==='BYPASS'?'b-ok':i.mode==='BATERIA'?'b-warn':'b-bad');
  $('dry').hidden=!s.dryRun;
@@ -91,7 +95,7 @@ async function status(){
 function esc(t){return String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 async function force(k,a){if(await post('api/force',{relay:k,action:a,minutes:120}))status()}
 async function chart(){
- let txt;try{txt=await (await fetch('api/history?last=1440')).text()}catch(e){return}
+ let txt;try{txt=await (await get('api/history?last=1440')).text()}catch(e){return}
  const rows=txt.trim().split('\n').slice(1).map(l=>l.split(','));
  const svg=$('chart'),W=600,H=220,L=40,R=56,T=10,B=26;
  if(rows.length<2){svg.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle" class="lbl">Aún no hay historial</text>`;return}
@@ -105,7 +109,7 @@ async function chart(){
  svg.innerHTML=g+`<polyline fill="none" stroke="var(--load)" stroke-width="1.5" points="${path(load,yl)}"/><polyline fill="none" stroke="var(--soc)" stroke-width="2" points="${path(soc,ys)}"/>`;
 }
 async function events(){
- let txt;try{txt=await (await fetch('api/events?last=30')).text()}catch(e){return}
+ let txt;try{txt=await (await get('api/events?last=30')).text()}catch(e){return}
  const rows=txt.trim().split('\n').slice(1).map(l=>l.split(',')).reverse();
  $('events').innerHTML=rows.map(r=>`<tr><td>${r[1]==='0'?new Date(r[0]*1000).toLocaleString([],{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'+'+Math.round(r[0]/60)+' min'}</td><td>${esc(r[2])}${r[2]==='cambio de rele'?' '+(+r[3]+1)+': '+({off:'apagado',on:'encendido',cycle:'rutina '+r[7]+'/'+r[8]+' min',onfor:'encendido '+r[7]+' min'}[r[6]]||esc(r[6]))+' ('+esc(r[4])+(r[5]>0?' '+r[5]:'')+')':''}</td></tr>`).join('')||'<tr><td class="small">Sin eventos</td></tr>';
 }
@@ -145,9 +149,11 @@ function renderCfg(){
  document.querySelectorAll('.rcfg [data-k="template"]').forEach(s=>s.onchange=()=>{cfg=readForm();renderCfg()});
  document.querySelectorAll('.rcfg [data-del]').forEach(b=>b.onclick=()=>{cfg=readForm();cfg.relays.splice(+b.closest('.rcfg').dataset.i,1);renderCfg()});
 }
-async function loadCfg(){try{cfg=await (await fetch('api/config')).json();cfg.relays=cfg.relays||[];renderCfg()}catch(e){}}
+async function loadCfg(){try{cfg=await (await get('api/config')).json();cfg.relays=cfg.relays||[];renderCfg()}catch(e){}}
 $('c-add').onclick=()=>{cfg=readForm();if(cfg.relays.length>=8)return toast('Máximo 8 relés');cfg.relays.push(defaults('gridOnly',{name:'Rele '+(cfg.relays.length+1),host:''}));renderCfg()};
 $('c-save').onclick=async()=>{const c=readForm();if(await post('api/config',c)){toast('Guardada. El maestro se reinicia…');setTimeout(()=>location.reload(),12000)}};
 $('settime').onclick=()=>post('api/time',{epoch:Math.floor(Date.now()/1000)}).then(status);
-status();chart();events();loadCfg();setInterval(status,5000);setInterval(()=>{chart();events()},60000);
+$('login').onsubmit=async e=>{e.preventDefault();if(await post('api/login',{pass:$('pw').value},true)){$('login').hidden=true;$('pw').value='';refreshAll()}};
+function refreshAll(){status();chart();events();loadCfg()}
+refreshAll();setInterval(status,5000);setInterval(()=>{chart();events()},60000);
 </script></body></html>

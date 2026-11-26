@@ -6,7 +6,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 ### Añadido
 - Página web del maestro: estado, relés (forzar 2 h / liberar), gráfica de SOC y consumo de 24 h, eventos,
   editor de configuración por plantillas, hora del navegador y enlace a OTA. Sin librerías externas.
-- Rutas de escritura con contraseña digest (`LP_ADMIN_PASS`): `/api/config`, `/api/force`, `/api/time`, `/update`.
+- Acceso con sesión (cookie) tras escribir `LP_ADMIN_PASS` en la página, con bloqueo tras 5 fallos; `/update` con usuario `admin`.
+  (Digest se descartó: con peticiones en paralelo el navegador volvía a pedir la contraseña sin fin.)
 - `scripts/embed_web.py` (incrusta la página al compilar) y `scripts/mock_api.py` (API simulada para probar la web).
 - Guardar la configuración reinicia el maestro sin contar para el modo seguro.
 

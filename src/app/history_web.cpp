@@ -159,18 +159,68 @@ void handleStatus() {
   else web.send(500, "text/plain", "estado demasiado grande");
 }
 
-// Rutas de lectura y de escritura con contraseña (usuario admin, digest). Sin LP_ADMIN_PASS la web es solo de lectura.
-bool authorized() {
-  if (!LP_ADMIN_PASS[0]) return false;
-  if (web.authenticate("admin", LP_ADMIN_PASS)) return true;
-  web.requestAuthentication(DIGEST_AUTH, "LoadPilot");
+// Acceso por sesión: la contraseña (LP_ADMIN_PASS) se envía una vez a POST /api/login y el maestro responde con
+// una cookie aleatoria. Sustituye a la autenticación digest del servidor del ESP8266, que solo recuerda un nonce:
+// las peticiones en paralelo de la página se lo pisaban y el navegador volvía a pedir la contraseña sin fin.
+// Sin LP_ADMIN_PASS la web es solo de lectura.
+constexpr uint8_t MAX_SESSIONS = 4;
+String sessions[MAX_SESSIONS];
+uint8_t nextSession = 0, failedLogins = 0;
+uint32_t lockedUntilMs = 0;
+
+String newToken() {
+  char t[33];
+  for (int i = 0; i < 4; i++) snprintf(t + i * 8, 9, "%08x", (unsigned)RANDOM_REG32);  // generador hardware
+  return t;
+}
+
+bool hasSession() {
+  String c = web.header("Cookie");
+  int i = c.indexOf("lp=");
+  if (i < 0) return false;
+  String tok = c.substring(i + 3, i + 3 + 32);
+  if (tok.length() != 32) return false;
+  for (const String& s : sessions)
+    if (s.length() && s == tok) return true;
   return false;
 }
 
-// La página y todas las rutas piden la contraseña: el navegador la recuerda tras la primera vez.
+void deny() { web.send(401, "application/json", "{\"ok\":false,\"login\":true,\"msg\":\"inicia sesion\"}"); }
+
+// Lecturas: con sesión (o libres si no hay contraseña configurada).
 bool guard() {
-  if (!LP_ADMIN_PASS[0]) return true;  // sin contraseña: solo lectura (las escrituras se rechazan aparte)
-  return authorized();
+  if (!LP_ADMIN_PASS[0] || hasSession()) return true;
+  deny();
+  return false;
+}
+
+// Escrituras: siempre con sesión; sin contraseña configurada, la web es solo de lectura.
+bool authorized() {
+  if (LP_ADMIN_PASS[0] && hasSession()) return true;
+  if (!LP_ADMIN_PASS[0]) web.send(403, "application/json", "{\"ok\":false,\"msg\":\"web de solo lectura (sin LP_ADMIN_PASS)\"}");
+  else deny();
+  return false;
+}
+
+void handleLogin() {
+  if (!LP_ADMIN_PASS[0]) return web.send(403, "application/json", "{\"ok\":false,\"msg\":\"sin contraseña configurada\"}");
+  if (int32_t(millis() - lockedUntilMs) < 0)
+    return web.send(429, "application/json", "{\"ok\":false,\"msg\":\"demasiados intentos: espera un minuto\"}");
+  JsonDocument doc;
+  const char* pass = deserializeJson(doc, web.arg("plain")) ? "" : (doc["pass"] | "");
+  if (strcmp(pass, LP_ADMIN_PASS) != 0) {
+    if (++failedLogins >= 5) {
+      failedLogins = 0;
+      lockedUntilMs = millis() + 60000;
+    }
+    return web.send(401, "application/json", "{\"ok\":false,\"login\":true,\"msg\":\"contraseña incorrecta\"}");
+  }
+  failedLogins = 0;
+  String tok = newToken();
+  sessions[nextSession] = tok;  // como mucho 4 sesiones; la más antigua se descarta
+  nextSession = (nextSession + 1) % MAX_SESSIONS;
+  web.sendHeader("Set-Cookie", "lp=" + tok + "; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000");
+  web.send(200, "application/json", "{\"ok\":true,\"msg\":\"sesion iniciada\"}");
 }
 
 void reply(int code, const String& msg) {
@@ -239,7 +289,6 @@ void handleTime() {
 
 void webRoutesBegin() {
   web.on("/", [] {
-    if (!guard()) return;
     web.sendHeader("Cache-Control", "no-store");
     web.send_P(200, "text/html; charset=utf-8", WEB_UI);
   });
@@ -255,6 +304,7 @@ void webRoutesBegin() {
   web.on("/api/config", HTTP_POST, handleConfigSet);
   web.on("/api/force", HTTP_POST, handleForce);
   web.on("/api/time", HTTP_POST, handleTime);
+  web.on("/api/login", HTTP_POST, handleLogin);
   web.on("/api/history", [] {
     if (guard()) streamCsv<Sample>(samples, sampleCsvHeader, sampleCsv);
   });
@@ -262,5 +312,6 @@ void webRoutesBegin() {
     if (guard()) streamCsv<Event>(events, eventCsvHeader, eventCsv);
   });
   if (LP_ADMIN_PASS[0]) updater.setup(&web, "/update", "admin", LP_ADMIN_PASS);  // OTA desde el navegador
+  web.collectHeaders("Cookie");  // para la sesión
   web.begin();
 }

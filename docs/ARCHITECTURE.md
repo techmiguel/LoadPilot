@@ -74,7 +74,10 @@ Ficheros en LittleFS: `/config.json` (se sube desde `data/` con `pio run -e d1mi
 Capacidad: 10 080 muestras (7 días, ~197 KB) y 2000 eventos (~31 KB) en `/hist_samples.bin` y
 `/hist_events.bin`. Se escriben por lotes cada 10 min o al llenarse el búfer (≤ 10 min de pérdida, ADR 0014).
 
-Todas las rutas piden usuario `admin` y `LP_ADMIN_PASS` (digest); sin esa contraseña la web es solo de lectura.
+Acceso por sesión: la página pide `LP_ADMIN_PASS` una vez (`POST /api/login`) y el maestro da una cookie aleatoria
+(hasta 4 sesiones; 5 fallos seguidos bloquean 1 min). Se descartó digest: el servidor del ESP8266 solo recuerda un
+nonce y las peticiones en paralelo de la página lo invalidaban. Sin contraseña configurada, solo lectura. `/update`
+usa su propia autenticación (usuario `admin`).
 
 | Ruta | Respuesta |
 |---|---|

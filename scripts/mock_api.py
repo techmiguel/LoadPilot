@@ -2,7 +2,7 @@
 
     python scripts/mock_api.py [puerto]      -> http://localhost:8765
 
-Sirve src/app/web_ui.html y respuestas de ejemplo (24 h de historial simulado). Las escrituras solo validan lo
+Sirve src/app/web_ui.html y respuestas de ejemplo (24 h de historial simulado). Contraseña de la sesión: "prueba". Las escrituras solo validan lo
 básico y responden como el firmware; la validación completa la hace ConfigCodec en el maestro.
 """
 import json
@@ -16,6 +16,7 @@ from urllib.parse import parse_qs, urlparse
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONFIG = json.loads((ROOT / "data/config.json").read_text(encoding="utf-8"))
 FORCED = {}
+PASSWORD, TOKEN = "prueba", "0123456789abcdef0123456789abcdef"
 
 
 def status():
@@ -68,8 +69,16 @@ class Handler(BaseHTTPRequestHandler):
     def reply(self, code, msg):
         self.send(code, json.dumps({"ok": code == 200, "msg": msg}))
 
+    def logged_in(self):
+        return f"lp={TOKEN}" in (self.headers.get("Cookie") or "")
+
+    def deny(self):
+        self.send(401, json.dumps({"ok": False, "login": True, "msg": "inicia sesion"}))
+
     def do_GET(self):
         u = urlparse(self.path)
+        if u.path != "/" and not self.logged_in():
+            return self.deny()
         last = int(parse_qs(u.query).get("last", ["1440"])[0])
         if u.path == "/":
             self.send(200, (ROOT / "src/app/web_ui.html").read_text(encoding="utf-8"), "text/html")
@@ -89,6 +98,19 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
         path = urlparse(self.path).path
+        if path == "/api/login":
+            if body.get("pass") != PASSWORD:
+                return self.send(401, json.dumps({"ok": False, "login": True, "msg": "contraseña incorrecta"}))
+            data = json.dumps({"ok": True, "msg": "sesion iniciada"}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Set-Cookie", f"lp={TOKEN}; Path=/; HttpOnly; SameSite=Strict")
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        if not self.logged_in():
+            return self.deny()
         if path == "/api/config":
             if body.get("schema") != 1:
                 return self.reply(400, "configuracion: version de esquema no soportada")
