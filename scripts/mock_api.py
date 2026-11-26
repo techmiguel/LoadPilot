@@ -28,10 +28,11 @@ def status():
             a, reason, rule = {"action": "cycle", "onS": 3600, "offS": 10800}, "regla", 3
         rel.append(dict(name=r["name"], reason=reason, rule=rule, manual=False, reachable=True,
                         energized=a["action"] != "off", **a))
+    grid = int(time.time()) // 15 % 2 == 0  # alterna cada 15 s: con red cargando / en batería descargando
     return {"version": "0.2.0-sim", "uptime": 3600, "time": int(time.time()), "dryRun": CONFIG.get("dryRun", True),
             "inverterOk": True, "batteryCritical": False, "reads": 720, "fails": 0, "heap": 24000,
-            "inverter": {"mode": "BATERIA", "grid": False, "gridV": 0, "pvW": None, "loadW": 87, "loadVA": 143,
-                         "batV": 26.4, "batA": -5, "outV": 120.0, "tempC": 35, "alarms": 0, "fault": 0},
+            "inverter": {"mode": "BYPASS" if grid else "BATERIA", "grid": grid, "gridV": 124 if grid else 0, "pvW": None,
+                         "loadW": 87, "loadVA": 143, "batV": 27.6 if grid else 26.4, "batA": 18 if grid else -5, "outV": 120.0, "tempC": 35, "alarms": 0, "fault": 0},
             "soc": {"combined": 43.6, "voltage": 40, "inverter": 100}, "relays": rel}
 
 
