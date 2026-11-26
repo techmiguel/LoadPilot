@@ -34,6 +34,7 @@ class Controller {
   bool isForced(uint8_t i) const { return i < n_ && forced_[i]; }
 
   void tick(const SystemState& s, uint32_t nowMs) {
+    onGridChange(s.gridPresent(), nowMs);
     Decision dec[MAX_RELAYS];
     for (uint8_t i = 0; i < n_; i++) {
       dec[i] = rules_[i].evaluate(cfgs_[i], s, rec_.isEnergized(i), nowMs);  // las reglas siguen su curso
@@ -53,8 +54,39 @@ class Controller {
   const Command& command(uint8_t i) const { return cmd_[i]; }  // qué se quiere y por qué
   const Reconciler& reconciler() const { return rec_; }
   const Safety& safety() const { return safety_; }
+  uint32_t overridesCleared() const { return overridesCleared_; }  // para el registro
 
  private:
+  // Cuando la red cambia de estado (confirmado GRID_CONFIRM_MS) se anulan los forzados y los cambios manuales:
+  // la situación es otra y mandan las reglas (p. ej. "al volver la red, encender" no puede quedar bloqueado por
+  // un apagado manual de antes).
+  static constexpr uint32_t GRID_CONFIRM_MS = 30000;
+  void onGridChange(bool grid, uint32_t nowMs) {
+    if (gridKnown_ && grid == grid_) {
+      gridPending_ = false;
+      return;
+    }
+    if (!gridKnown_) {  // primera lectura: se toma como punto de partida, sin anular nada
+      grid_ = grid;
+      gridKnown_ = true;
+      return;
+    }
+    if (!gridPending_) {
+      gridPending_ = true;
+      gridSinceMs_ = nowMs;
+    }
+    if (nowMs - gridSinceMs_ < GRID_CONFIRM_MS) return;
+    grid_ = grid;
+    gridPending_ = false;
+    for (uint8_t i = 0; i < n_; i++) {
+      if (forced_[i] || rec_.isManual(i)) overridesCleared_++;
+      forced_[i] = false;
+      if (rec_.isManual(i)) rec_.clearManual(i);
+    }
+  }
+  bool grid_ = false, gridKnown_ = false, gridPending_ = false;
+  uint32_t gridSinceMs_ = 0;
+
   RelayLink& link_;
   const RelayConfig* cfgs_ = nullptr;
   uint8_t n_ = 0;
@@ -65,4 +97,5 @@ class Controller {
   bool forced_[MAX_RELAYS] = {};
   Action forcedAction_[MAX_RELAYS];
   uint32_t forcedUntilMs_[MAX_RELAYS] = {};
+  uint32_t overridesCleared_ = 0;
 };

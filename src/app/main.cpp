@@ -237,10 +237,48 @@ void controlStep(uint32_t now) {
 
   static int8_t lastGrid = -1;
   bool grid = s.gridPresent();
-  if (lastGrid >= 0 && grid != bool(lastGrid)) historyEvent(grid ? EventType::GridBack : EventType::GridLost);
+  if (lastGrid >= 0 && grid != bool(lastGrid))  // valor: qué fuente detectó la red (1 tensión, 2 bits del inversor)
+    historyEvent(grid ? EventType::GridBack : EventType::GridLost, 0, nullptr,
+                 uint16_t((s.gridByVoltage() ? 1 : 0) | (s.gridByFlag() ? 2 : 0)));
   lastGrid = grid;
 
+  // Estado crudo del inversor: se registra cada cambio, y los cambios de modo se avisan por Telegram, para validar
+  // con datos reales cómo indica este modelo la red (docs/inverters/sumry.md).
+  static uint16_t lastMode = 0xFFFF, lastSt0 = 0, lastSt1 = 0;
+  if (s.inv.vendorMode != lastMode || s.inv.vendorStatus[0] != lastSt0 || s.inv.vendorStatus[1] != lastSt1) {
+    LOG.printf("# inversor: modo %u · estado 0x%04X 0x%04X · red %.0f V · bit red %d · bat %+.0f A\n", s.inv.vendorMode,
+               s.inv.vendorStatus[0], s.inv.vendorStatus[1], s.inv.gridVoltageV, s.inv.gridFlag, s.inv.batteryCurrentA);
+    if (lastMode != 0xFFFF && s.inv.vendorMode != lastMode)
+      telegramText("El inversor cambio de modo " + String(lastMode) + " -> " + String(s.inv.vendorMode) + " (red " +
+                   String(s.inv.gridVoltageV, 0) + " V, estado 0x" + String(s.inv.vendorStatus[0], HEX) + "/0x" +
+                   String(s.inv.vendorStatus[1], HEX) + "). Dato para validar la deteccion de red.");
+    lastMode = s.inv.vendorMode;
+    lastSt0 = s.inv.vendorStatus[0];
+    lastSt1 = s.inv.vendorStatus[1];
+  }
+
+  uint32_t clearedBefore = ctl->overridesCleared();
   ctl->tick(s, now);
+  if (ctl->overridesCleared() != clearedBefore)
+    LOG.println("# la red cambio de estado: anulados los forzados y cambios manuales, mandan las reglas");
+
+  // Relé sin respuesta 5 min seguidos: aviso (y otro cuando vuelva).
+  static uint32_t unreachableSince[MAX_RELAYS] = {};
+  static bool reported[MAX_RELAYS] = {};
+  for (uint8_t i = 0; i < ctl->size(); i++) {
+    if (ctl->reconciler().isReachable(i)) {
+      if (reported[i]) telegramText(String(relayCfg[i].name) + " vuelve a responder.");
+      unreachableSince[i] = 0;
+      reported[i] = false;
+    } else {
+      if (!unreachableSince[i]) unreachableSince[i] = now | 1;
+      if (!reported[i] && now - unreachableSince[i] > 300000UL) {
+        reported[i] = true;
+        LOG.printf("# %s no responde desde hace 5 min\n", relayCfg[i].name);
+        telegramText(String(relayCfg[i].name) + " no responde desde hace 5 min: no puede recibir ordenes.");
+      }
+    }
+  }
   static bool lastCritical = false, lastManual[MAX_RELAYS] = {};
   bool critical = ctl->safety().batteryCritical();
   if (critical && !lastCritical) historyEvent(EventType::BatteryCritical, 0, nullptr, uint16_t(s.socPct * 2));

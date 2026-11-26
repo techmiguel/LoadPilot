@@ -42,6 +42,10 @@ struct InverterState {
   uint16_t alarms = 0;       // bits de Alarm
   uint16_t vendorFault = 0;  // código de fallo tal cual lo da el fabricante (0 = ninguno)
   uint16_t vendorMode = 0;   // modo crudo del fabricante, para depurar
+  // Indicación de red del propio inversor (bits de estado), independiente de la tensión medida:
+  // -1 = el driver no la conoce, 0 = sin red, 1 = con red. Ver SystemState::gridPresent().
+  int8_t gridFlag = -1;
+  uint16_t vendorStatus[2] = {0, 0};  // palabras de estado crudas (Sumry: 4553, 4554), para validar
 };
 
 class InverterDriver {

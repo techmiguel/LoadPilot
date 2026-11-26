@@ -39,6 +39,7 @@ void buildStatusView(StatusView& v);
 // Telegram (F6): llamar en cada vuelta; los avisos salen de historyEvent().
 void telegramLoop();
 bool telegramOpen();
+void telegramText(const String& text);  // aviso libre a los chats autorizados (en cola)
 extern const char LP_FW_MARKER[];  // "LOADPILOT-FW:<placa>:<versión>" (telegram.cpp)
 void telegramNotify(const Event& e);
 

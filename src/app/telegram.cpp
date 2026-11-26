@@ -147,6 +147,8 @@ String handle(const String& text) {
 
 bool telegramOpen() { return bot.isOpen(); }
 
+void telegramText(const String& text) { bot.notify(text); }
+
 void telegramLoop() {
   if (!bot.enabled()) return;
   bool wasOpen = bot.isOpen();

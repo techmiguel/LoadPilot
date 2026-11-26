@@ -89,6 +89,10 @@ void test_event_texts() {
   e.value = 38;  // 19 %
   formatEventText(e, nullptr, buf, sizeof buf);
   TEST_ASSERT_NOT_NULL(strstr(buf, "19 %"));
+  e.type = EventType::GridBack;
+  e.value = 2;
+  formatEventText(e, nullptr, buf, sizeof buf);
+  TEST_ASSERT_NOT_NULL(strstr(buf, "bits del inversor"));
   e.type = EventType::RelayChange;
   TEST_ASSERT_FALSE(isAlert(e.type));
 }

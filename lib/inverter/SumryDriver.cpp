@@ -32,6 +32,12 @@ void SumryDriver::decode(const uint16_t* regs, InverterState& s) {
   s.loadPercent = at(4514);                    // 3 % = 108 VA / 3600
   s.temperatureC = at(4557);                   // SIN VALIDAR (39 °C, plausible)
   s.vendorFault = at(4530);
+  s.vendorStatus[0] = at(4553);
+  s.vendorStatus[1] = at(4554);
+  // Bits de "red activa" según odya/esphome-powmr (SIN VALIDAR con red): 4553 0x200/0x2000, 4554 0x100/0x8000.
+  // Con apagón se han leído 4553 = 0x0441 y 4554 = 0x0007: ninguno activo, así que no dan falsos positivos.
+  // Es la segunda fuente de "hay red" junto a la tensión de 4502 (SystemState::gridPresent).
+  s.gridFlag = ((at(4553) & 0x2200) || (at(4554) & 0x8100)) ? 1 : 0;
 
   s.alarms = 0;
   if (s.vendorFault) s.alarms |= ALARM_FAULT;
@@ -39,7 +45,7 @@ void SumryDriver::decode(const uint16_t* regs, InverterState& s) {
 
   if (s.vendorFault) s.mode = WorkMode::Fault;
   else if (at(4554) & 0x1) s.mode = WorkMode::Battery;  // bit "en batería" (odya), visto activo en batería
-  else if (s.gridVoltageV > 80) s.mode = WorkMode::Bypass;  // SIN VALIDAR
+  else if (s.gridVoltageV > 80 || s.gridFlag == 1) s.mode = WorkMode::Bypass;  // SIN VALIDAR
   else s.mode = WorkMode::Unknown;
 }
 
@@ -55,5 +61,6 @@ bool SumryDriver::selfTest() {
   return near(s.batteryVoltageV, 26.5f) && near(s.batterySocPct, 100) && near(s.batteryCurrentA, -4) &&
          near(s.outputVoltageV, 119.8f) && near(s.outputFrequencyHz, 60.0f) && near(s.loadPowerW, 69) &&
          near(s.loadApparentVA, 107) && near(s.gridVoltageV, 0) && near(s.temperatureC, 39) &&
-         s.mode == WorkMode::Battery && s.alarms == 0 && s.vendorMode == 3;
+         s.mode == WorkMode::Battery && s.alarms == 0 && s.vendorMode == 3 && s.gridFlag == 0 &&
+         s.vendorStatus[0] == 0x0441 && s.vendorStatus[1] == 7;
 }

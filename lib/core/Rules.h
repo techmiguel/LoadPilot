@@ -21,8 +21,13 @@ struct SystemState {
   float socPct = NAN;         // SOC combinado (SocEstimator), no el del inversor
   int16_t minuteOfDay = -1;   // 0..1439; -1 = hora desconocida (ADR 0010)
 
-  // shortcut: red presente si su tensión supera 80 V; registro 4502 aún sin validar (docs/inverters/sumry.md).
-  bool gridPresent() const { return !isnan(inv.gridVoltageV) && inv.gridVoltageV > 80; }
+  // Red presente si su tensión supera 80 V O si el inversor la indica en sus bits de estado. Dos fuentes porque
+  // ninguna está validada aún con red (docs/inverters/sumry.md); encender al volver la red no puede depender de una.
+  bool gridByVoltage() const { return !isnan(inv.gridVoltageV) && inv.gridVoltageV > 80; }
+  // El bit solo cuenta si la batería no se está descargando: con red el inversor alimenta la carga desde la red.
+  // Así un bit mal interpretado no puede dejar un relé encendido toda la noche durante un apagón.
+  bool gridByFlag() const { return inv.gridFlag == 1 && !(inv.batteryCurrentA < -1); }
+  bool gridPresent() const { return gridByVoltage() || gridByFlag(); }
 };
 
 enum class Var : uint8_t {

@@ -155,7 +155,11 @@ size_t formatEventText(const Event& e, const char* relayName, char* buf, size_t 
   int k = 0;
   switch (e.type) {
     case EventType::GridLost: k = snprintf(buf, size, "Se fue la red. Funcionando con bateria."); break;
-    case EventType::GridBack: k = snprintf(buf, size, "Volvio la red."); break;
+    case EventType::GridBack:  // value: 1 = por la tensión, 2 = por los bits del inversor (ver SystemState)
+      k = snprintf(buf, size, "Volvio la red%s. Los reles pasan a sus reglas con red.",
+                   e.value == 3 ? " (tension y bits del inversor)" : e.value == 2 ? " (bits del inversor; la tension marca 0)"
+                                                    : e.value == 1 ? " (por la tension)" : "");
+      break;
     case EventType::InverterLost: k = snprintf(buf, size, "No hay datos del inversor: los reles siguen con su ultima orden."); break;
     case EventType::InverterBack: k = snprintf(buf, size, "El inversor vuelve a responder."); break;
     case EventType::BatteryCritical:
