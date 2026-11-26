@@ -26,4 +26,4 @@ jobs:
         run: pio test -e native
 
       - name: Compilar firmware y herramientas
-        run: pio run -e d1mini -e d1mini_sim -e tools_scanner -e tools_dump -e tools_panel -e tools_panel_sim -e tools_relay
+        run: pio run -e d1mini -e d1mini_sim -e tools_scanner -e tools_dump -e d1mini_ota -e tools_panel -e tools_panel_sim -e tools_relay

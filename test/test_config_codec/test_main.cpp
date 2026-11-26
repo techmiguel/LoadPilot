@@ -1,0 +1,91 @@
+// Pruebas de la configuración JSON versionada (plan §8).
+#include <string.h>
+#include <unity.h>
+
+#include "ConfigCodec.h"
+
+void setUp() {}
+void tearDown() {}
+
+namespace {
+const char* HOME = R"({"schema":1,"dryRun":false,"batteryAh":100,
+  "safety":{"criticalSoc":25,"maxTotalW":2500},
+  "relays":[{"name":"Nevera","host":"192.168.159.251","template":"essential","nominalW":150,
+             "normal":{"on":3600,"off":10800},"austere":{"on":3600,"off":18000},"socLow":40,"hyst":5},
+            {"name":"Bomba","host":"10.0.0.2","template":"solar","nominalW":800,"surplusW":900,"socMin":70}]})";
+
+const char* decode(const char* json, AppConfig& cfg, RelayConfig* built) {
+  return decodeConfig(json, strlen(json), cfg, built);
+}
+}  // namespace
+
+void test_decodes_home_config() {
+  AppConfig cfg;
+  RelayConfig built[MAX_RELAYS];
+  TEST_ASSERT_NULL(decode(HOME, cfg, built));
+  TEST_ASSERT_FALSE(cfg.dryRun);
+  TEST_ASSERT_EQUAL(2, cfg.nRelays);
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 25, cfg.safety.criticalSocPct);
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 5, cfg.safety.criticalHystPct);  // ausente: valor por defecto
+  TEST_ASSERT_EQUAL_STRING("192.168.159.251", cfg.relays[0].host);
+  TEST_ASSERT_EQUAL(int(Template::Essential), int(cfg.relays[0].tpl));
+  TEST_ASSERT_TRUE(built[0].essential);
+  TEST_ASSERT_EQUAL(3, built[0].nRules);
+  TEST_ASSERT_TRUE(built[0].rules[1].action == Action::cycle(3600, 18000));
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 900, built[1].rules[0].cond[0].value);
+}
+
+void test_round_trip() {
+  AppConfig a, b;
+  RelayConfig built[MAX_RELAYS];
+  TEST_ASSERT_NULL(decode(HOME, a, built));
+  char buf[2048];
+  size_t n = encodeConfig(a, buf, sizeof buf);
+  TEST_ASSERT_TRUE(n > 0);
+  TEST_ASSERT_NULL(decodeConfig(buf, n, b, built));
+  TEST_ASSERT_EQUAL(a.nRelays, b.nRelays);
+  TEST_ASSERT_EQUAL_STRING(a.relays[1].name, b.relays[1].name);
+  TEST_ASSERT_TRUE(a.relays[0].austere == b.relays[0].austere);
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, a.relays[1].surplusW, b.relays[1].surplusW);
+}
+
+void test_invalid_config_is_rejected_whole() {
+  AppConfig cfg;
+  RelayConfig built[MAX_RELAYS];
+  TEST_ASSERT_NULL(decode(HOME, cfg, built));
+  // Segundo relé con una rutina de 1 min: se rechaza todo y la configuración anterior queda intacta.
+  const char* bad = R"({"schema":1,"dryRun":true,"relays":[
+    {"name":"A","host":"h","template":"gridOnly"},
+    {"name":"B","host":"h","template":"essential","normal":{"on":60,"off":60}}]})";
+  TEST_ASSERT_NOT_NULL(decode(bad, cfg, built));
+  TEST_ASSERT_FALSE(cfg.dryRun);
+  TEST_ASSERT_EQUAL(2, cfg.nRelays);
+  TEST_ASSERT_EQUAL_STRING("Nevera", cfg.relays[0].name);
+}
+
+void test_rejects_unknown_schema_template_and_garbage() {
+  AppConfig cfg;
+  RelayConfig built[MAX_RELAYS];
+  TEST_ASSERT_NOT_NULL(decode(R"({"schema":2,"relays":[]})", cfg, built));
+  TEST_ASSERT_NOT_NULL(decode(R"({"schema":1,"relays":[{"name":"A","host":"h","template":"magia"}]})", cfg, built));
+  TEST_ASSERT_NOT_NULL(decode(R"({"schema":1,"relays":[{"name":"A","template":"gridOnly"}]})", cfg, built));
+  TEST_ASSERT_NOT_NULL(decode("{esto no es json", cfg, built));
+}
+
+void test_defaults_to_dry_run() {
+  AppConfig cfg;
+  RelayConfig built[MAX_RELAYS];
+  TEST_ASSERT_TRUE(cfg.dryRun);
+  TEST_ASSERT_NULL(decode(R"({"schema":1,"relays":[]})", cfg, built));
+  TEST_ASSERT_TRUE(cfg.dryRun);  // si no se indica, modo observación
+}
+
+int main(int, char**) {
+  UNITY_BEGIN();
+  RUN_TEST(test_decodes_home_config);
+  RUN_TEST(test_round_trip);
+  RUN_TEST(test_invalid_config_is_rejected_whole);
+  RUN_TEST(test_rejects_unknown_schema_template_and_garbage);
+  RUN_TEST(test_defaults_to_dry_run);
+  return UNITY_END();
+}

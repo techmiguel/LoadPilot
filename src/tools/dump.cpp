@@ -8,8 +8,8 @@
 #include <vector>
 #include "modbus_ro.h"
 
-constexpr uint8_t  PIN_RX = 14;  // D5 <- R1OUT del MAX3232
-constexpr uint8_t  PIN_TX = 12;  // D6 -> T1IN del MAX3232
+constexpr uint8_t  PIN_RX = 13;  // D7 <- R1OUT del MAX3232
+constexpr uint8_t  PIN_TX = 15;  // D8 -> T1IN del MAX3232
 constexpr uint32_t BAUD   = 2400;
 constexpr uint8_t  SLAVE  = 5;
 constexpr uint8_t  FC     = 0x03;  // 0x04 no está soportado por este inversor

@@ -322,6 +322,10 @@ Cada fase termina con algo que funciona y un criterio de terminado comprobable.
 **Terminado cuando:** 48 h sin reinicios inesperados, decisiones correctas y menos del 1 % de lecturas
 fallidas; una OTA local funciona, y un firmware que se reinicia a propósito acaba en modo seguro.
 
+> Estado F3 (rama `f3-firmware`): firmware completo en la placa en modo observación. Verificado: lectura por
+> UART hardware (0 fallos en 60 s con Wi-Fi, OTA, web y LittleFS) y modo seguro (saltó solo tras 3 reinicios).
+> Pendiente: prueba de 48 h, OTA real y activar el control (`dryRun: false`).
+
 ### F4 · Web local
 - API REST del maestro y una interfaz ligera: estado, relés, plantillas y valores, ajustes.
 - Autenticación; envío de hora desde el navegador.
@@ -360,7 +364,8 @@ una actualización enviada por Telegram desde fuera de casa se instala y arranca
 
 | Riesgo | Impacto | Mitigación |
 |---|---|---|
-| La línea serie por software pierde bits con el Wi-Fi activo | Lecturas fallidas | CRC + reintentos ya existen; medir en F3; plan B: `Serial.swap()` a UART hardware (se pierde el USB de depuración) |
+| ~~La línea serie por software pierde bits con el Wi-Fi activo~~ | — | **Resuelto en F3:** UART hardware con `Serial.swap()` (ADR 0017) |
+| Desbordar la pila de 4 KB del ESP8266 (las pruebas en PC no lo ven) | Cuelgues | Nada grande en la pila; `pila libre` en el resumen; pasó en F3 con `decodeConfig()` (ADR 0017) |
 | Memoria del D1 Mini con TLS + web | Reinicios | Presupuesto de memoria por servicio, medido en CI y en placa; Telegram reducido |
 | SOC poco preciso | Reglas que saltan antes o después | Histéresis amplia, SOC combinado, calibración con el historial |
 | Registros Sumry sin validar (red, FV, VA/W, modos) | Reglas de red/FV erróneas | Marcados en el código; validación en F7; reglas de red apoyadas también en el modo y la tensión de salida |

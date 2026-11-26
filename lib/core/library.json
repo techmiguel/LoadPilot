@@ -1,0 +1,7 @@
+{
+  "name": "core",
+  "description": "Núcleo de LoadPilot en C++ puro: modelo, SOC, reglas, seguridad, reconciliador, configuración",
+  "dependencies": {
+    "bblanchon/ArduinoJson": "^7.2.0"
+  }
+}

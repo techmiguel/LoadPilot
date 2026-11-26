@@ -71,7 +71,7 @@ void setup() {
     for (;;) delay(1000);
   }
 #ifndef USE_SIM
-  link.begin(2400, SWSERIAL_8N1, 14, 12, false, 256);  // D5 = RX, D6 = TX
+  link.begin(2400, SWSERIAL_8N1, 13, 15, false, 256);  // D7 = RX, D8 = TX (mismo cableado que el maestro)
 #endif
   WiFi.mode(WIFI_AP);
   WiFi.softAP(PANEL_SSID, PANEL_PASS);

@@ -19,3 +19,4 @@ una nota nueva que la sustituye; las antiguas no se borran.
 - [0014 · Historial de 7 días](0014-historial.md)
 - [0015 · Límites del D1 Mini](0015-limites-d1mini.md)
 - [0016 · Actualización OTA con modo seguro](0016-ota.md)
+- [0017 · Inversor por UART hardware y registro por web](0017-uart-hardware.md)

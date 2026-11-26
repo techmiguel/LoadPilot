@@ -30,8 +30,12 @@ inline size_t readFrame(Stream& s, uint8_t* buf, size_t cap, uint32_t firstByteM
   uint32_t t0 = millis(), last = 0;
   size_t n = 0;
   for (;;) {
-    while (s.available()) {
-      uint8_t b = s.read();
+    // Como mucho 32 bytes por vuelta: si la línea trae basura sin fin, se sigue cediendo la CPU y
+    // comprobando los tiempos (sin esto, el watchdog reinicia la placa).
+    for (uint8_t k = 0; k < 32 && s.available() > 0; k++) {
+      int c = s.read();
+      if (c < 0) break;
+      uint8_t b = uint8_t(c);
       if (n < cap) buf[n] = b;
       n++;
       last = millis();
@@ -65,7 +69,7 @@ inline int readRegs(Stream& s, uint8_t slave, uint8_t fc, uint16_t reg, uint16_t
   int r = -1;
   for (uint8_t t = 0; t < tries && r == -1; t++) {
     if (t) delay(50);
-    while (s.available()) s.read();
+    for (int k = 0; k < 512 && s.available() > 0; k++) s.read();  // vaciar restos, con límite
     s.write(req, sizeof req);
     size_t n = readFrame(s, rx, sizeof rx, 300);
     r = n <= sizeof rx ? parseRead(rx, n, slave, fc, qty, out) : -1;

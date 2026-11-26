@@ -1,68 +1,258 @@
-// LoadPilot · firmware del maestro. Por ahora (F0) lee el inversor (o el simulado con -DUSE_SIM) e imprime
-// el modelo común; el motor de reglas, los relés y los servicios llegan en las fases F1–F6 (docs/PLAN.md).
+// LoadPilot · firmware del maestro (F3). Ciclo de control completo en el D1 Mini:
+//   inversor -> SOC combinado -> reglas -> seguridad -> reconciliador -> SmartRele (o modo observación)
+// Con Wi-Fi propia + punto de acceso del móvil (ADR 0008), hora NTP, configuración y SOC en LittleFS,
+// OTA y modo seguro (ADR 0016). docs/PLAN.md §10 F3.
 #include <Arduino.h>
-#include <SoftwareSerial.h>
-#include "BatterySoc.h"
+#include <ArduinoOTA.h>
+#include <ESP8266WebServer.h>
+#include <ESP8266WiFi.h>
+#include <TZ.h>
+#include <time.h>
+
+#include "BootGuard.h"
+#include "ConfigCodec.h"
+#include "Controller.h"
+#include "DigestAuth.h"
+#include "LogBuffer.h"
+#include "Persist.h"
 #include "SimDriver.h"
+#include "SimRelay.h"
+#include "SmartReleHttp.h"
 #include "SocEstimator.h"
 #include "SumryDriver.h"
 #include "modbus_ro.h"
 
+#if __has_include("secrets.h")
+#include "secrets.h"
+#else
+#include "secrets.example.h"
+#endif
+
+constexpr uint32_t READ_PERIOD_MS = 5000;
+constexpr uint32_t STALE_MS = 30000;          // sin datos del inversor: no se toman decisiones nuevas
+constexpr uint32_t SOC_SAVE_MS = 5 * 60000UL;
+constexpr uint32_t HEALTHY_MS = 2 * 60000UL;  // tras esto el arranque cuenta como bueno (modo seguro)
+constexpr uint32_t SUMMARY_MS = 60000;
+constexpr char CONFIG_PATH[] = "/config.json";
+constexpr char SOC_PATH[] = "/soc.txt";
+
+// Inversor por la UART hardware intercambiada (Serial.swap): RX = D7 (GPIO13), TX = D8 (GPIO15). Frente a
+// SoftwareSerial ahorra ~10,5 KB de RAM y no depende de interrupciones por flanco con el Wi-Fi activo (ADR 0017).
+// Los mensajes salen por Serial1 = D4 (solo TX) y por la web (/). Con el simulado, por el USB.
 #ifdef USE_SIM
 SimDriver sim;
 InverterDriver& inverter = sim;
-constexpr uint32_t PERIOD_MS = 1000;
+LogBuffer<2048> LOG(Serial);
 #else
-SoftwareSerial link;
-SumryDriver sumry(link);
+SumryDriver sumry(Serial);
 InverterDriver& inverter = sumry;
-constexpr uint32_t PERIOD_MS = 5000;
+LogBuffer<2048> LOG(Serial1);
 #endif
+ESP8266WebServer web(80);  // shortcut: solo /, el registro en texto; la web completa llega en F4
 
-SocEstimator soc;  // shortcut: arranca por tensión en cada reinicio; se guardará en flash en F3
+AppConfig cfg;
+RelayConfig relayCfg[MAX_RELAYS];
+const char* hosts[MAX_RELAYS];
+SmartReleHttp* httpLink = nullptr;
+SimRelay dryLink;  // modo observación: "recibe" las órdenes sin tocar ningún relé
+Controller* ctl = nullptr;
+SocEstimator* soc = nullptr;
+bool safeMode = false;
 
-void printState(const InverterState& s) {
-  Serial.printf("modo=%s red=%.1fV/%.1fHz FV=%.0fW(%.1fV) carga=%.0fW/%.0fVA(%.0f%%) "
-                "bat=%.1fV %+.1fA SOCinv=%.0f%% SOCtension=%.0f%% SOC=%.1f%% sal=%.1fV T=%.0fC "
-                "alarmas=0x%X fallo=%u modoCrudo=%u\n",
-                toString(s.mode), s.gridVoltageV, s.gridFrequencyHz, s.pvPowerW, s.pvVoltageV, s.loadPowerW,
-                s.loadApparentVA, s.loadPercent, s.batteryVoltageV, s.batteryCurrentA, s.batterySocPct,
-                soc.voltageSoc(), soc.soc(), s.outputVoltageV, s.temperatureC, s.alarms, s.vendorFault,
-                s.vendorMode);
+struct Stats {
+  uint32_t reads = 0, fails = 0, minHeap = UINT32_MAX;
+} stats;
+
+// ---------------------------------------------------------------- utilidades
+
+String describe(const Action& a) {
+  switch (a.type) {
+    case ActionType::Off: return "APAGADO";
+    case ActionType::On: return "ENCENDIDO";
+    case ActionType::Cycle: return "RUTINA " + String(a.onS / 60) + "/" + String(a.offS / 60) + " min";
+    case ActionType::OnFor: return "ENCENDIDO " + String(a.onS / 60) + " min";
+  }
+  return "?";
 }
 
-void setup() {
-  Serial.begin(115200);
-  delay(3000);  // tiempo para abrir el monitor serie
-  Serial.printf("\nLoadPilot %s · driver: %s\n# reinicio: %s\n", LOADPILOT_VERSION, inverter.name(),
-                ESP.getResetReason().c_str());
-  if (!modbusSelfTest() || !SumryDriver::selfTest() || !SimDriver::selfTest() || !batterySocSelfTest()) {
-    Serial.println("FALLO autoprueba, detenido.");
-    for (;;) delay(1000);
+int16_t minuteOfDay() {
+  time_t now = time(nullptr);
+  if (now < 1700000000) return -1;  // sin hora válida todavía (ADR 0010)
+  struct tm t;
+  localtime_r(&now, &t);
+  return t.tm_hour * 60 + t.tm_min;
+}
+
+void setupWifi() {
+  WiFi.persistent(false);  // las credenciales vienen de secrets.h, no se guardan en flash
+  WiFi.hostname("loadpilot");
+  bool ownAp = strlen(LP_AP_PASS) >= 8;
+  WiFi.mode(ownAp ? WIFI_AP_STA : WIFI_STA);
+  if (ownAp) {
+    String ssid = "LoadPilot-" + String(ESP.getChipId(), HEX);
+    WiFi.softAP(ssid, LP_AP_PASS);
+    LOG.printf("# Wi-Fi propia: %s -> %s\n", ssid.c_str(), WiFi.softAPIP().toString().c_str());
   }
-  Serial.println("Autopruebas OK");
-#ifndef USE_SIM
-  link.begin(2400, SWSERIAL_8N1, 14, 12, false, 256);  // D5 = RX, D6 = TX; búfer amplio para respuestas de 95 bytes
+  WiFi.setAutoReconnect(true);
+  if (LP_WIFI_SSID[0]) WiFi.begin(LP_WIFI_SSID, LP_WIFI_PASS);
+  configTime(TZ_America_Havana, "pool.ntp.org", "time.google.com");
+}
+
+void setupOta() {
+  if (!LP_OTA_PASS[0]) {
+    LOG.println("# OTA desactivada (LP_OTA_PASS vacía)");
+    return;
+  }
+  ArduinoOTA.setHostname("loadpilot");
+  ArduinoOTA.setPassword(LP_OTA_PASS);
+  ArduinoOTA.onStart([] { LOG.println("# OTA: actualizando; los relés siguen con su última intención"); });
+  ArduinoOTA.onError([](ota_error_t e) { LOG.printf("# OTA: error %u\n", e); });
+  ArduinoOTA.begin();
+}
+
+void loadConfig() {
+  String json;
+  if (!persist::read(CONFIG_PATH, json)) {
+    LOG.println("# sin /config.json: modo observación y sin relés (sube data/ con uploadfs)");
+    return;
+  }
+  if (const char* err = decodeConfig(json.c_str(), json.length(), cfg, relayCfg))
+    LOG.printf("# /config.json RECHAZADA: %s -> modo observación y sin relés\n", err);
+  else
+    LOG.printf("# configuración: %u relés, %s\n", cfg.nRelays, cfg.dryRun ? "MODO OBSERVACIÓN" : "CONTROL ACTIVO");
+}
+
+void restoreSoc() {
+  String s;
+  float v = persist::read(SOC_PATH, s) ? s.toFloat() : NAN;
+  if (v >= 0 && v <= 100) {
+    soc->restore(v);
+    LOG.printf("# SOC restaurado: %.1f %%\n", v);
+  }
+}
+
+// ---------------------------------------------------------------- arranque
+
+void setup() {
+#ifdef USE_SIM
+  Serial.begin(115200);
+#else
+  Serial.begin(2400);  // 8N1
+  Serial.swap();       // a partir de aquí Serial habla con el inversor, no con el USB
+  Serial1.begin(115200);
 #endif
+  delay(500);
+  uint32_t boots = bootguard::begin();
+  LOG.printf("\nLoadPilot %s · %s · reinicio: %s · arranques seguidos: %u\n", LOADPILOT_VERSION, inverter.name(),
+                ESP.getResetReason().c_str(), boots);
+  setupWifi();
+  setupOta();
+  web.on("/", [] {
+    web.sendHeader("Cache-Control", "no-store");
+    web.send(200, "text/plain; charset=utf-8", LOG.text());
+  });
+  web.begin();
+
+  if (boots > bootguard::SAFE_MODE_AFTER) {
+    safeMode = true;
+    bootguard::markHealthy();  // el próximo reinicio vuelve a intentar el firmware normal
+    LOG.println("# MODO SEGURO: sin reglas ni relés; solo Wi-Fi y OTA para instalar otro firmware");
+    return;
+  }
+  if (!modbusSelfTest() || !SumryDriver::selfTest() || !SimDriver::selfTest() || !DigestAuth::selfTest()) {
+    LOG.println("# FALLO autoprueba: detenido (solo OTA)");
+    safeMode = true;
+    return;
+  }
+  if (!persist::begin()) LOG.println("# LittleFS no disponible: sin configuración ni SOC guardado");
+  loadConfig();
+
+  SocConfig sc;
+  sc.capacityAh = cfg.batteryAh;
+  soc = new SocEstimator(sc);
+  restoreSoc();
+
+  for (uint8_t i = 0; i < cfg.nRelays; i++) hosts[i] = cfg.relays[i].host;
+  httpLink = new SmartReleHttp(hosts, cfg.nRelays, LP_SMARTRELE_PASS);
+  ctl = new Controller(cfg.dryRun ? static_cast<RelayLink&>(dryLink) : *httpLink, cfg.safety);
+  ctl->setRelays(relayCfg, cfg.nRelays);
+
+  LOG.printf("# en marcha · heap %u (bloque %u)\n", ESP.getFreeHeap(), ESP.getMaxFreeBlockSize());
+}
+
+// ---------------------------------------------------------------- bucle
+
+void controlStep(uint32_t now) {
+  static uint32_t lastOkMs = 0;
+  static bool stale = true;
+  static Action lastAction[MAX_RELAYS];
+  static Reason lastReason[MAX_RELAYS];
+  static bool printed[MAX_RELAYS] = {};
+
+#ifdef USE_SIM
+  sim.gridOn = (now / 600000UL) % 2 == 0;  // red 10 min sí, 10 min no
+  sim.loadW = 400;
+  sim.step(READ_PERIOD_MS / 1000.0f);
+#endif
+  SystemState s;
+  stats.reads++;
+  if (inverter.read(s.inv)) {
+    soc->update(s.inv, now);
+    lastOkMs = now;
+  } else {
+    stats.fails++;
+  }
+  s.socPct = soc->soc();
+  s.minuteOfDay = minuteOfDay();
+
+  bool nowStale = now - lastOkMs > STALE_MS;
+  if (nowStale != stale) LOG.println(nowStale ? "# inversor sin datos: decisiones congeladas" : "# inversor OK");
+  stale = nowStale;
+  if (stale) return;  // los relés siguen ejecutando su última intención (ADR 0006)
+
+  ctl->tick(s, now);
+  LOG.printf("SOC=%.1f%% (tensión %.0f%%) bat=%.1fV %+.0fA carga=%.0fW red=%.0fV %s hora=%s\n", s.socPct,
+                soc->voltageSoc(), s.inv.batteryVoltageV, s.inv.batteryCurrentA, s.inv.loadPowerW,
+                s.inv.gridVoltageV, toString(s.inv.mode), s.minuteOfDay < 0 ? "?" : (String(s.minuteOfDay / 60) + ":" + (s.minuteOfDay % 60 < 10 ? "0" : "") + String(s.minuteOfDay % 60)).c_str());
+  for (uint8_t i = 0; i < ctl->size(); i++) {
+    const Command& c = ctl->command(i);
+    if (printed[i] && c.action == lastAction[i] && c.reason == lastReason[i]) continue;
+    printed[i] = true;
+    lastAction[i] = c.action;
+    lastReason[i] = c.reason;
+    LOG.printf("> %s: %s · %s%s%s\n", relayCfg[i].name, describe(c.action).c_str(), toString(c.reason),
+                  c.rule >= 0 ? (" " + String(c.rule + 1)).c_str() : "", cfg.dryRun ? " [observación]" : "");
+  }
 }
 
 void loop() {
-#ifdef USE_SIM
-  // Escenario: 15 min simulados por segundo, sol de 6 a 18 h, apagones alternos de 4 h, pico de consumo por la noche.
-  static float hour = 6;
-  sim.pvW = max(0.0f, 2500.0f * sinf(PI * (hour - 6) / 12));
-  sim.gridOn = int(hour / 4) % 2 == 0;
-  sim.loadW = (hour >= 18 && hour < 23) ? 900 : 350;
-  sim.step(900);
-  Serial.printf("h=%05.2f ", hour);
-  hour = fmodf(hour + 0.25f, 24);
-#endif
-  InverterState s;
-  if (inverter.read(s)) {
-    soc.update(s, millis());
-    printState(s);
-  } else {
-    Serial.println("sin respuesta del inversor");
+  ArduinoOTA.handle();
+  web.handleClient();
+  uint32_t now = millis();
+  static bool healthy = false;
+  if (!healthy && now > HEALTHY_MS) {
+    healthy = true;
+    bootguard::markHealthy();
   }
-  delay(PERIOD_MS);
+  if (safeMode) return;
+
+  static uint32_t lastRead = 0, lastSave = 0, lastSummary = 0;
+  static float savedSoc = NAN;
+  if (!lastRead || now - lastRead >= READ_PERIOD_MS) {
+    lastRead = now;
+    controlStep(now);
+  }
+  if (now - lastSave >= SOC_SAVE_MS && !isnan(soc->soc()) && !(fabsf(soc->soc() - savedSoc) < 0.1f)) {
+    lastSave = now;
+    if (persist::write(SOC_PATH, String(soc->soc(), 1))) savedSoc = soc->soc();
+  }
+  uint32_t heap = ESP.getFreeHeap();
+  if (heap < stats.minHeap) stats.minHeap = heap;
+  if (now - lastSummary >= SUMMARY_MS) {
+    lastSummary = now;
+    LOG.printf("# resumen: lecturas %u, fallidas %u (%.1f%%), heap %u (mín %u, bloque %u), pila libre %u, Wi-Fi %s %s\n",
+                  stats.reads, stats.fails, stats.reads ? 100.0f * stats.fails / stats.reads : 0.0f, heap,
+                  stats.minHeap, ESP.getMaxFreeBlockSize(), ESP.getFreeContStack(), WiFi.status() == WL_CONNECTED ? "OK" : "sin conexión",
+                  WiFi.localIP().toString().c_str());
+  }
 }

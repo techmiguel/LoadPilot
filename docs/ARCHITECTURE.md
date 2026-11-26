@@ -42,7 +42,23 @@ SystemState ──► RelayRules (por relé) ──► Decision ──► Safety
                                               Reconciler ◄──────────────┘ ──► RelayLink.apply()
 ```
 
-El firmware aún no ejecuta este ciclo: lo conecta F3, con `SmartReleHttp` (F2) como `RelayLink`.
+El firmware (`src/app/main.cpp`) ya ejecuta este ciclo cada 5 s, con `SmartReleHttp` como `RelayLink`, o con
+un `SimRelay` en **modo observación** (`dryRun`, por defecto): decide y lo registra sin tocar los relés.
+
+## Firmware del maestro (F3)
+
+| Pieza | Dónde | Qué hace |
+|---|---|---|
+| Configuración | `lib/core/AppConfig.h`, `ConfigCodec.*` | JSON versionado (`schema`), plantilla + valores por relé; se rechaza entera si algo es inválido |
+| `persist` | `lib/platform/Persist.*` | LittleFS con escritura atómica (`.tmp` + renombrar) |
+| `bootguard` | `lib/platform/BootGuard.*` | Arranques seguidos en memoria RTC; > 3 → modo seguro (solo Wi-Fi y OTA) |
+| `LogBuffer` | `lib/platform/LogBuffer.h` | Mensajes a `Serial1` (D4) y últimos 2 KB en `http://<maestro>/` |
+| Red | `main.cpp` | Wi-Fi propia (AP) + punto de acceso del móvil (STA), NTP con hora de Cuba, ArduinoOTA |
+
+Ficheros en LittleFS: `/config.json` (se sube desde `data/` con `pio run -e d1mini -t uploadfs`) y `/soc.txt`
+(SOC guardado cada 5 min). Credenciales en `include/secrets.h` (ignorado por Git).
+
+**Regla de memoria:** la pila principal del ESP8266 es de 4 KB: nada grande en la pila (ADR 0017).
 
 ## Pruebas en PC (`pio test -e native`)
 
