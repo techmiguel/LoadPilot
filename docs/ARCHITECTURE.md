@@ -74,9 +74,19 @@ Ficheros en LittleFS: `/config.json` (se sube desde `data/` con `pio run -e d1mi
 Capacidad: 10 080 muestras (7 días, ~197 KB) y 2000 eventos (~31 KB) en `/hist_samples.bin` y
 `/hist_events.bin`. Se escriben por lotes cada 10 min o al llenarse el búfer (≤ 10 min de pérdida, ADR 0014).
 
+Acceso por sesión: la página pide `LP_ADMIN_PASS` una vez (`POST /api/login`) y el maestro da una cookie aleatoria
+(hasta 4 sesiones; 5 fallos seguidos bloquean 1 min). Se descartó digest: el servidor del ESP8266 solo recuerda un
+nonce y las peticiones en paralelo de la página lo invalidaban. Sin contraseña configurada, solo lectura. `/update`
+usa su propia autenticación (usuario `admin`).
+
 | Ruta | Respuesta |
 |---|---|
-| `GET /` | Últimos 2 KB de mensajes (texto) |
+| `GET /` | Página web (`src/app/web_ui.html`, incrustada al compilar por `scripts/embed_web.py`) |
+| `GET /log` | Últimos 2 KB de mensajes (texto) |
+| `POST /api/config` | Valida la configuración entera; si es válida la guarda y el maestro se reinicia para aplicarla |
+| `POST /api/force` | `{"relay":0,"action":"on\|off\|release","minutes":120}` |
+| `POST /api/time` | Hora del navegador si no hay NTP |
+| `GET/POST /update` | Actualización del firmware desde el navegador (OTA) |
 | `GET /api/status` | Estado: inversor, SOC (combinado, tensión, inversor), relés con acción, motivo y regla |
 | `GET /api/history[?last=N]` | CSV de muestras por minuto |
 | `GET /api/events[?last=N]` | CSV de eventos |

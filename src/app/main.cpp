@@ -35,7 +35,6 @@ constexpr uint32_t STALE_MS = 30000;          // sin datos del inversor: no se t
 constexpr uint32_t SOC_SAVE_MS = 5 * 60000UL;
 constexpr uint32_t HEALTHY_MS = 2 * 60000UL;  // tras esto el arranque cuenta como bueno (modo seguro)
 constexpr uint32_t SUMMARY_MS = 60000;
-constexpr char CONFIG_PATH[] = "/config.json";
 constexpr char SOC_PATH[] = "/soc.txt";
 
 // Inversor por la UART hardware intercambiada (Serial.swap): RX = D7 (GPIO13), TX = D8 (GPIO15). Frente a
@@ -63,6 +62,7 @@ bool safeMode = false;
 SystemState lastState;
 bool inverterFresh = false;
 uint32_t statReads = 0, statFails = 0;
+uint32_t restartAtMs = 0;
 
 uint32_t minHeap = UINT32_MAX;
 
@@ -259,6 +259,11 @@ void loop() {
   ArduinoOTA.handle();
   web.handleClient();
   uint32_t now = millis();
+  if (restartAtMs && int32_t(now - restartAtMs) >= 0) {
+    historyFlush();
+    bootguard::markHealthy();  // reinicio pedido: no cuenta para el modo seguro
+    ESP.restart();
+  }
   static bool healthy = false;
   if (!healthy && now > HEALTHY_MS) {
     healthy = true;

@@ -60,7 +60,8 @@ pio run -e d1mini -t uploadfs
 pio run -e d1mini -t upload
 ```
 Los mensajes del maestro se leen en `http://<maestro>/` (el USB ya no los muestra, ver [cableado](docs/hardware.md)).
-Estado en `/api/status`; historial en `/api/history` y `/api/events` (CSV). Ver [arquitectura](docs/ARCHITECTURE.md).
+Web del maestro en `http://<maestro>/` (usuario `admin`, contraseña `LP_ADMIN_PASS`): estado, relés, gráfica, eventos y
+configuración. Para probar la web sin placa: `python scripts/mock_api.py` y abre `http://localhost:8765`.
 
 Pruebas del núcleo (necesitan `gcc`; en Windows, [MSYS2](https://www.msys2.org/)). La CI de GitHub las
 ejecuta en cada cambio:

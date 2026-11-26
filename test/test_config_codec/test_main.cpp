@@ -80,6 +80,25 @@ void test_defaults_to_dry_run() {
   TEST_ASSERT_TRUE(cfg.dryRun);  // si no se indica, modo observación
 }
 
+// JSON tal cual lo genera la página web del maestro (web_ui.html) con las cinco plantillas.
+void test_accepts_web_ui_output() {
+  const char* fromUi =
+      R"({"schema":1,"dryRun":true,"batteryAh":100,"safety":{"criticalSoc":20,"criticalHyst":5,"staggerS":10,"maxTotalW":3000},"relays":[)"
+      R"({"name":"Rele 1","host":"smartrele-5c7450.local","nominalW":150,"template":"solar","surplusW":800,"socMin":60,"minOnS":1200},)"
+      R"({"name":"Nevera","host":"10.0.0.5","nominalW":150,"template":"essential","normal":{"type":"cycle","on":3600,"off":10800},"austere":{"type":"cycle","on":3600,"off":18000},"socLow":40,"hyst":5},)"
+      R"({"name":"Patio","host":"10.0.0.6","nominalW":0,"template":"schedule","startMin":1140,"endMin":1380,"socMin":50},)"
+      R"({"name":"Bomba","host":"10.0.0.7","nominalW":0,"template":"fixed","fixed":{"type":"off"},"essential":false},)"
+      R"({"name":"Horno","host":"10.0.0.8","nominalW":0,"template":"gridOnly"}]})";
+  AppConfig cfg;
+  RelayConfig built[MAX_RELAYS];
+  TEST_ASSERT_NULL(decode(fromUi, cfg, built));
+  TEST_ASSERT_EQUAL(5, cfg.nRelays);
+  TEST_ASSERT_EQUAL(int(Template::Solar), int(cfg.relays[0].tpl));
+  TEST_ASSERT_TRUE(built[1].rules[1].action == Action::cycle(3600, 18000));
+  TEST_ASSERT_EQUAL(1140, cfg.relays[2].startMin);
+  TEST_ASSERT_TRUE(built[3].defaultAction == Action::off());
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_decodes_home_config);
@@ -87,5 +106,6 @@ int main(int, char**) {
   RUN_TEST(test_invalid_config_is_rejected_whole);
   RUN_TEST(test_rejects_unknown_schema_template_and_garbage);
   RUN_TEST(test_defaults_to_dry_run);
+  RUN_TEST(test_accepts_web_ui_output);
   return UNITY_END();
 }

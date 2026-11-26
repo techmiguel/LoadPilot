@@ -7,7 +7,19 @@
 #include "ConfigCodec.h"
 #include "LittleFsBlockFile.h"
 #include "WebApi.h"
+#include <ArduinoJson.h>
+#include <ESP8266HTTPUpdateServer.h>
+#include <sys/time.h>
+
+#include "Persist.h"
 #include "app.h"
+#include "web_ui.h"
+
+#if __has_include("secrets.h")
+#include "secrets.h"
+#else
+#include "secrets.example.h"
+#endif
 
 namespace {
 constexpr uint32_t SAMPLE_CAPACITY = 7 * 1440;  // 7 días a 1 por minuto (ADR 0014)
@@ -25,6 +37,7 @@ Event pendE[PENDING_EVENTS];
 uint8_t nPendS = 0, nPendE = 0;
 uint32_t lastFlushMs = 0;
 bool ready = false;
+ESP8266HTTPUpdateServer updater;
 }  // namespace
 
 uint32_t recordTime(bool* hasWallTime) {
@@ -146,11 +159,130 @@ void handleStatus() {
   else web.send(500, "text/plain", "estado demasiado grande");
 }
 
+// Acceso por sesión: la contraseña (LP_ADMIN_PASS) se envía una vez a POST /api/login y el maestro responde con
+// una cookie aleatoria. Sustituye a la autenticación digest del servidor del ESP8266, que solo recuerda un nonce:
+// las peticiones en paralelo de la página se lo pisaban y el navegador volvía a pedir la contraseña sin fin.
+// Sin LP_ADMIN_PASS la web es solo de lectura.
+constexpr uint8_t MAX_SESSIONS = 4;
+String sessions[MAX_SESSIONS];
+uint8_t nextSession = 0, failedLogins = 0;
+uint32_t lockedUntilMs = 0;
+
+String newToken() {
+  char t[33];
+  for (int i = 0; i < 4; i++) snprintf(t + i * 8, 9, "%08x", (unsigned)RANDOM_REG32);  // generador hardware
+  return t;
+}
+
+bool hasSession() {
+  String c = web.header("Cookie");
+  int i = c.indexOf("lp=");
+  if (i < 0) return false;
+  String tok = c.substring(i + 3, i + 3 + 32);
+  if (tok.length() != 32) return false;
+  for (const String& s : sessions)
+    if (s.length() && s == tok) return true;
+  return false;
+}
+
+void deny() { web.send(401, "application/json", "{\"ok\":false,\"login\":true,\"msg\":\"inicia sesion\"}"); }
+
+// Lecturas: con sesión (o libres si no hay contraseña configurada).
+bool guard() {
+  if (!LP_ADMIN_PASS[0] || hasSession()) return true;
+  deny();
+  return false;
+}
+
+// Escrituras: siempre con sesión; sin contraseña configurada, la web es solo de lectura.
+bool authorized() {
+  if (LP_ADMIN_PASS[0] && hasSession()) return true;
+  if (!LP_ADMIN_PASS[0]) web.send(403, "application/json", "{\"ok\":false,\"msg\":\"web de solo lectura (sin LP_ADMIN_PASS)\"}");
+  else deny();
+  return false;
+}
+
+void handleLogin() {
+  if (!LP_ADMIN_PASS[0]) return web.send(403, "application/json", "{\"ok\":false,\"msg\":\"sin contraseña configurada\"}");
+  if (int32_t(millis() - lockedUntilMs) < 0)
+    return web.send(429, "application/json", "{\"ok\":false,\"msg\":\"demasiados intentos: espera un minuto\"}");
+  JsonDocument doc;
+  const char* pass = deserializeJson(doc, web.arg("plain")) ? "" : (doc["pass"] | "");
+  if (strcmp(pass, LP_ADMIN_PASS) != 0) {
+    if (++failedLogins >= 5) {
+      failedLogins = 0;
+      lockedUntilMs = millis() + 60000;
+    }
+    return web.send(401, "application/json", "{\"ok\":false,\"login\":true,\"msg\":\"contraseña incorrecta\"}");
+  }
+  failedLogins = 0;
+  String tok = newToken();
+  sessions[nextSession] = tok;  // como mucho 4 sesiones; la más antigua se descarta
+  nextSession = (nextSession + 1) % MAX_SESSIONS;
+  web.sendHeader("Set-Cookie", "lp=" + tok + "; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000");
+  web.send(200, "application/json", "{\"ok\":true,\"msg\":\"sesion iniciada\"}");
+}
+
+void reply(int code, const String& msg) {
+  web.send(code, "application/json", "{\"ok\":" + String(code == 200 ? "true" : "false") + ",\"msg\":\"" + msg + "\"}");
+}
+
 void handleConfig() {
+  if (!guard()) return;
   std::unique_ptr<char[]> buf(new char[2048]);
   size_t n = buf ? encodeConfig(cfg, buf.get(), 2048) : 0;
   if (n) web.send(200, "application/json", buf.get(), n);
   else web.send(500, "text/plain", "configuracion demasiado grande");
+}
+
+// POST /api/config: se valida entera (ConfigCodec) en objetos aparte; si es válida se guarda y el maestro se
+// reinicia para aplicarla (los relés siguen con su última intención mientras tanto, ADR 0006).
+void handleConfigSet() {
+  if (!authorized()) return;
+  const String& body = web.arg("plain");
+  std::unique_ptr<AppConfig> tmp(new AppConfig());
+  std::unique_ptr<RelayConfig[]> built(new RelayConfig[MAX_RELAYS]);
+  if (!tmp || !built) return reply(500, "sin memoria");
+  if (const char* err = decodeConfig(body.c_str(), body.length(), *tmp, built.get())) return reply(400, err);
+  if (!persist::write(CONFIG_PATH, body)) return reply(500, "no se pudo guardar");
+  historyEvent(EventType::ConfigChange);
+  historyFlush();
+  restartAtMs = millis() + 1500;
+  reply(200, "guardada; el maestro se reinicia para aplicarla");
+}
+
+// POST /api/force {"relay":0,"action":"on|off|release","minutes":120}
+void handleForce() {
+  if (!authorized()) return;
+  JsonDocument doc;
+  if (deserializeJson(doc, web.arg("plain"))) return reply(400, "JSON no valido");
+  int relay = doc["relay"] | -1;
+  const char* action = doc["action"] | "";
+  uint32_t minutes = doc["minutes"] | 120UL;
+  if (!ctl || relay < 0 || relay >= ctl->size()) return reply(400, "rele no valido");
+  if (!strcmp(action, "release")) {
+    ctl->force(relay, Action::off(), 0, millis());
+    return reply(200, "vuelve a sus reglas");
+  }
+  if (strcmp(action, "on") && strcmp(action, "off")) return reply(400, "accion: on, off o release");
+  if (minutes < 1 || minutes > 24 * 60) return reply(400, "minutos entre 1 y 1440");
+  ctl->force(relay, action[1] == 'n' ? Action::on() : Action::off(), minutes * 60, millis());
+  historyEvent(EventType::ConfigChange, relay);
+  reply(200, cfg.dryRun ? "forzado (modo observacion: no se ordena al rele)" : "forzado");
+}
+
+// POST /api/time {"epoch":...}: hora del navegador, solo si no hay hora por NTP (ADR 0010).
+void handleTime() {
+  if (!authorized()) return;
+  bool wall;
+  recordTime(&wall);
+  if (wall) return reply(200, "ya hay hora por internet");
+  JsonDocument doc;
+  uint32_t epoch = deserializeJson(doc, web.arg("plain")) ? 0 : (doc["epoch"] | 0UL);
+  if (epoch < 1700000000UL) return reply(400, "hora no valida");
+  timeval tv{time_t(epoch), 0};
+  settimeofday(&tv, nullptr);
+  reply(200, "hora ajustada desde el navegador");
 }
 
 }  // namespace
@@ -158,11 +290,28 @@ void handleConfig() {
 void webRoutesBegin() {
   web.on("/", [] {
     web.sendHeader("Cache-Control", "no-store");
+    web.send_P(200, "text/html; charset=utf-8", WEB_UI);
+  });
+  web.on("/log", [] {
+    if (!guard()) return;
+    web.sendHeader("Cache-Control", "no-store");
     web.send(200, "text/plain; charset=utf-8", LOG.text());
   });
-  web.on("/api/status", handleStatus);
+  web.on("/api/status", [] {
+    if (guard()) handleStatus();
+  });
   web.on("/api/config", HTTP_GET, handleConfig);
-  web.on("/api/history", [] { streamCsv<Sample>(samples, sampleCsvHeader, sampleCsv); });
-  web.on("/api/events", [] { streamCsv<Event>(events, eventCsvHeader, eventCsv); });
+  web.on("/api/config", HTTP_POST, handleConfigSet);
+  web.on("/api/force", HTTP_POST, handleForce);
+  web.on("/api/time", HTTP_POST, handleTime);
+  web.on("/api/login", HTTP_POST, handleLogin);
+  web.on("/api/history", [] {
+    if (guard()) streamCsv<Sample>(samples, sampleCsvHeader, sampleCsv);
+  });
+  web.on("/api/events", [] {
+    if (guard()) streamCsv<Event>(events, eventCsvHeader, eventCsv);
+  });
+  if (LP_ADMIN_PASS[0]) updater.setup(&web, "/update", "admin", LP_ADMIN_PASS);  // OTA desde el navegador
+  web.collectHeaders("Cookie");  // para la sesión
   web.begin();
 }
