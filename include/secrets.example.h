@@ -1,0 +1,8 @@
+// Plantilla de credenciales. Copia este fichero a include/secrets.h (ignorado por Git) y rellénalo.
+// Si secrets.h no existe, el firmware compila con estos valores vacíos (así la CI compila sin secretos).
+#pragma once
+
+#define LP_WIFI_SSID ""        // red con internet (punto de acceso del móvil)
+#define LP_WIFI_PASS ""
+#define LP_SMARTRELE_HOST ""   // IP o nombre del SmartRele, p. ej. "192.168.1.50"
+#define LP_SMARTRELE_PASS ""   // contraseña de administrador del SmartRele (vacía si no tiene)
