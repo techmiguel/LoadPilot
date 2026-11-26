@@ -140,6 +140,42 @@ void test_first_matching_rule_wins_and_default_applies() {
   TEST_ASSERT_EQUAL(-1, d.rule);
 }
 
+// "Cuando se vaya la luz: 3 h apagado, 1 h encendido" (empezar por la fase apagada).
+void test_off_first_starts_off_then_cycles() {
+  RelayConfig cfg = templates::essentialRationing("Rele", NORMAL, AUSTERE, 40, 5, true);
+  RelayRules rr;
+  uint32_t t = 0;
+  assertAction(Action::on(), rr.evaluate(cfg, state(true, 90), true, t));
+  t += S;  // se va la luz
+  rr.evaluate(cfg, state(false, 90), true, t);
+  Decision d = rr.evaluate(cfg, state(false, 90), true, t + 31 * S);
+  assertAction(Action::off(), d);  // primero apagado
+  TEST_ASSERT_EQUAL(4, d.rule);
+  assertAction(Action::off(), rr.evaluate(cfg, state(false, 90), false, t + 3 * H - S));
+  d = rr.evaluate(cfg, state(false, 90), false, t + 3 * H);  // 3 h sin red: arranca la rutina (1 h encendido…)
+  assertAction(NORMAL, d);
+  TEST_ASSERT_EQUAL(3, d.rule);
+  rr.evaluate(cfg, state(true, 90), true, t + 5 * H);  // vuelve la luz
+  assertAction(Action::on(), rr.evaluate(cfg, state(true, 90), true, t + 5 * H + 31 * S));
+}
+
+void test_off_first_after_restart_mid_outage_waits_full_off_phase() {
+  // Tras reiniciar el maestro no se sabe cuánto lleva el apagón: se espera la fase apagada entera.
+  RelayConfig cfg = templates::essentialRationing("Rele", NORMAL, AUSTERE, 40, 5, true);
+  RelayRules rr;
+  assertAction(Action::off(), rr.evaluate(cfg, state(false, 80), true, 0));
+  assertAction(Action::off(), rr.evaluate(cfg, state(false, 80), false, 2 * H));
+  assertAction(NORMAL, rr.evaluate(cfg, state(false, 80), false, 3 * H));
+}
+
+void test_off_first_low_soc_uses_austere_off_phase() {
+  RelayConfig cfg = templates::essentialRationing("Rele", NORMAL, AUSTERE, 40, 5, true);
+  RelayRules rr;
+  rr.evaluate(cfg, state(false, 30), false, 0);
+  assertAction(Action::off(), rr.evaluate(cfg, state(false, 30), false, 4 * H));  // 4 h < 5 h de la austera
+  assertAction(AUSTERE, rr.evaluate(cfg, state(false, 30), false, 5 * H));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_fridge_scenario);
@@ -151,5 +187,8 @@ int main(int, char**) {
   RUN_TEST(test_schedule_window_across_midnight_and_unknown_time);
   RUN_TEST(test_grid_only);
   RUN_TEST(test_first_matching_rule_wins_and_default_applies);
+  RUN_TEST(test_off_first_starts_off_then_cycles);
+  RUN_TEST(test_off_first_after_restart_mid_outage_waits_full_off_phase);
+  RUN_TEST(test_off_first_low_soc_uses_austere_off_phase);
   return UNITY_END();
 }

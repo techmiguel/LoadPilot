@@ -9,6 +9,7 @@
 constexpr uint8_t MAX_RELAYS = 8;      // límite del D1 Mini (ADR 0015)
 constexpr uint8_t MAX_RULES = 6;       // por relé
 constexpr uint8_t MAX_CONDITIONS = 3;  // por regla (se combinan con Y)
+constexpr uint16_t SHORT_HOLD_S = 300;  // confirmaciones de hasta 5 min: filtran parpadeos; más largas miden duraciones
 
 // Foto del sistema que ven las reglas.
 struct SystemState {

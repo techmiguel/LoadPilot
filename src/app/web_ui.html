@@ -119,7 +119,7 @@ const hhmm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart
 function relayForm(r,k){
  const f=(lbl,key,val,type='number',ex='')=>`<div><label>${lbl}</label><input data-k="${key}" type="${type}" value="${val??''}" ${ex}></div>`;
  const t=r.template;let extra='';
- if(t==='essential')extra=f('Normal: encendido (min)','nOn',r.normal.on/60)+f('Normal: apagado (min)','nOff',r.normal.off/60)+f('SOC bajo (%)','socLow',r.socLow)+f('Austera: encendido (min)','aOn',r.austere.on/60)+f('Austera: apagado (min)','aOff',r.austere.off/60)+f('Histéresis (%)','hyst',r.hyst);
+ if(t==='essential')extra=f('Normal: encendido (min)','nOn',r.normal.on/60)+f('Normal: apagado (min)','nOff',r.normal.off/60)+f('SOC bajo (%)','socLow',r.socLow)+f('Austera: encendido (min)','aOn',r.austere.on/60)+f('Austera: apagado (min)','aOff',r.austere.off/60)+f('Histéresis (%)','hyst',r.hyst)+`<div style="grid-column:1/-1"><label class="row" style="color:var(--fg)"><input type="checkbox" data-k="offFirst" ${r.offFirst?'checked':''} style="width:auto"> Al irse la red, empezar por la fase apagada (p. ej. 3 h apagado, 1 h encendido)</label></div>`;
  if(t==='solar')extra=f('Excedente FV (W)','surplusW',r.surplusW)+f('SOC mínimo (%)','socMin',r.socMin)+f('Mínimo encendido (min)','minOn',r.minOnS/60);
  if(t==='schedule')extra=f('Desde','start',hhmm(r.startMin),'time')+f('Hasta','end',hhmm(r.endMin),'time')+f('SOC mínimo (%)','socMin',r.socMin);
  if(t==='fixed')extra=`<div><label>Acción</label><select data-k="fixed"><option value="off" ${r.fixed.type==='off'?'selected':''}>Apagado</option><option value="on" ${r.fixed.type==='on'?'selected':''}>Encendido</option></select></div>`;
@@ -128,7 +128,7 @@ function relayForm(r,k){
  ${f('Consumo aprox. (W)','nominalW',r.nominalW)}${extra}</div><div class="row" style="margin-top:6px"><button class="sec" data-del>Quitar</button></div></div>`;
 }
 function defaults(t,old){return Object.assign({name:old.name,host:old.host,nominalW:old.nominalW||0,template:t},
- {essential:{normal:{type:'cycle',on:3600,off:10800},austere:{type:'cycle',on:3600,off:18000},socLow:40,hyst:5},solar:{surplusW:800,socMin:60,minOnS:1200},
+ {essential:{normal:{type:'cycle',on:3600,off:10800},austere:{type:'cycle',on:3600,off:18000},socLow:40,hyst:5,offFirst:false},solar:{surplusW:800,socMin:60,minOnS:1200},
   schedule:{startMin:1140,endMin:1380,socMin:50},fixed:{fixed:{type:'off'},essential:false},gridOnly:{}}[t])}
 function readForm(){
  const out=JSON.parse(JSON.stringify(cfg));out.dryRun=$('c-dry').checked;out.batteryAh=+$('c-ah').value;
@@ -136,7 +136,7 @@ function readForm(){
  out.relays=[...document.querySelectorAll('.rcfg')].map(div=>{const v=k=>{const e=div.querySelector(`[data-k="${k}"]`);return e?e.value:null};
   const r=cfg.relays[+div.dataset.i],t=v('template'),o=t===r.template?JSON.parse(JSON.stringify(r)):defaults(t,r);
   o.name=v('name');o.host=v('host');o.nominalW=+v('nominalW');o.template=t;
-  if(t===r.template){if(t==='essential'){o.normal={type:'cycle',on:v('nOn')*60,off:v('nOff')*60};o.austere={type:'cycle',on:v('aOn')*60,off:v('aOff')*60};o.socLow=+v('socLow');o.hyst=+v('hyst')}
+  if(t===r.template){if(t==='essential'){o.normal={type:'cycle',on:v('nOn')*60,off:v('nOff')*60};o.austere={type:'cycle',on:v('aOn')*60,off:v('aOff')*60};o.socLow=+v('socLow');o.hyst=+v('hyst');o.offFirst=div.querySelector('[data-k="offFirst"]').checked}
    if(t==='solar'){o.surplusW=+v('surplusW');o.socMin=+v('socMin');o.minOnS=v('minOn')*60}
    if(t==='schedule'){o.startMin=mins(v('start'));o.endMin=mins(v('end'));o.socMin=+v('socMin')}
    if(t==='fixed')o.fixed={type:v('fixed')}}

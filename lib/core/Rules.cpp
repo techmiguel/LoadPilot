@@ -36,7 +36,9 @@ bool target(const Condition& c, float x, bool latched) {
 bool RelayRules::step(const Condition& c, CondState& st, const SystemState& s, const RelayConfig& cfg,
                       bool relayOn, uint32_t nowMs) {
   bool t = target(c, valueOf(c.var, s, cfg, relayOn), st.latched);
-  if (!initialized_) {  // primera evaluación: aceptar el estado actual sin esperar confirmaciones
+  // Primera evaluación: las confirmaciones cortas (≤ 5 min, filtran parpadeos) se aceptan en el acto. Las largas
+  // miden una duración ("lleva 3 h sin red") que tras un reinicio no se conoce: se esperan enteras.
+  if (!initialized_ && (c.holdS <= SHORT_HOLD_S || !t)) {
     st.latched = t;
     st.pending = false;
   } else if (t == st.latched) {
