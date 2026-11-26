@@ -75,6 +75,7 @@ void historyEvent(EventType type, uint8_t relay, const Command* cmd, uint16_t va
   }
   if (nPendE == PENDING_EVENTS) historyFlush();
   pendE[nPendE++] = e;
+  telegramNotify(e);
 }
 
 // ---------------------------------------------------------------- web
@@ -106,8 +107,9 @@ void streamCsv(RecordRing& ring, size_t (*header)(char*, size_t), size_t (*line)
   web.sendContent("");  // fin de la respuesta por trozos
 }
 
-void handleStatus() {
-  StatusView v;  // ~200 B: cabe en la pila
+}  // namespace
+
+void buildStatusView(StatusView& v) {
   v.version = LOADPILOT_VERSION;
   v.uptimeS = millis() / 1000;
   bool wall;
@@ -129,6 +131,13 @@ void handleStatus() {
     v.relays[i].reachable = ctl->reconciler().isReachable(i);
     v.relays[i].energized = ctl->reconciler().isEnergized(i);
   }
+}
+
+namespace {
+
+void handleStatus() {
+  StatusView v;  // ~300 B: cabe en la pila
+  buildStatusView(v);
   // En el montón y solo durante la petición: ni en la pila de 4 KB (ADR 0017) ni fija en RAM.
   std::unique_ptr<char[]> buf(new char[1536]);
   size_t n = buf ? encodeStatus(v, buf.get(), 1536) : 0;

@@ -265,6 +265,7 @@ void loop() {
     bootguard::markHealthy();
   }
   if (safeMode) return;
+  telegramLoop();
 
   static uint32_t lastRead = 0, lastSave = 0, lastSummary = 0;
   static float savedSoc = NAN;

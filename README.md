@@ -49,6 +49,10 @@ docs/           plan, arquitectura, decisiones (adr/), inversores, hardware
 | `native` | Pruebas del núcleo en PC |
 
 Primera vez: copia `include/secrets.example.h` a `include/secrets.h` y rellénalo; ajusta `data/config.json`.
+
+Telegram (opcional): crea un bot con @BotFather y pon su token en `LP_TG_TOKEN`. Escribe al bot desde tu
+cuenta: el maestro registra tu id de chat en `http://<maestro>/` ("chat no autorizado: …"); ponlo en
+`LP_TG_CHATS` y vuelve a flashear.
 ```powershell
 pio run -e d1mini -t uploadfs
 ```

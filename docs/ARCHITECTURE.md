@@ -82,6 +82,18 @@ Capacidad: 10 080 muestras (7 días, ~197 KB) y 2000 eventos (~31 KB) en `/hist_
 | `GET /api/events[?last=N]` | CSV de eventos |
 | `GET /api/config` | Configuración actual (JSON, sin secretos) |
 
+## Telegram (F6)
+
+| Pieza | Dónde | Qué hace |
+|---|---|---|
+| `parseTelegram`, textos | `lib/core/TelegramText.*` | Órdenes `/estado`, `/forzar <relé> on\|off [tiempo]`, `/liberar <relé>`, `/ayuda`; textos de estado y avisos |
+| `Controller::force` | `lib/core/Controller.h` | Fuerza un relé hasta 24 h por encima de las reglas; la protección de batería sigue mandando |
+| `TelegramBot` | `lib/platform/TelegramBot.*` | TLS validado con la raíz Go Daddy G2 (`TelegramCa.h`), conexión persistente, consulta cada 15 s, solo chats autorizados, cola de 8 avisos |
+| Integración | `src/app/telegram.cpp` | Responde órdenes; avisa de red, inversor, batería crítica, cambios manuales y arranques |
+
+Requiere hora válida (NTP) para validar el certificado. Sin `LP_TG_TOKEN` o `LP_TG_CHATS`, desactivado.
+Medido en placa: el saludo TLS tarda ~1,8 s y usa ~15 KB de RAM (`tools_net`).
+
 ## Pruebas en PC (`pio test -e native`)
 
 | Suite | Qué cubre |

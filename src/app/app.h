@@ -7,6 +7,7 @@
 #include "History.h"
 #include "LogBuffer.h"
 #include "SocEstimator.h"
+#include "WebApi.h"
 
 extern LogBuffer<2048> LOG;
 extern ESP8266WebServer web;
@@ -27,6 +28,13 @@ void historyBegin();
 void historyTick(const SystemState& s, bool inverterOk, uint8_t relaysOn);
 void historyEvent(EventType type, uint8_t relay = 0, const Command* cmd = nullptr, uint16_t value = 0);
 void historyFlush();
+
+// Foto del estado para la web y Telegram.
+void buildStatusView(StatusView& v);
+
+// Telegram (F6): llamar en cada vuelta; los avisos salen de historyEvent().
+void telegramLoop();
+void telegramNotify(const Event& e);
 
 // Rutas web: / registro, /api/status, /api/history, /api/events, /api/config (solo lectura por ahora).
 void webRoutesBegin();

@@ -348,6 +348,9 @@ ni cables.
 **Terminado cuando:** se ven 7 días de datos y el motivo de cada cambio de relé.
 
 ### F6 · Telegram
+
+> Estado: bot hecho (órdenes, avisos, forzar relés) con pruebas en PC; TLS con validación de certificado probado
+> en la placa. Falta: token y chat reales, y la OTA por Telegram.
 - Bot con lista blanca, alertas y comandos de §6; memoria TLS medida en el D1 Mini.
 - OTA remota: recibir el `.bin`, confirmar con `/actualizar`, descargar por HTTPS e instalar (§6b).
 

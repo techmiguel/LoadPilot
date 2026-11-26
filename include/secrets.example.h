@@ -8,3 +8,5 @@
 #define LP_SMARTRELE_PASS ""   // contraseña de administrador del SmartRele (vacía si no tiene)
 #define LP_AP_PASS ""          // clave de la Wi-Fi propia del maestro (8+ caracteres; vacía = sin red propia)
 #define LP_OTA_PASS ""         // clave de actualización OTA (vacía = OTA desactivada)
+#define LP_TG_TOKEN ""          // token del bot (@BotFather); vacío = Telegram desactivado
+#define LP_TG_CHATS ""          // ids de chat autorizados separados por comas, p. ej. "123456789"
