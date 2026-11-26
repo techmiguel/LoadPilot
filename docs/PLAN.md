@@ -350,7 +350,8 @@ ni cables.
 ### F6 · Telegram
 
 > Estado: bot funcionando en la placa (@LoadPilotCu_bot): aviso de arranque, /start y /estado verificados con el
-> chat real; 7 min de carga con TLS sin reinicios. Falta: probar /forzar con el control activo y la OTA por Telegram.
+> chat real; 7 min de carga con TLS sin reinicios. OTA por Telegram verificada (0.2.0 -> 0.2.1-prueba-ota). Falta: probar
+> /forzar con el control activo.
 - Bot con lista blanca, alertas y comandos de §6; memoria TLS medida en el D1 Mini.
 - OTA remota: recibir el `.bin`, confirmar con `/actualizar`, descargar por HTTPS e instalar (§6b).
 

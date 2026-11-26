@@ -2,6 +2,11 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones [SemVer](https://semver.org/lang/es/).
 
+## [Sin publicar] · F6 OTA por Telegram
+### Añadido
+- Enviar el .bin al bot + /actualizar: descarga por trozos (MFLN 4 KB), solo imágenes con la marca
+  LOADPILOT-FW:<placa>:; si falla, sigue el firmware actual. También en modo seguro. Verificado en la placa.
+
 ## [Sin publicar] · F4 Web local
 ### Añadido
 - Página web del maestro: estado, relés (forzar 2 h / liberar), gráfica de SOC y consumo de 24 h, eventos,
