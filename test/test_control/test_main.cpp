@@ -184,6 +184,93 @@ void test_scenario_night_outage() {
   TEST_ASSERT_EQUAL_UINT32(3, link.applyCount[0]);                   // normal, austera, encendida: sin repeticiones
 }
 
+// ---------- Garantía: al volver la red, el relé se enciende ----------
+
+namespace {
+SystemState gridState(bool grid, float soc = 80, int8_t flag = -1, float volts = -1) {
+  SystemState s;
+  s.inv.gridVoltageV = volts >= 0 ? volts : (grid ? 120 : 0);
+  s.inv.gridFlag = flag;
+  s.socPct = soc;
+  return s;
+}
+const Action NORMAL = Action::cycle(3600, 10800), AUSTERE = Action::cycle(3600, 18000);
+}  // namespace
+
+void test_grid_return_beats_forced_off() {
+  SimRelay link;
+  RelayConfig cfg[1] = {templates::essentialRationing("Rele 1", NORMAL, AUSTERE, 40, 5, true)};
+  Controller ctl(link);
+  ctl.setRelays(cfg, 1);
+  uint32_t t = 0;
+  for (; t <= 10 * MIN; t += 5 * S) ctl.tick(gridState(false), t);  // apagón
+  ctl.force(0, Action::off(), 2 * 3600, t);                        // el usuario lo apaga por Telegram
+  for (; t <= 20 * MIN; t += 5 * S) ctl.tick(gridState(false), t);
+  TEST_ASSERT_EQUAL(int(ActionType::Off), int(link.running[0].type));
+  uint32_t back = t;
+  for (; t <= back + 2 * MIN; t += 5 * S) ctl.tick(gridState(true), t);  // vuelve la luz
+  TEST_ASSERT_FALSE(ctl.isForced(0));
+  TEST_ASSERT_EQUAL(int(ActionType::On), int(link.running[0].type));
+  TEST_ASSERT_EQUAL(1, ctl.grid());
+}
+
+void test_grid_return_beats_manual_change() {
+  SimRelay link;
+  RelayConfig cfg[1] = {templates::essentialRationing("Rele 1", NORMAL, AUSTERE, 40)};
+  Controller ctl(link);
+  ctl.setRelays(cfg, 1);
+  uint32_t t = 0;
+  for (; t <= 2 * MIN; t += 5 * S) ctl.tick(gridState(false), t);
+  link.running[0] = Action::off();  // alguien lo apaga desde la web del relé
+  for (; t <= 4 * MIN; t += 5 * S) ctl.tick(gridState(false), t);
+  TEST_ASSERT_TRUE(ctl.reconciler().isManual(0));
+  uint32_t back = t;
+  for (; t <= back + 2 * MIN; t += 5 * S) ctl.tick(gridState(true), t);
+  TEST_ASSERT_FALSE(ctl.reconciler().isManual(0));
+  TEST_ASSERT_EQUAL(int(ActionType::On), int(link.running[0].type));
+}
+
+void test_grid_detected_by_inverter_flag_when_voltage_reads_zero() {
+  // Si el registro de tensión de red no la mostrara, basta con el bit de "red activa" del inversor.
+  SimRelay link;
+  RelayConfig cfg[1] = {templates::essentialRationing("Rele 1", NORMAL, AUSTERE, 40, 5, true)};
+  Controller ctl(link);
+  ctl.setRelays(cfg, 1);
+  uint32_t t = 0;
+  for (; t <= 5 * MIN; t += 5 * S) ctl.tick(gridState(false, 80, 0, 0), t);
+  TEST_ASSERT_EQUAL(int(ActionType::Off), int(link.running[0].type));
+  uint32_t back = t;
+  for (; t <= back + 2 * MIN; t += 5 * S) ctl.tick(gridState(true, 80, 1, 0), t);
+  TEST_ASSERT_EQUAL(int(ActionType::On), int(link.running[0].type));
+}
+
+void test_flag_alone_ignored_while_battery_discharges() {
+  // Un bit de "red" con la batería descargándose a -8 A no cuenta: evita encender toda la noche por un falso positivo.
+  SystemState s = gridState(false, 80, 1, 0);
+  s.inv.batteryCurrentA = -8;
+  TEST_ASSERT_FALSE(s.gridPresent());
+  s.inv.batteryCurrentA = 3;  // cargando: coherente con que haya red
+  TEST_ASSERT_TRUE(s.gridPresent());
+  s.inv.gridFlag = 0;
+  s.inv.gridVoltageV = 121;  // la tensión siempre basta
+  s.inv.batteryCurrentA = -8;
+  TEST_ASSERT_TRUE(s.gridPresent());
+}
+
+void test_short_grid_flicker_keeps_overrides() {
+  SimRelay link;
+  RelayConfig cfg[1] = {templates::gridOnly("Horno")};
+  Controller ctl(link);
+  ctl.setRelays(cfg, 1);
+  ctl.tick(gridState(true), 0);
+  ctl.force(0, Action::off(), 3600, 0);
+  ctl.tick(gridState(false), 5 * S);  // parpadeo de 10 s
+  ctl.tick(gridState(true), 15 * S);
+  ctl.tick(gridState(true), 60 * S);
+  TEST_ASSERT_TRUE(ctl.isForced(0));
+  TEST_ASSERT_EQUAL(1, ctl.grid());  // el parpadeo no cambió el estado confirmado
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_battery_protection_spares_essentials_and_has_hysteresis);
@@ -195,5 +282,10 @@ int main(int, char**) {
   RUN_TEST(test_manual_override_is_respected_then_expires);
   RUN_TEST(test_expired_on_for_is_not_manual);
   RUN_TEST(test_scenario_night_outage);
+  RUN_TEST(test_grid_return_beats_forced_off);
+  RUN_TEST(test_grid_return_beats_manual_change);
+  RUN_TEST(test_grid_detected_by_inverter_flag_when_voltage_reads_zero);
+  RUN_TEST(test_flag_alone_ignored_while_battery_discharges);
+  RUN_TEST(test_short_grid_flicker_keeps_overrides);
   return UNITY_END();
 }

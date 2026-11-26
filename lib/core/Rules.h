@@ -6,9 +6,14 @@
 
 #include "InverterDriver.h"
 
-constexpr uint8_t MAX_RELAYS = 8;      // límite del D1 Mini (ADR 0015)
+// Por placa: el D1 Mini compila con LP_MAX_RELAYS=4 (RAM, ADR 0015); el resto, 8.
+#ifndef LP_MAX_RELAYS
+#define LP_MAX_RELAYS 8
+#endif
+constexpr uint8_t MAX_RELAYS = LP_MAX_RELAYS;
 constexpr uint8_t MAX_RULES = 6;       // por relé
 constexpr uint8_t MAX_CONDITIONS = 3;  // por regla (se combinan con Y)
+constexpr uint16_t SHORT_HOLD_S = 300;  // confirmaciones de hasta 5 min: filtran parpadeos; más largas miden duraciones
 
 // Foto del sistema que ven las reglas.
 struct SystemState {
@@ -16,8 +21,13 @@ struct SystemState {
   float socPct = NAN;         // SOC combinado (SocEstimator), no el del inversor
   int16_t minuteOfDay = -1;   // 0..1439; -1 = hora desconocida (ADR 0010)
 
-  // shortcut: red presente si su tensión supera 80 V; registro 4502 aún sin validar (docs/inverters/sumry.md).
-  bool gridPresent() const { return !isnan(inv.gridVoltageV) && inv.gridVoltageV > 80; }
+  // Red presente si su tensión supera 80 V O si el inversor la indica en sus bits de estado. Dos fuentes porque
+  // ninguna está validada aún con red (docs/inverters/sumry.md); encender al volver la red no puede depender de una.
+  bool gridByVoltage() const { return !isnan(inv.gridVoltageV) && inv.gridVoltageV > 80; }
+  // El bit solo cuenta si la batería no se está descargando: con red el inversor alimenta la carga desde la red.
+  // Así un bit mal interpretado no puede dejar un relé encendido toda la noche durante un apagón.
+  bool gridByFlag() const { return inv.gridFlag == 1 && !(inv.batteryCurrentA < -1); }
+  bool gridPresent() const { return gridByVoltage() || gridByFlag(); }
 };
 
 enum class Var : uint8_t {

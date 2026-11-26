@@ -71,6 +71,8 @@ TgRequest parseTelegram(const char* text, const char* const* names, uint8_t n) {
 
   if (!strcmp(w, "/estado") || !strcmp(w, "/status")) {
     r.cmd = TgCmd::Status;
+  } else if (!strcmp(w, "/actualizar")) {
+    r.cmd = TgCmd::Update;
   } else if (!strcmp(w, "/ayuda") || !strcmp(w, "/start") || !strcmp(w, "/help")) {
     r.cmd = TgCmd::Help;
   } else if (!strcmp(w, "/forzar") || !strcmp(w, "/liberar")) {
@@ -101,6 +103,7 @@ const char* telegramHelp() {
          "/estado - resumen del sistema\n"
          "/forzar <rele> on|off [tiempo] - p. ej. /forzar 1 on 2h (30m, 2h; por defecto 2 h)\n"
          "/liberar <rele> - vuelve a sus reglas\n"
+         "Firmware: enviame el fichero .bin y luego /actualizar\n"
          "La proteccion de bateria sigue activa aunque fuerces un rele.";
 }
 
@@ -152,7 +155,11 @@ size_t formatEventText(const Event& e, const char* relayName, char* buf, size_t 
   int k = 0;
   switch (e.type) {
     case EventType::GridLost: k = snprintf(buf, size, "Se fue la red. Funcionando con bateria."); break;
-    case EventType::GridBack: k = snprintf(buf, size, "Volvio la red."); break;
+    case EventType::GridBack:  // value: 1 = por la tensión, 2 = por los bits del inversor (ver SystemState)
+      k = snprintf(buf, size, "Volvio la red%s. Los reles pasan a sus reglas con red.",
+                   e.value == 3 ? " (tension y bits del inversor)" : e.value == 2 ? " (bits del inversor; la tension marca 0)"
+                                                    : e.value == 1 ? " (por la tension)" : "");
+      break;
     case EventType::InverterLost: k = snprintf(buf, size, "No hay datos del inversor: los reles siguen con su ultima orden."); break;
     case EventType::InverterBack: k = snprintf(buf, size, "El inversor vuelve a responder."); break;
     case EventType::BatteryCritical:

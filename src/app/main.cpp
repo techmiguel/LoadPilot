@@ -7,6 +7,7 @@
 #include <ESP8266WebServer.h>
 #include <ESP8266WiFi.h>
 #include <ESP8266mDNS.h>
+#include <SoftwareSerial.h>
 #include <TZ.h>
 #include <time.h>
 
@@ -39,15 +40,25 @@ constexpr char SOC_PATH[] = "/soc.txt";
 
 // Inversor por la UART hardware intercambiada (Serial.swap): RX = D7 (GPIO13), TX = D8 (GPIO15). Frente a
 // SoftwareSerial ahorra ~10,5 KB de RAM y no depende de interrupciones por flanco con el Wi-Fi activo (ADR 0017).
-// Los mensajes salen por Serial1 = D4 (solo TX) y por la web (/). Con el simulado, por el USB.
+// Los mensajes salen por Serial1 = D4, por la web (/log) y por el USB: tras el intercambio, el pin TX del USB
+// (GPIO1) queda libre y se usa con un puerto por software solo de transmisión (sin interrupciones de recepción).
+// Con el simulado, por el USB normal.
 #ifdef USE_SIM
 SimDriver sim;
 InverterDriver& inverter = sim;
-LogBuffer<2048> LOG(Serial);
+LogBuffer<LOG_SIZE> LOG(Serial);
 #else
 SumryDriver sumry(Serial);
 InverterDriver& inverter = sumry;
-LogBuffer<2048> LOG(Serial1);
+EspSoftwareSerial::UART usbLog;
+struct Tee : Print {  // escribe en dos salidas a la vez
+  size_t write(uint8_t c) override {
+    Serial1.write(c);
+    usbLog.write(c);
+    return 1;
+  }
+} logOut;
+LogBuffer<LOG_SIZE> LOG(logOut);
 #endif
 ESP8266WebServer web(80);  // rutas en history_web.cpp
 
@@ -144,10 +155,11 @@ void setup() {
   Serial.begin(2400);  // 8N1
   Serial.swap();       // a partir de aquí Serial habla con el inversor, no con el USB
   Serial1.begin(115200);
+  usbLog.begin(115200, SWSERIAL_8N1, -1, 1);  // solo TX, en GPIO1 = TX del USB
 #endif
   delay(500);
   uint32_t boots = bootguard::begin();
-  LOG.printf("\nLoadPilot %s · %s · reinicio: %s · arranques seguidos: %u\n", LOADPILOT_VERSION, inverter.name(),
+  LOG.printf("\n%s · %s · reinicio: %s · arranques seguidos: %u\n", LP_FW_MARKER, inverter.name(),
                 ESP.getResetReason().c_str(), boots);
   setupWifi();
   setupOta();
@@ -223,12 +235,51 @@ void controlStep(uint32_t now) {
     return;
   }
 
-  static int8_t lastGrid = -1;
-  bool grid = s.gridPresent();
-  if (lastGrid >= 0 && grid != bool(lastGrid)) historyEvent(grid ? EventType::GridBack : EventType::GridLost);
-  lastGrid = grid;
+  // Estado crudo del inversor: se registra cada cambio, y los cambios de modo se avisan por Telegram, para validar
+  // con datos reales cómo indica este modelo la red (docs/inverters/sumry.md).
+  static uint16_t lastMode = 0xFFFF, lastSt0 = 0, lastSt1 = 0;
+  if (s.inv.vendorMode != lastMode || s.inv.vendorStatus[0] != lastSt0 || s.inv.vendorStatus[1] != lastSt1) {
+    LOG.printf("# inversor: modo %u · estado 0x%04X 0x%04X · red %.0f V · bit red %d · bat %+.0f A\n", s.inv.vendorMode,
+               s.inv.vendorStatus[0], s.inv.vendorStatus[1], s.inv.gridVoltageV, s.inv.gridFlag, s.inv.batteryCurrentA);
+    if (lastMode != 0xFFFF && s.inv.vendorMode != lastMode)
+      telegramText("El inversor cambio de modo " + String(lastMode) + " -> " + String(s.inv.vendorMode) + " (red " +
+                   String(s.inv.gridVoltageV, 0) + " V, estado 0x" + String(s.inv.vendorStatus[0], HEX) + "/0x" +
+                   String(s.inv.vendorStatus[1], HEX) + "). Dato para validar la deteccion de red.");
+    lastMode = s.inv.vendorMode;
+    lastSt0 = s.inv.vendorStatus[0];
+    lastSt1 = s.inv.vendorStatus[1];
+  }
 
+  uint32_t clearedBefore = ctl->overridesCleared();
   ctl->tick(s, now);
+  if (ctl->overridesCleared() != clearedBefore)
+    LOG.println("# la red cambio de estado: anulados los forzados y cambios manuales, mandan las reglas");
+  // Aviso de red con el estado confirmado por el Controller (30 s): un parpadeo no genera avisos.
+  // Valor del evento: qué fuente detectó la red (1 tensión, 2 bits del inversor).
+  static int8_t lastGrid = -1;
+  int8_t grid = ctl->grid();
+  if (lastGrid >= 0 && grid >= 0 && grid != lastGrid)
+    historyEvent(grid ? EventType::GridBack : EventType::GridLost, 0, nullptr,
+                 uint16_t((s.gridByVoltage() ? 1 : 0) | (s.gridByFlag() ? 2 : 0)));
+  if (grid >= 0) lastGrid = grid;
+
+  // Relé sin respuesta 5 min seguidos: aviso (y otro cuando vuelva).
+  static uint32_t unreachableSince[MAX_RELAYS] = {};
+  static bool reported[MAX_RELAYS] = {};
+  for (uint8_t i = 0; i < ctl->size(); i++) {
+    if (ctl->reconciler().isReachable(i)) {
+      if (reported[i]) telegramText(String(relayCfg[i].name) + " vuelve a responder.");
+      unreachableSince[i] = 0;
+      reported[i] = false;
+    } else {
+      if (!unreachableSince[i]) unreachableSince[i] = now ? now : 1;  // 0 significa "responde" (no usar now | 1: puede pasarse de now)
+      if (!reported[i] && now - unreachableSince[i] > 300000UL) {
+        reported[i] = true;
+        LOG.printf("# %s no responde desde hace 5 min\n", relayCfg[i].name);
+        telegramText(String(relayCfg[i].name) + " no responde desde hace 5 min: no puede recibir ordenes.");
+      }
+    }
+  }
   static bool lastCritical = false, lastManual[MAX_RELAYS] = {};
   bool critical = ctl->safety().batteryCritical();
   if (critical && !lastCritical) historyEvent(EventType::BatteryCritical, 0, nullptr, uint16_t(s.socPct * 2));
@@ -269,8 +320,8 @@ void loop() {
     healthy = true;
     bootguard::markHealthy();
   }
+  telegramLoop();  // también en modo seguro: permite instalar otro firmware a distancia
   if (safeMode) return;
-  telegramLoop();
 
   static uint32_t lastRead = 0, lastSave = 0, lastSummary = 0;
   static float savedSoc = NAN;

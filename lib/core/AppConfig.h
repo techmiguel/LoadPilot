@@ -20,6 +20,7 @@ struct RelaySpec {
   // Essential: con red encendido; sin red `normal`; sin red y SOC < socLow, `austere`
   Action normal = Action::cycle(3600, 10800), austere = Action::cycle(3600, 18000);
   float socLow = 40, hyst = 5;
+  bool offFirst = false;  // al irse la red, empezar por la fase apagada
   // Solar: excedente > surplusW y SOC > socMin, mínimo minOnS encendido · Schedule: franja si SOC > socMin
   float surplusW = 800, socMin = 60;
   uint32_t minOnS = 1200;

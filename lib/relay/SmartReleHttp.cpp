@@ -22,7 +22,7 @@ String SmartReleHttp::address(uint8_t i) {
   if (!endsWith(host, ".local")) return host;
   if (ip_[i].isSet()) return ip_[i].toString();
   if (resolvedMs_[i] && millis() - resolvedMs_[i] < RESOLVE_EVERY_MS) return "";
-  resolvedMs_[i] = millis() | 1;
+  resolvedMs_[i] = millis() ? millis() : 1;  // 0 = nunca buscado (no usar | 1: puede pasarse de millis())
   String name(host);
   name.remove(name.length() - 6);  // sin ".local"
   int n = MDNS.queryService("http", "tcp");

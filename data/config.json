@@ -1,18 +1,30 @@
 {
   "schema": 1,
-  "dryRun": true,
+  "dryRun": false,
   "batteryAh": 100,
-  "safety": { "criticalSoc": 20, "criticalHyst": 5, "staggerS": 10, "maxTotalW": 3000 },
+  "safety": {
+    "criticalSoc": 20,
+    "criticalHyst": 5,
+    "staggerS": 10,
+    "maxTotalW": 3000
+  },
   "relays": [
     {
       "name": "Rele 1",
       "host": "smartrele-5c7450.local",
       "template": "essential",
       "nominalW": 150,
-      "normal": { "on": 3600, "off": 10800 },
-      "austere": { "on": 3600, "off": 18000 },
+      "normal": {
+        "on": 3600,
+        "off": 10800
+      },
+      "austere": {
+        "on": 3600,
+        "off": 18000
+      },
       "socLow": 40,
-      "hyst": 5
+      "hyst": 5,
+      "offFirst": true
     }
   ]
 }

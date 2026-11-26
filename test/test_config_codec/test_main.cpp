@@ -99,6 +99,24 @@ void test_accepts_web_ui_output() {
   TEST_ASSERT_TRUE(built[3].defaultAction == Action::off());
 }
 
+void test_off_first_round_trip_and_limit() {
+  const char* json = R"({"schema":1,"relays":[{"name":"Rele 1","host":"h","template":"essential",
+    "normal":{"on":3600,"off":10800},"offFirst":true}]})";
+  AppConfig a, b;
+  RelayConfig built[MAX_RELAYS];
+  TEST_ASSERT_NULL(decode(json, a, built));
+  TEST_ASSERT_TRUE(a.relays[0].offFirst);
+  TEST_ASSERT_EQUAL(5, built[0].nRules);
+  char buf[1024];
+  size_t n = encodeConfig(a, buf, sizeof buf);
+  TEST_ASSERT_NULL(decodeConfig(buf, n, b, built));
+  TEST_ASSERT_TRUE(b.relays[0].offFirst);
+  // Empezar apagado con una fase apagada de 13 h: la espera superaría 12 h -> se rechaza.
+  const char* tooLong = R"({"schema":1,"relays":[{"name":"R","host":"h","template":"essential",
+    "normal":{"on":3600,"off":46800},"offFirst":true}]})";
+  TEST_ASSERT_NOT_NULL(decode(tooLong, a, built));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_decodes_home_config);
@@ -107,5 +125,6 @@ int main(int, char**) {
   RUN_TEST(test_rejects_unknown_schema_template_and_garbage);
   RUN_TEST(test_defaults_to_dry_run);
   RUN_TEST(test_accepts_web_ui_output);
+  RUN_TEST(test_off_first_round_trip_and_limit);
   return UNITY_END();
 }

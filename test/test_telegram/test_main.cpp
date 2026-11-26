@@ -44,6 +44,7 @@ void test_parse_errors_and_other_commands() {
   TEST_ASSERT_NOT_NULL(parseTelegram("/forzar", NAMES, 2).error);
   TEST_ASSERT_EQUAL(int(TgCmd::Status), int(parseTelegram("/estado@LoadPilotBot", NAMES, 2).cmd));
   TEST_ASSERT_EQUAL(int(TgCmd::Help), int(parseTelegram("/start", NAMES, 2).cmd));
+  TEST_ASSERT_EQUAL(int(TgCmd::Update), int(parseTelegram("/actualizar", NAMES, 2).cmd));
   TEST_ASSERT_EQUAL(int(TgCmd::Unknown), int(parseTelegram("hola", NAMES, 2).cmd));
   TEST_ASSERT_EQUAL(int(TgCmd::Unknown), int(parseTelegram("", NAMES, 2).cmd));
   TgRequest r = parseTelegram("/liberar bomba", NAMES, 2);
@@ -88,6 +89,10 @@ void test_event_texts() {
   e.value = 38;  // 19 %
   formatEventText(e, nullptr, buf, sizeof buf);
   TEST_ASSERT_NOT_NULL(strstr(buf, "19 %"));
+  e.type = EventType::GridBack;
+  e.value = 2;
+  formatEventText(e, nullptr, buf, sizeof buf);
+  TEST_ASSERT_NOT_NULL(strstr(buf, "bits del inversor"));
   e.type = EventType::RelayChange;
   TEST_ASSERT_FALSE(isAlert(e.type));
 }

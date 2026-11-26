@@ -29,17 +29,28 @@ inline void add(RelayConfig& c, Action a, Condition c1, Condition c2) {
 }  // namespace detail
 
 // Nevera: con red encendida; sin red rutina normal; sin red y SOC bajo, rutina más austera.
+// offFirst: al irse la red empieza APAGADO durante la fase de apagado de la rutina y después arranca la rutina
+// (SmartRele siempre empieza sus rutinas por la fase encendida). Ej.: 3 h apagado, 1 h encendido, 3 h apagado…
 inline RelayConfig essentialRationing(const char* name, Action normal, Action austere, float socLowPct,
-                                      float hystPct = 5) {
+                                      float hystPct = 5, bool offFirst = false) {
   using namespace detail;
   RelayConfig c;
   detail::name(c, name);
   c.essential = true;
   add(c, Action::on(), grid(true));
-  add(c, austere, grid(false), socBelow(socLowPct, hystPct));
-  add(c, normal, grid(false));
-  c.defaultAction = normal;  // sin datos de red: mejor racionar que agotar la batería
-  c.minOffS = 180;           // compresor
+  if (offFirst) {
+    auto hold = [](uint32_t s) { return uint16_t(s > 65535 ? 65535 : s); };  // > 12 h lo rechaza la validación
+    add(c, austere, grid(false, hold(austere.offS)), socBelow(socLowPct, hystPct));
+    add(c, Action::off(), grid(false), socBelow(socLowPct, hystPct));
+    add(c, normal, grid(false, hold(normal.offS)));
+    add(c, Action::off(), grid(false));
+    c.defaultAction = Action::off();
+  } else {
+    add(c, austere, grid(false), socBelow(socLowPct, hystPct));
+    add(c, normal, grid(false));
+    c.defaultAction = normal;  // sin datos de red: mejor racionar que agotar la batería
+  }
+  c.minOffS = 180;  // compresor
   return c;
 }
 

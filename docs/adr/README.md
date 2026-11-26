@@ -20,3 +20,4 @@ una nota nueva que la sustituye; las antiguas no se borran.
 - [0015 · Límites del D1 Mini](0015-limites-d1mini.md)
 - [0016 · Actualización OTA con modo seguro](0016-ota.md)
 - [0017 · Inversor por UART hardware y registro por web](0017-uart-hardware.md)
+- [0018 · Garantía de encendido al volver la red](0018-garantia-vuelta-red.md)

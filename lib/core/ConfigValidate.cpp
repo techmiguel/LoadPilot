@@ -21,7 +21,7 @@ const char* validateAction(const Action& a) {
 
 const char* validateCondition(const Condition& c) {
   if (!finiteNum(c.value) || !finiteNum(c.value2)) return "condicion: valor no numerico";
-  if (c.holdS > 3600) return "condicion: la confirmacion no puede superar 1 h";
+  if (c.holdS > 43200) return "condicion: la espera no puede superar 12 h";
   switch (c.op) {
     case Op::Lt:
     case Op::Gt:

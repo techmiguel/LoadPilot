@@ -28,7 +28,7 @@ RelayConfig buildRelay(const RelaySpec& s) {
       c.defaultAction = s.fixed;
       c.essential = s.essential;
       break;
-    case Template::Essential: c = templates::essentialRationing(s.name, s.normal, s.austere, s.socLow, s.hyst); break;
+    case Template::Essential: c = templates::essentialRationing(s.name, s.normal, s.austere, s.socLow, s.hyst, s.offFirst); break;
     case Template::Solar: c = templates::solarSurplus(s.name, s.nominalW, s.surplusW, s.socMin, s.minOnS); break;
     case Template::GridOnly: c = templates::gridOnly(s.name); break;
     case Template::Schedule: c = templates::scheduleIf(s.name, s.startMin, s.endMin, s.socMin); break;
@@ -116,6 +116,7 @@ const char* decodeConfig(const char* json, size_t len, AppConfig& out, RelayConf
     if (!parseAction(r["austere"], s.austere, ActionType::Cycle)) return "rele: rutina austera no valida";
     s.socLow = r["socLow"] | s.socLow;
     s.hyst = r["hyst"] | s.hyst;
+    s.offFirst = r["offFirst"] | false;
     s.surplusW = r["surplusW"] | s.surplusW;
     s.socMin = r["socMin"] | s.socMin;
     s.minOnS = r["minOnS"] | s.minOnS;
@@ -159,6 +160,7 @@ size_t encodeConfig(const AppConfig& cfg, char* buf, size_t size) {
         writeAction(r["austere"].to<JsonObject>(), s.austere);
         r["socLow"] = s.socLow;
         r["hyst"] = s.hyst;
+        r["offFirst"] = s.offFirst;
         break;
       case Template::Solar:
         r["surplusW"] = s.surplusW;
