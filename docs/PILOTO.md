@@ -14,10 +14,10 @@ Cada una se marca con la fecha y la evidencia (captura de `/estado`, línea del 
 
 | # | Qué validar | Cómo | Hecho |
 |---|---|---|---|
-| V1 | **Detección de red al volver la luz** | Aviso "Volvió la red (…)" en Telegram con su origen; el relé se enciende en ~30 s | ☐ |
-| V2 | Registros de red 4502 / 4503 | Con red: comparar con la pantalla del inversor | ☐ |
-| V3 | Bits de red 4553 / 4554 | Registro: `# inversor: modo … estado 0x… 0x…` con y sin red | ☐ |
-| V4 | Valores de 4501 (modo) | Aviso "El inversor cambió de modo X → Y" en Telegram | ☐ |
+| V1 | **Detección de red al volver la luz** | Aviso "Volvió la red (…)" en Telegram con su origen; el relé se enciende en ~30 s | ✅ 26/11 01:31: relé encendido a los 30 s |
+| V2 | Registros de red 4502 / 4503 | Con red: comparar con la pantalla del inversor | ◐ 4502 = 123 V coherente; falta 4503 y la pantalla |
+| V3 | Bits de red 4553 / 4554 | Registro: `# inversor: modo … estado 0x… 0x…` con y sin red | ✅ ver sumry.md; los bits de odya no aplican |
+| V4 | Valores de 4501 (modo) | Aviso "El inversor cambió de modo X → Y" en Telegram | ✅ 3 = batería, 4 = con red |
 | V5 | FV: 4504 / 4505 | Con sol: comparar con la pantalla | ☐ |
 | V6 | 4512 = VA, 4513 = W | Con una carga conocida (p. ej. un hervidor) | ☐ |
 | V7 | Rutina 3 h / 1 h en un apagón largo | Eventos: apagado → (3 h) → rutina 60/180 | ☐ |
@@ -69,3 +69,4 @@ Descarga `api/history` (CSV) desde la web y revisa:
 | 25/11 | Con Telegram conectado quedaban ~5 KB de RAM: web y Telegram dejaron de responder tras usar el relé | Dieta de memoria → ~12 KB (0.2.1) |
 | 25/11 | Petición: al irse la luz, 3 h apagado y 1 h encendido | Plantilla esencial "empezar por la fase apagada" |
 | 25/11 | Garantizar el encendido al volver la red | Detección doble (tensión + bits) y anulación de forzados/manuales al cambiar la red |
+| 26/11 01:31 | Volvió la luz: 4502 = 123 V, modo 3 → 4, relé ENCENDIDO a los 30 s; sin errores del relé | Segunda fuente de red: modo 4 (los bits de odya no aplican) |

@@ -18,8 +18,8 @@ Estado: ✅ confirmado con la pantalla o por coherencia · ⚠️ sin validar ·
 
 | Reg | Significado | Escala | Estado | Observado (en batería, apagón) |
 |---|---|---|---|---|
-| 4501 | Modo de trabajo (crudo) | — | ⚠️ | 3 en batería; faltan los demás modos |
-| 4502 | Tensión de red | ÷10 V | ⚠️ | 0 (apagón) |
+| 4501 | Modo de trabajo (crudo) | — | ✅ 3, 4 | 3 = batería (apagón), 4 = con red (cargando desde la red) |
+| 4502 | Tensión de red | ÷10 V | ✅ | 0 en apagón; 1230 = 123 V con red |
 | 4503 | Frecuencia de red | ÷10 Hz | ⚠️ | 0 (apagón) |
 | 4504 | Tensión FV | ÷10 V | ⚠️ | 0 de día (¿paneles conectados?) |
 | 4505 | ¿Potencia FV? / ¿indicador de carga? | — | ⚠️ | Siempre 1: probablemente un indicador |
@@ -49,8 +49,8 @@ Estado: ✅ confirmado con la pantalla o por coherencia · ⚠️ sin validar ·
 | 4547 | Tensión de flotación | ÷10 V | ✅ | 286 = 28,6 V |
 | 4548 | Corte por baja tensión | ÷10 V | ✅ | 200 = 20,0 V |
 | 4549–4552 | Ecualización: tensión, tiempo, tiempo máx., intervalo | — | ⚠️ | 292, 60, 120, 30 |
-| 4553 | Bits de estado (0x200/0x2000 ¿red activa?) | — | ❓ | 0x0441 (sin red) |
-| 4554 | Bits de estado (0x1 = en batería; 0x100/0x8000 ¿red activa?) | — | ✅ bit 0 | 0x0007 (sin red) |
+| 4553 | Bits de estado | — | ❓ | 0x0441 sin red; 0x0471 → 0x0561/0x0562 al volver la red |
+| 4554 | Bits de estado (0x1 = en batería) | — | ✅ bit 0 | 0x0007 sin red; 0x0000/0x0002 con red |
 | 4555 | ¿Estado del cargador? | — | ❓ | 10 (la doc dice 0–2) |
 | 4557 | Temperatura | °C | ⚠️ | 35–39 |
 
@@ -58,11 +58,13 @@ Registros 4517–4520, 4524–4529, 4531–4534, 4556, 4558–4564: existen, sig
 
 ## Cómo detecta LoadPilot la red
 
-`SystemState::gridPresent()` = tensión de red (4502) > 80 V **o** bit de "red activa" (4553 & 0x2200 o
-4554 & 0x8100, según odya). El bit solo cuenta si la batería no se está descargando, para que un bit mal
-interpretado no deje un relé encendido durante un apagón. Con apagón se han leído 4553 = 0x0441 y 4554 = 0x0007
-(ningún bit de red). **Pendiente de validar con red** (ver [PILOTO.md](../PILOTO.md), V1–V3): el maestro registra
-cada cambio de estas palabras y avisa por Telegram de los cambios de modo.
+`SystemState::gridPresent()` = tensión de red (4502) > 80 V **o** modo 4 del inversor (4501). El modo solo cuenta
+si la batería no se está descargando, para que un valor mal interpretado no deje un relé encendido durante un
+apagón.
+
+**Validado el 26/11/2026 a la 01:31** al volver la luz: 4502 marcó 123 V, 4501 pasó de 3 a 4, la batería empezó a
+cargar a +29 A (el máximo desde la red es 30 A, registro 4543) y el relé se encendió 30 s después. Los bits de "red
+activa" que documenta odya (4553 0x2200, 4554 0x8100) **no** se activaron en este modelo: no se usan.
 
 ## Bloque 50xx (ajustes)
 5001–5038 existen y reflejan los ajustes de 4535–4552 en orden estándar. **Son los registros que la
