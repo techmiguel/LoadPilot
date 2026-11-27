@@ -16,6 +16,7 @@ from urllib.parse import parse_qs, urlparse
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONFIG = json.loads((ROOT / "data/config.json").read_text(encoding="utf-8"))
 FORCED = {}
+NET = {"ssid": "@casa", "wifiPass": "x" * 8, "tgToken": "1:x", "tgChats": "123456789", "relayPass": ""}
 PASSWORD, TOKEN = "prueba", "0123456789abcdef0123456789abcdef"
 
 
@@ -94,6 +95,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, json.dumps(status()))
         elif u.path == "/api/config":
             self.send(200, json.dumps(CONFIG))
+        elif u.path == "/api/net":
+            self.send(200, json.dumps({"ssid": NET["ssid"], "wifiPass": bool(NET["wifiPass"]), "tgToken": bool(NET["tgToken"]),
+                                       "tgChats": NET["tgChats"], "relayPass": bool(NET["relayPass"]), "ap": "LoadPilot-da6de3"}))
         elif u.path == "/api/history":
             self.send(200, history(last), "text/csv")
         elif u.path == "/api/events":
@@ -128,6 +132,11 @@ class Handler(BaseHTTPRequestHandler):
             CONFIG.clear()
             CONFIG.update(body)
             return self.reply(200, "guardada; el maestro se reinicia para aplicarla")
+        if path == "/api/net":  # el firmware valida todo (NetSettings); aquí solo lo básico
+            if "wifiPass" in body and 0 < len(body["wifiPass"]) < 8:
+                return self.reply(400, "la contraseña de la Wi-Fi necesita 8 caracteres o más")
+            NET.update({k: v for k, v in body.items() if k in NET})
+            return self.reply(200, "guardado; el maestro se reinicia para conectarse")
         if path == "/api/force":
             if body.get("action") == "release":
                 FORCED.pop(body.get("relay"), None)

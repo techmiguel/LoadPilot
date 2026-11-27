@@ -16,6 +16,7 @@
 #include "Controller.h"
 #include "DigestAuth.h"
 #include "LogBuffer.h"
+#include "NetSettings.h"
 #include "Persist.h"
 #include "SimDriver.h"
 #include "SimRelay.h"
@@ -63,6 +64,7 @@ LogBuffer<LOG_SIZE> LOG(logOut);
 ESP8266WebServer web(80);  // rutas en history_web.cpp
 
 AppConfig cfg;
+NetSettings net;
 RelayConfig relayCfg[MAX_RELAYS];
 const char* hosts[MAX_RELAYS];
 SmartReleHttp* httpLink = nullptr;
@@ -108,9 +110,18 @@ void setupWifi() {
     LOG.printf("# Wi-Fi propia: %s -> %s\n", ssid.c_str(), WiFi.softAPIP().toString().c_str());
   }
   WiFi.setAutoReconnect(true);
-  if (LP_WIFI_SSID[0]) WiFi.begin(LP_WIFI_SSID, LP_WIFI_PASS);
+  if (net.ssid[0]) WiFi.begin(net.ssid, net.wifiPass);
   configTime(TZ_America_Havana, "pool.ntp.org", "time.google.com");
   MDNS.begin("loadpilot");  // loadpilot.local para OTA, y para buscar relés por nombre (.local)
+}
+
+// Ajustes de conexión: los de /net.json (guardados desde la web) o, sin fichero, los de secrets.h.
+void loadNet() {
+  netDefaults(net, LP_WIFI_SSID, LP_WIFI_PASS, LP_TG_TOKEN, LP_TG_CHATS, LP_SMARTRELE_PASS);
+  String json;
+  if (!persist::read(NET_PATH, json)) return;
+  if (const char* err = applyNetJson(json.c_str(), json.length(), net)) LOG.printf("# /net.json RECHAZADO: %s\n", err);
+  else LOG.println("# conexión: ajustes de la web (/net.json)");
 }
 
 void setupOta() {
@@ -161,6 +172,9 @@ void setup() {
   uint32_t boots = bootguard::begin();
   LOG.printf("\n%s · %s · reinicio: %s · arranques seguidos: %u\n", LP_FW_MARKER, inverter.name(),
                 ESP.getResetReason().c_str(), boots);
+  bool fsOk = persist::begin();  // antes de la Wi-Fi: sus ajustes pueden estar en /net.json
+  loadNet();
+  telegramBegin();
   setupWifi();
   setupOta();
   webRoutesBegin();
@@ -176,7 +190,7 @@ void setup() {
     safeMode = true;
     return;
   }
-  if (!persist::begin()) LOG.println("# LittleFS no disponible: sin configuración ni SOC guardado");
+  if (!fsOk) LOG.println("# LittleFS no disponible: sin configuración ni SOC guardado");
   loadConfig();
 
   SocConfig sc;
@@ -187,7 +201,7 @@ void setup() {
   historyEvent(EventType::Boot, 0, nullptr, uint16_t(boots));
 
   for (uint8_t i = 0; i < cfg.nRelays; i++) hosts[i] = cfg.relays[i].host;
-  httpLink = new SmartReleHttp(hosts, cfg.nRelays, LP_SMARTRELE_PASS);
+  httpLink = new SmartReleHttp(hosts, cfg.nRelays, net.relayPass);
   ctl = new Controller(cfg.dryRun ? static_cast<RelayLink&>(dryLink) : *httpLink, cfg.safety);
   ctl->setRelays(relayCfg, cfg.nRelays);
 

@@ -1,6 +1,6 @@
 // Bot de Telegram del maestro (F6, ADR 0011): órdenes /estado, /forzar, /liberar, /actualizar, /ayuda y avisos.
 // Los textos y el análisis de órdenes están en lib/core/TelegramText (probados en PC); el cliente TLS en
-// lib/platform/TelegramBot. Sin LP_TG_TOKEN o sin LP_TG_CHATS el bot queda desactivado.
+// lib/platform/TelegramBot. Sin token o sin chats autorizados (Ajustes de la web o secrets.h) el bot queda desactivado.
 // Funciona también en modo seguro (ctl == nullptr): solo /estado, /actualizar y /ayuda, para poder instalar
 // otro firmware a distancia si uno nuevo falla (ADR 0016).
 #include <ESP8266WiFi.h>
@@ -25,7 +25,8 @@ const char LP_FW_MARKER[] = "LOADPILOT-FW:" LOADPILOT_BOARD ":" LOADPILOT_VERSIO
 
 namespace {
 
-TelegramBot bot(LP_TG_TOKEN, LP_TG_CHATS);
+TelegramBot bot(net.tgToken, "");  // el token se lee de `net` al conectar; los chats, en telegramBegin()
+
 
 struct PendingFw {
   String id, name;
@@ -152,6 +153,8 @@ String handle(const String& text) {
 }  // namespace
 
 bool telegramOpen() { return bot.isOpen(); }
+
+void telegramBegin() { bot.setChats(net.tgChats); }
 
 void telegramText(const String& text) { bot.notify(text); }
 

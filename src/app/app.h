@@ -5,6 +5,7 @@
 #include "AppConfig.h"
 #include "Controller.h"
 #include "History.h"
+#include "NetSettings.h"
 #include "LogBuffer.h"
 #include "SocEstimator.h"
 #include "WebApi.h"
@@ -13,6 +14,7 @@ constexpr size_t LOG_SIZE = 1024;  // últimos mensajes servidos en /log (RAM de
 extern LogBuffer<LOG_SIZE> LOG;
 extern ESP8266WebServer web;
 extern AppConfig cfg;
+extern NetSettings net;  // Wi-Fi, Telegram y contraseña de relés (main.cpp, /net.json)
 extern RelayConfig relayCfg[MAX_RELAYS];
 extern Controller* ctl;
 extern SocEstimator* soc;
@@ -22,6 +24,7 @@ extern uint32_t statReads, statFails;
 extern uint32_t restartAtMs;  // != 0: reiniciar en ese instante (p. ej. tras guardar la configuración)
 
 constexpr char CONFIG_PATH[] = "/config.json";
+constexpr char NET_PATH[] = "/net.json";
 
 // Hora para registros: segundos Unix si hay hora válida; si no, segundos desde el arranque con la marca
 // TIME_UPTIME_FLAG (History.h).
@@ -37,6 +40,7 @@ void historyFlush();
 void buildStatusView(StatusView& v);
 
 // Telegram (F6): llamar en cada vuelta; los avisos salen de historyEvent().
+void telegramBegin();  // tras cargar `net`: chats autorizados
 void telegramLoop();
 bool telegramOpen();
 void telegramText(const String& text);  // aviso libre a los chats autorizados (en cola)

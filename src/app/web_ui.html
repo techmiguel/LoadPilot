@@ -58,6 +58,7 @@ input:focus,select:focus{border-color:var(--mu)}
 input[type=checkbox]{width:auto;margin:0 8px 0 0;vertical-align:-2px}
 .chk{color:var(--tx);font-size:14px}
 .form{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}.form .full{grid-column:1/-1}
+.sec{margin:28px 0 0;padding-top:18px;border-top:1px solid var(--ln);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--mu);text-align:center}
 .rcfg{border-top:1px solid var(--ln);margin-top:18px;padding-top:4px}
 .rcfg .btn{width:auto;padding:9px 14px;font-size:13px}
 .row{display:flex;gap:8px}.row .btn{flex:1}
@@ -130,6 +131,15 @@ a{color:var(--mu2)}
 <div id="c-relays"></div>
 <button class="btn ghost" id="c-add">Añadir relé</button>
 <button class="btn" id="c-save">Guardar</button>
+<p class="sec">Conexión</p>
+<div class="form">
+<div class="full"><label>Wi-Fi: nombre</label><input id="n-ssid" maxlength="32" autocomplete="off"></div>
+<div class="full"><label>Wi-Fi: contraseña</label><input id="n-wpass" type="password" maxlength="63" autocomplete="new-password"></div>
+<div class="full"><label>Telegram: token del bot</label><input id="n-tok" type="password" maxlength="63" autocomplete="off"></div>
+<div class="full"><label>Telegram: chats autorizados (separados por comas)</label><input id="n-chats" maxlength="95" inputmode="numeric" autocomplete="off"></div>
+<div class="full"><label>Contraseña de los relés (admin del SmartRele)</label><input id="n-rpass" type="password" maxlength="32" autocomplete="new-password"></div>
+</div>
+<button class="btn" id="n-save">Guardar conexión</button>
 <div class="foot"><span id="meta"></span>
 <span><a href="log">Registro</a> · <a href="update">Actualizar firmware</a><span id="settime" hidden> · <button>Usar la hora de este móvil</button></span></span></div>
 </section>
@@ -172,7 +182,7 @@ function openRelay(k){sel=k;fillRelay();openSheet('rl')}
 function fillRelay(){const r=st&&st.relays[sel];if(!r)return;$('rlname').textContent=r.name;$('rlsub').textContent=act(r)+' · '+why(r)}
 async function force(a){if(await post('api/force',{relay:sel,action:a,minutes:120})){closeSheet();status()}}
 function openSheet(k){closeSheet();$('ov').classList.add('open');$('sh-'+k).classList.add('open');
- if(k==='hi')chart();if(k==='ev')events();if(k==='cf')loadCfg()}
+ if(k==='hi')chart();if(k==='ev')events();if(k==='cf'){loadCfg();loadNet()}}
 function closeSheet(){sel=-1;$('ov').classList.remove('open');document.querySelectorAll('.sh.open').forEach(s=>s.classList.remove('open'))}
 // Historial. Columnas del CSV: 0 t · 1 sin_hora · 2 fv_w · 3 carga_w · 6 red_v · 7 soc · 8 red · 13 red_hz
 // Las muestras "sin hora" llevan segundos desde el arranque: no se mezclan con las que tienen hora real.
@@ -267,6 +277,20 @@ function renderCfg(){
  document.querySelectorAll('.rcfg [data-del]').forEach(b=>b.onclick=()=>{cfg=readForm();cfg.relays.splice(+b.closest('.rcfg').dataset.i,1);renderCfg()});
 }
 async function loadCfg(){try{cfg=await (await get('api/config')).json();cfg.relays=cfg.relays||[];renderCfg()}catch(e){}}
+// ---------- conexión: los secretos nunca llegan a la página; solo se envía lo que se cambia ----------
+let net=null;
+async function loadNet(){try{net=await (await get('api/net')).json()}catch(e){return}
+ $('n-ssid').value=net.ssid;$('n-chats').value=net.tgChats;
+ const ph=(id,set,none)=>{$(id).value='';$(id).placeholder=set?'Sin cambios':none};
+ ph('n-wpass',net.wifiPass,'Sin contraseña');ph('n-tok',net.tgToken,'Sin bot');ph('n-rpass',net.relayPass,'Sin contraseña')}
+$('n-save').onclick=async()=>{if(!net)return;
+ const b={},ssid=$('n-ssid').value.trim(),w=$('n-wpass').value,chats=$('n-chats').value.replace(/\s/g,'');
+ if(ssid!==net.ssid)b.ssid=ssid;if(w)b.wifiPass=w;if($('n-tok').value)b.tgToken=$('n-tok').value.trim();
+ if(chats!==net.tgChats)b.tgChats=chats;if($('n-rpass').value)b.relayPass=$('n-rpass').value;
+ if(!Object.keys(b).length)return toast('No hay cambios');
+ if(w&&w.length<8)return toast('La contraseña de la Wi-Fi necesita 8 caracteres o más');
+ if((b.ssid!=null||b.wifiPass)&&!confirm('El maestro se reiniciará y se conectará a «'+(ssid||'ninguna red')+'».'+(net.ap?' Si no lo consigue, entra a su Wi-Fi propia «'+net.ap+'» y abre http://192.168.4.1':'')))return;
+ if(await post('api/net',b)){closeSheet();toast('Guardado. Reiniciando…');setTimeout(()=>location.reload(),15000)}};
 $('c-add').onclick=()=>{cfg=readForm();if(cfg.relays.length>=8)return toast('Máximo 8 relés');cfg.relays.push(defaults('gridOnly',{name:'Rele '+(cfg.relays.length+1),host:''}));renderCfg()};
 $('c-save').onclick=async()=>{const c=readForm();if(await post('api/config',c)){closeSheet();toast('Guardado. Reiniciando…');setTimeout(()=>location.reload(),12000)}};
 $('settime').querySelector('button').onclick=()=>post('api/time',{epoch:Math.floor(Date.now()/1000)}).then(status);
