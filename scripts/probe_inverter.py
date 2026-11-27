@@ -232,7 +232,7 @@ def scan_summary(hits):
         out("\nSiguiente paso:\n  python scripts/probe_inverter.py dump --port <COM> %s--baud %d --slave %d --fc %d"
             % ("--bridge " if _args.bridge else "", b, s, f))
     else:
-        out("Nada. Revisa: puerto (WIFI, no BMS), A/B invertidos, GND común, DE/RE en D5, dongle Wi-Fi desconectado.")
+        out("Nada. Sigue la sección 'Si falla' de docs/inverters/SONDEO.md (dongle, cable, driver, --all, RS485).")
 
 
 # Rangos a volcar. SRNE: 0x000A.. info/modelo/serie, 0x0100.. batería y FV, 0x0200.. red/salida/carga,
