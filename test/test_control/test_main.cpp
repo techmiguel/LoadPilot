@@ -271,8 +271,82 @@ void test_short_grid_flicker_keeps_overrides() {
   TEST_ASSERT_EQUAL(1, ctl.grid());  // el parpadeo no cambió el estado confirmado
 }
 
+// ---------- Estado actual de cada relé (pantalla principal) ----------
+
+void test_advance_phase() {
+  bool on = true;
+  uint32_t left = 100;
+  advancePhase(3600, 10800, on, left, 50);
+  TEST_ASSERT_TRUE(on);
+  TEST_ASSERT_EQUAL_UINT32(50, left);
+  advancePhase(3600, 10800, on, left, 50 + 3605);  // acaba la fase encendida y 3605 s del periodo siguiente
+  TEST_ASSERT_FALSE(on);
+  TEST_ASSERT_EQUAL_UINT32(10800 - 3605, left);
+}
+
+void test_off_first_reports_stage_and_time_left() {
+  // Casa: al irse la luz, 3 h apagado y después rutina 1 h / 3 h (que empieza encendida).
+  SimRelay link;
+  RelayConfig cfg[1] = {templates::essentialRationing("Rele 1", NORMAL, AUSTERE, 40, 5, true)};
+  SafetyConfig sc;
+  sc.staggerS = 0;
+  Controller ctl(link, sc);
+  ctl.setRelays(cfg, 1);
+  uint32_t t = 0;
+  for (; t <= MIN; t += 5 * S) ctl.tick(gridState(true), t);
+  uint32_t cut = t;
+  for (; t <= cut + H; t += 5 * S) ctl.tick(gridState(false), t);
+  TEST_ASSERT_EQUAL(int(ActionType::Off), int(ctl.command(0).action.type));
+  int8_t rule;
+  Action next;
+  uint32_t in;
+  TEST_ASSERT_TRUE(ctl.nextChange(0, t, rule, next, in));  // la rutina empieza cuando se cumplan 3 h sin luz
+  TEST_ASSERT_EQUAL(int(ActionType::Cycle), int(next.type));
+  TEST_ASSERT_UINT32_WITHIN(10, 2 * 3600, in);
+  bool on;
+  uint32_t left;
+  TEST_ASSERT_FALSE(ctl.reconciler().phase(0, t, on, left));  // apagado: sin fase
+
+  for (; t <= cut + 3 * H + 30 * MIN; t += 5 * S) ctl.tick(gridState(false), t);
+  TEST_ASSERT_EQUAL(int(ActionType::Cycle), int(ctl.command(0).action.type));
+  TEST_ASSERT_FALSE(ctl.nextChange(0, t, rule, next, in));
+  TEST_ASSERT_TRUE(ctl.reconciler().phase(0, t, on, left));
+  TEST_ASSERT_TRUE(on);  // 30 min dentro de la hora encendida
+  TEST_ASSERT_UINT32_WITHIN(10, 30 * 60, left);
+  for (; t <= cut + 4 * H + 40 * MIN; t += 5 * S) ctl.tick(gridState(false), t);
+  TEST_ASSERT_TRUE(ctl.reconciler().phase(0, t, on, left));
+  TEST_ASSERT_FALSE(on);  // ya en las 3 h apagado
+  TEST_ASSERT_UINT32_WITHIN(10, 3 * 3600 - 40 * 60, left);
+}
+
+void test_phase_reported_by_relay_wins() {
+  struct Reporting : SimRelay {
+    bool status(uint8_t i, RelayStatus& out) override {
+      if (!SimRelay::status(i, out)) return false;
+      out.on = false;  // el relé dice: fase apagada, faltan 500 s
+      out.leftS = 500;
+      return true;
+    }
+  } link;
+  RelayConfig cfg[1] = {fixed(NORMAL)};
+  SafetyConfig sc;
+  sc.staggerS = 0;
+  Controller ctl(link, sc);
+  ctl.setRelays(cfg, 1);
+  ctl.tick(soc(80), 0);       // envía la rutina (empezaría encendida)
+  ctl.tick(soc(80), 31 * S);  // consulta el relé
+  bool on;
+  uint32_t left;
+  TEST_ASSERT_TRUE(ctl.reconciler().phase(0, 41 * S, on, left));
+  TEST_ASSERT_FALSE(on);
+  TEST_ASSERT_EQUAL_UINT32(490, left);
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
+  RUN_TEST(test_advance_phase);
+  RUN_TEST(test_off_first_reports_stage_and_time_left);
+  RUN_TEST(test_phase_reported_by_relay_wins);
   RUN_TEST(test_battery_protection_spares_essentials_and_has_hysteresis);
   RUN_TEST(test_min_off_time_delays_restart);
   RUN_TEST(test_min_on_time_holds_but_battery_protection_overrides);

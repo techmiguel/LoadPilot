@@ -15,6 +15,12 @@ struct RelayView {
   bool manual = false;    // anulación manual en curso (ADR 0012)
   bool reachable = true;  // responde
   bool energized = false; // con energía según lo último sabido
+  bool phaseKnown = false, phaseOn = false;  // rutina/temporizador: fase actual y lo que le queda
+  uint32_t phaseLeftS = 0;
+  int8_t nextRule = -1;    // próxima regla que mandará por tiempo, y en cuánto
+  Action nextAction;
+  uint32_t nextInS = 0;
+  uint32_t forcedLeftS = 0, manualLeftS = 0;
 };
 
 struct StatusView {

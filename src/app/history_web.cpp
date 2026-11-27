@@ -148,6 +148,12 @@ void buildStatusView(StatusView& v) {
     v.relays[i].manual = ctl->reconciler().isManual(i);
     v.relays[i].reachable = ctl->reconciler().isReachable(i);
     v.relays[i].energized = ctl->reconciler().isEnergized(i);
+    uint32_t now = millis();
+    RelayView& rv = v.relays[i];
+    rv.phaseKnown = ctl->reconciler().phase(i, now, rv.phaseOn, rv.phaseLeftS);
+    if (!ctl->nextChange(i, now, rv.nextRule, rv.nextAction, rv.nextInS)) rv.nextRule = -1;
+    rv.forcedLeftS = ctl->forcedLeftS(i, now);
+    rv.manualLeftS = ctl->reconciler().manualLeftS(i, now);
   }
 }
 

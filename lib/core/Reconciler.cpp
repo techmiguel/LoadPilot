@@ -16,6 +16,22 @@ bool Reconciler::isEnergized(uint8_t i) const {
   return s.sentValid && s.sent.type != ActionType::Off;
 }
 
+bool Reconciler::phase(uint8_t i, uint32_t nowMs, bool& on, uint32_t& leftS) const {
+  const State& s = st_[i];
+  const Action& a = s.manual && s.seenValid ? s.seen : s.sent;
+  if (!s.phaseValid || (a.type != ActionType::Cycle && a.type != ActionType::OnFor)) return false;
+  on = s.phaseOn;
+  leftS = s.phaseLeftS;
+  uint32_t e = (nowMs - s.phaseAtMs) / 1000;
+  if (a.type == ActionType::OnFor) {
+    if (e >= leftS) return on = false, leftS = 0, true;
+    leftS -= e;
+    return true;
+  }
+  advancePhase(a.onS, a.offS, on, leftS, e);
+  return true;
+}
+
 void Reconciler::tick(RelayLink& link, uint8_t n, const Action* desired, uint32_t nowMs) {
   if (n > MAX_RELAYS) n = MAX_RELAYS;
   for (uint8_t i = 0; i < n; i++) {
@@ -33,6 +49,12 @@ void Reconciler::tick(RelayLink& link, uint8_t n, const Action* desired, uint32_
       if (s.reachable) {
         s.seen = rs.running;
         s.seenValid = true;
+        if (rs.leftS && (rs.running.type == ActionType::Cycle || rs.running.type == ActionType::OnFor)) {
+          s.phaseValid = true;  // lo que dice el relé manda sobre lo calculado
+          s.phaseOn = rs.on;
+          s.phaseLeftS = rs.leftS;
+          s.phaseAtMs = nowMs;
+        }
         if (s.sentValid && !s.manual && !matches(rs.running, s.sent)) {
           s.manual = true;
           s.manualUntilMs = nowMs + cfg_.overrideS * 1000UL;
@@ -44,6 +66,11 @@ void Reconciler::tick(RelayLink& link, uint8_t n, const Action* desired, uint32_
     if (link.apply(i, desired[i])) {
       s.sent = desired[i];
       s.sentValid = true;
+      // Las rutinas del SmartRele empiezan por la fase encendida; el temporizador, encendido.
+      s.phaseValid = desired[i].type == ActionType::Cycle || desired[i].type == ActionType::OnFor;
+      s.phaseOn = true;
+      s.phaseLeftS = desired[i].onS;
+      s.phaseAtMs = nowMs;
       s.reachable = true;
       s.backoffS = 0;
     } else {
