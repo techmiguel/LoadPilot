@@ -7,6 +7,8 @@
 
 struct RelayStatus {
   Action running;  // lo que el relé está ejecutando ahora (encendido, rutina, temporizador…)
+  bool on = false;     // con energía en este momento (en una rutina: la fase)
+  uint32_t leftS = 0;  // rutina o temporizador: segundos hasta su próximo cambio (0 = no lo dice)
 };
 
 class RelayLink {

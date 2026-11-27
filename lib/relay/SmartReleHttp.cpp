@@ -89,14 +89,18 @@ bool SmartReleHttp::status(uint8_t i, RelayStatus& out) {
   filter["cycle"]["active"] = true;
   filter["cycle"]["on"] = true;
   filter["cycle"]["off"] = true;
+  filter["cycle"]["remaining"] = true;
   JsonDocument doc;
   if (deserializeJson(doc, body, DeserializationOption::Filter(filter))) return false;
 
   bool on = doc["relay"]["on"] | false;
+  out.on = on;
   if (doc["cycle"]["active"] | false) {
+    out.leftS = doc["cycle"]["remaining"] | 0UL;  // hasta el próximo cambio de fase
     out.running = Action::cycle(doc["cycle"]["on"] | 0UL, doc["cycle"]["off"] | 0UL);
   } else if (on && (doc["timer"]["active"] | false) && strcmp(doc["timer"]["action"] | "", "off") == 0) {
     out.running = Action::onFor(doc["timer"]["remaining"] | 0UL);  // duración restante, no la original
+    out.leftS = out.running.onS;
   } else {
     out.running = on ? Action::on() : Action::off();
   }

@@ -2,7 +2,31 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones [SemVer](https://semver.org/lang/es/).
 
-## [Sin publicar] · 0.2.1
+## [Sin publicar] · 0.2.6
+### Añadido
+- Web más simple con el estilo del SmartRele: una batería que se llena con el nivel (verde al cargar, rojo al
+  descargar), relés en filas y hojas para Historial y Ajustes (Eventos dentro de Ajustes).
+- Historial: cuánto tiempo hubo luz (franjas, apagones y tensión con su rizado) y cuánto estuvo encendido cada relé.
+- Ajustes: "Hay paneles solares" muestra la producción en la pantalla principal y en el historial (si pasa de 60 W).
+- Pantalla principal: cada relé dice qué está haciendo y cuánto falta para su próximo cambio ("Encendido · se
+  apaga en 25 min"), con una barra de avance de la etapa y el protocolo que sigue ("Sin red · rutina 1 h / 3 h",
+  "primero apagado, después rutina…", forzado o cambiado a mano con su tiempo restante).
+- Eventos por día y en palabras ("Se fue la luz", "Rele 1: apagado").
+### Corregido
+- Eventos y muestras apuntados antes de tener hora (p. ej. el arranque) salían como "+0 min": al llegar la hora real
+  se convierten antes de guardarse; la web también sitúa los de este arranque.
+- Historial en cuatro gráficas: red (franjas con luz) y frecuencia, solar, batería y potencia de salida.
+- La frecuencia de red se guarda en el historial (columna `red_hz` del CSV).
+- Ajustes → Conexión: Wi-Fi, Telegram y contraseña de los relés sin recompilar (`/net.json`).
+- Ajustes → Actualizar firmware: subida con progreso y la misma sesión; solo acepta firmware de LoadPilot para la
+  placa (igual que Telegram).
+- Telegram envía la dirección de la web al conectarse y en `/estado`.
+### Corregido
+- Actualizar desde la web se quedaba a medias: con Telegram conectado no quedaba memoria para la subida.
+  Ahora se suelta Telegram al empezar (se reconecta solo) y la página dice "Instalando…" y espera la versión nueva.
+- La gráfica de 24 h mostraba un número de horas inmenso al mezclar muestras con y sin hora real.
+
+## 0.2.1 · 26/11/2026
 ### Añadido
 - Plantilla esencial: "empezar por la fase apagada" al irse la red (casa: 3 h apagado, 1 h encendido).
 - Mensajes del maestro también por el USB (TX por software en GPIO1, libre tras el intercambio de UART).

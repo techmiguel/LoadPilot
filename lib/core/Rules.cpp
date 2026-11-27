@@ -56,6 +56,34 @@ bool RelayRules::step(const Condition& c, CondState& st, const SystemState& s, c
   return st.latched;
 }
 
+bool RelayRules::nextChange(const RelayConfig& cfg, int8_t current, uint32_t nowMs, int8_t& rule,
+                            uint32_t& inS) const {
+  uint8_t end = current < 0 ? cfg.nRules : uint8_t(current);
+  bool found = false;
+  for (uint8_t r = 0; r < end && r < MAX_RULES; r++) {
+    bool ok = true, waits = false;
+    uint32_t eta = 0;
+    for (uint8_t i = 0; i < cfg.rules[r].nCond && i < MAX_CONDITIONS; i++) {
+      const CondState& c = st_[r][i];
+      if (c.latched && !c.pending) continue;  // se cumple y sigue
+      if (c.latched || !c.pending) {           // deja de cumplirse, o no se cumple
+        ok = false;
+        break;
+      }
+      uint32_t holdMs = uint32_t(cfg.rules[r].cond[i].holdS) * 1000UL, e = nowMs - c.sinceMs;
+      uint32_t left = e >= holdMs ? 0 : (holdMs - e + 999) / 1000;
+      if (left > eta) eta = left;
+      waits = true;
+    }
+    if (ok && waits && (!found || eta < inS)) {
+      found = true;
+      rule = int8_t(r);
+      inS = eta;
+    }
+  }
+  return found;
+}
+
 Decision RelayRules::evaluate(const RelayConfig& cfg, const SystemState& s, bool relayOn, uint32_t nowMs) {
   Decision d;
   d.action = cfg.defaultAction;

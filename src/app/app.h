@@ -42,6 +42,7 @@ void buildStatusView(StatusView& v);
 // Telegram (F6): llamar en cada vuelta; los avisos salen de historyEvent().
 void telegramBegin();  // tras cargar `net`: chats autorizados
 void telegramLoop();
+void telegramDisconnect();  // libera los ~15 KB de TLS (p. ej. para recibir un firmware por la web)
 bool telegramOpen();
 void telegramText(const String& text);  // aviso libre a los chats autorizados (en cola)
 extern const char LP_FW_MARKER[];  // "LOADPILOT-FW:<placa>:<versión>" (telegram.cpp)

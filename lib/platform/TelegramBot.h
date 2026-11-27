@@ -28,6 +28,7 @@ class TelegramBot {
   void notify(const String& text);      // aviso a todos los chats autorizados
   const String& lastError() const { return lastError_; }
   bool isOpen() const { return tls_ != nullptr; }  // conexión TLS reservada (diagnóstico de memoria)
+  void disconnect() { release(); }  // libera la memoria TLS ya; se reconecta sola en el siguiente loop()
 
  private:
   bool ensureConnected();

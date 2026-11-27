@@ -8,11 +8,11 @@
 #include "LittleFsBlockFile.h"
 #include "WebApi.h"
 #include <ArduinoJson.h>
-#include <ESP8266HTTPUpdateServer.h>
 #include <sys/time.h>
 
 #include "Persist.h"
 #include "app.h"
+#include "fw_update.h"
 #include "web_ui.h"
 
 #if __has_include("secrets.h")
@@ -37,7 +37,6 @@ Event pendE[PENDING_EVENTS];
 uint8_t nPendS = 0, nPendE = 0;
 uint32_t lastFlushMs = 0;
 bool ready = false;
-ESP8266HTTPUpdateServer updater;
 }  // namespace
 
 uint32_t recordTime(bool* hasWallTime) {
@@ -64,6 +63,11 @@ void historyFlush() {
 void historyTick(const SystemState& s, bool inverterOk, uint8_t relaysOn) {
   bool wall;
   uint32_t t = recordTime(&wall);
+  if (wall) {  // lo apuntado antes de tener hora (p. ej. el arranque) y aún sin guardar pasa a hora real
+    uint32_t up = millis() / 1000;
+    for (uint8_t i = 0; i < nPendE; i++) pendE[i].t = toWallTime(pendE[i].t, t, up);
+    for (uint8_t i = 0; i < nPendS; i++) pendS[i].t = toWallTime(pendS[i].t, t, up);
+  }
   Sample out;
   if (aggregator.add(s, inverterOk, relaysOn, t & ~TIME_UPTIME_FLAG, wall, out)) {
     if (nPendS == PENDING_SAMPLES) historyFlush();
@@ -129,6 +133,7 @@ void buildStatusView(StatusView& v) {
   uint32_t t = recordTime(&wall);
   v.epoch = wall ? t : 0;
   v.dryRun = cfg.dryRun;
+  v.solar = cfg.solar;
   v.inverterOk = inverterFresh;
   v.batteryCritical = ctl && ctl->safety().batteryCritical();
   v.state = &lastState;
@@ -143,6 +148,12 @@ void buildStatusView(StatusView& v) {
     v.relays[i].manual = ctl->reconciler().isManual(i);
     v.relays[i].reachable = ctl->reconciler().isReachable(i);
     v.relays[i].energized = ctl->reconciler().isEnergized(i);
+    uint32_t now = millis();
+    RelayView& rv = v.relays[i];
+    rv.phaseKnown = ctl->reconciler().phase(i, now, rv.phaseOn, rv.phaseLeftS);
+    if (!ctl->nextChange(i, now, rv.nextRule, rv.nextAction, rv.nextInS)) rv.nextRule = -1;
+    rv.forcedLeftS = ctl->forcedLeftS(i, now);
+    rv.manualLeftS = ctl->reconciler().manualLeftS(i, now);
   }
 }
 
@@ -313,6 +324,49 @@ void handleTime() {
 
 }  // namespace
 
+// POST /update (multipart, campo "fw"): firmware nuevo desde la web, con sesión. Se escribe por trozos según llega
+// (FwWriter comprueba que es de LoadPilot para esta placa) y, si todo va bien, el maestro se reinicia.
+FwWriter* webFw = nullptr;
+bool webFwAuth = false;
+
+void handleUploadChunk() {
+  HTTPUpload& u = web.upload();
+  if (u.status == UPLOAD_FILE_START) {
+    delete webFw;
+    webFw = nullptr;
+    webFwAuth = LP_ADMIN_PASS[0] && hasSession();
+    if (!webFwAuth) return;
+    historyFlush();
+    // Con Telegram conectado quedan ~9 KB: la subida (búfer de 2 KB, sector de flash de 4 KB y los paquetes TCP
+    // que van llegando) se quedaba sin memoria y se atascaba. Se suelta el TLS; Telegram se reconecta después.
+    telegramDisconnect();
+    webFw = new FwWriter();
+    LOG.printf("# OTA web: recibiendo %s · heap %u\n", u.filename.c_str(), ESP.getFreeHeap());
+  } else if (!webFw) {
+    return;
+  } else if (u.status == UPLOAD_FILE_WRITE) {
+    webFw->write(u.buf, u.currentSize);
+  } else if (u.status == UPLOAD_FILE_END) {
+    webFw->finish(true);
+  } else if (u.status == UPLOAD_FILE_ABORTED) {
+    webFw->finish(false);
+  }
+}
+
+void handleUploadDone() {
+  if (!webFwAuth) return LP_ADMIN_PASS[0] ? deny() : reply(403, "web de solo lectura");
+  std::unique_ptr<FwWriter> fw(webFw);
+  webFw = nullptr;
+  if (!fw || fw->error()) {
+    const char* err = fw && fw->error() ? fw->error() : "no llegó ningún fichero";
+    LOG.printf("# OTA web fallida: %s\n", err);
+    return reply(400, String("No se instaló: ") + err + ". Sigue el firmware actual.");
+  }
+  LOG.printf("# OTA web: %u bytes instalados, reiniciando\n", fw->written());
+  restartAtMs = millis() + 2000;
+  reply(200, "Instalado. El maestro se reinicia");
+}
+
 void webRoutesBegin() {
   web.on("/", [] {
     web.sendHeader("Cache-Control", "no-store");
@@ -339,7 +393,11 @@ void webRoutesBegin() {
   web.on("/api/events", [] {
     if (guard()) streamCsv<Event>(events, eventCsvHeader, eventCsv);
   });
-  if (LP_ADMIN_PASS[0]) updater.setup(&web, "/update", "admin", LP_ADMIN_PASS);  // OTA desde el navegador
+  web.on("/update", HTTP_POST, handleUploadDone, handleUploadChunk);
+  web.on("/update", HTTP_GET, [] {  // la página de actualización es una hoja de Ajustes
+    web.sendHeader("Location", "/#update");
+    web.send(302, "text/plain", "");
+  });
   web.collectHeaders("Cookie");  // para la sesión
   web.begin();
 }

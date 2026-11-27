@@ -48,6 +48,14 @@ static_assert(sizeof(Event) == 16, "Event debe ocupar 16 bytes");
 
 const char* toString(EventType t);
 
+// Hora real de un registro apuntado "sin hora" en este mismo arranque, sabiendo la hora y el tiempo encendido de
+// ahora. Un registro que ya tiene hora real se devuelve igual.
+inline uint32_t toWallTime(uint32_t t, uint32_t nowEpoch, uint32_t uptimeNowS) {
+  if (!(t & TIME_UPTIME_FLAG)) return t;
+  uint32_t up = t & ~TIME_UPTIME_FLAG;
+  return up <= uptimeNowS ? nowEpoch - (uptimeNowS - up) : t;  // de otro arranque: no se puede saber
+}
+
 // ---------------------------------------------------------------- media por minuto
 
 // Acumula las lecturas (cada ~5 s) y entrega una Sample al cambiar de minuto.

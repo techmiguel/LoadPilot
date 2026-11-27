@@ -10,6 +10,32 @@
 #include "RelayLink.h"
 #include "Rules.h"
 
+// Avanza la fase de una rutina (on/off alternos) elapsedS segundos. on/leftS: fase actual y lo que le queda.
+inline void advancePhase(uint32_t onS, uint32_t offS, bool& on, uint32_t& leftS, uint32_t elapsedS) {
+  if (elapsedS < leftS) {
+    leftS -= elapsedS;
+    return;
+  }
+  elapsedS -= leftS;
+  on = !on;
+  uint32_t period = onS + offS;
+  if (!period) {
+    leftS = 0;
+    return;
+  }
+  elapsedS %= period;
+  for (int k = 0; k < 3; k++) {  // como mucho dos fases dentro de un periodo
+    uint32_t d = on ? onS : offS;
+    if (elapsedS < d) {
+      leftS = d - elapsedS;
+      return;
+    }
+    elapsedS -= d;
+    on = !on;
+  }
+  leftS = 0;
+}
+
 struct ReconcilerConfig {
   uint32_t overrideS = 2 * 3600;
   uint32_t pollS = 30;
@@ -31,11 +57,19 @@ class Reconciler {
   // Lo que el relé está ejecutando según lo último sabido (para el excedente FV de las reglas).
   bool isEnergized(uint8_t i) const;
   const Action& sent(uint8_t i) const { return st_[i].sent; }
+  // Rutina o temporizador en curso: si está con energía y cuánto falta para su próximo cambio. false = no aplica
+  // o no se sabe. Parte de lo último que dijo el relé (o del envío: las rutinas empiezan encendidas).
+  bool phase(uint8_t i, uint32_t nowMs, bool& on, uint32_t& leftS) const;
+  uint32_t manualLeftS(uint8_t i, uint32_t nowMs) const {
+    return st_[i].manual ? (int32_t(st_[i].manualUntilMs - nowMs) > 0 ? (st_[i].manualUntilMs - nowMs) / 1000 : 0) : 0;
+  }
 
  private:
   struct State {
     Action sent, seen;
     bool sentValid = false, seenValid = false, manual = false, reachable = true;
+    bool phaseValid = false, phaseOn = false;  // fase de la rutina/temporizador en phaseAtMs
+    uint32_t phaseLeftS = 0, phaseAtMs = 0;
     uint32_t nextTryMs = 0, backoffS = 0, manualUntilMs = 0, nextPollMs = 0;
   };
   ReconcilerConfig cfg_;

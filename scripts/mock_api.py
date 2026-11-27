@@ -20,17 +20,28 @@ NET = {"ssid": "@casa", "wifiPass": "x" * 8, "tgToken": "1:x", "tgChats": "12345
 PASSWORD, TOKEN = "prueba", "0123456789abcdef0123456789abcdef"
 
 
+def GRID():  # alterna cada 15 s: con red cargando / en batería descargando
+    return int(time.time()) // 15 % 2 == 0
+
+
 def status():
     rel = []
     for i, r in enumerate(CONFIG["relays"]):
         if i in FORCED:
             a, reason, rule = {"action": FORCED[i]}, "forzado por el usuario", None
+        elif GRID():
+            a, reason, rule = {"action": "on"}, "regla", 1
+        elif int(time.time()) // 30 % 2:  # sin red: alterna entre la espera inicial y la rutina en curso
+            a, reason, rule = {"action": "off", "next": {"rule": 4, "action": "cycle", "onS": 3600, "offS": 10800,
+                                                       "in": 7800 - int(time.time()) % 60}}, "regla", 5
         else:
-            a, reason, rule = {"action": "cycle", "onS": 3600, "offS": 10800}, "regla", 3
+            a, reason, rule = {"action": "cycle", "onS": 3600, "offS": 10800,
+                               "phase": {"on": True, "left": 1500 - int(time.time()) % 60}}, "regla", 4
+        energized = a["action"] != "off" and a.get("phase", {}).get("on", True)
         rel.append(dict(name=r["name"], reason=reason, rule=rule, manual=False, reachable=True,
-                        energized=a["action"] != "off", **a))
-    grid = int(time.time()) // 15 % 2 == 0  # alterna cada 15 s: con red cargando / en batería descargando
-    return {"version": "0.2.0-sim", "uptime": 3600, "time": int(time.time()), "dryRun": CONFIG.get("dryRun", True),
+                        energized=energized, **a))
+    grid = GRID()
+    return {"version": "0.2.0-sim", "uptime": 120, "time": int(time.time()), "dryRun": CONFIG.get("dryRun", True), "solar": CONFIG.get("solar", False),
             "inverterOk": True, "batteryCritical": False, "reads": 720, "fails": 0, "heap": 24000,
             "inverter": {"mode": "BYPASS" if grid else "BATERIA", "grid": grid, "gridV": 124 if grid else 0, "pvW": None,
                          "loadW": 87, "loadVA": 143, "batV": 27.6 if grid else 26.4, "batA": 18 if grid else -5, "outV": 120.0, "tempC": 35, "alarms": 0, "fault": 0},
@@ -52,17 +63,29 @@ def history(last):
         pv = max(0, 900 * math.sin((h - 6) / 12 * math.pi)) if 6 <= h < 18 else 0
         soc = min(100, soc + 0.08) if grid else max(10, soc - 0.06)
         v, hz = (122 + 3 * math.sin(k / 37), 60 + 0.2 * math.sin(k / 23)) if grid else (0, 0)
-        lines.append(f"{t},0,{pv:.0f},{load:.0f},26.30,-4.0,{v:.1f},{soc:.1f},{int(grid)},{int(not grid)},0,0,1,{hz:.1f}")
+        cut = 8 if 8 <= h < 12 else 20
+        relay = 1 if grid else int((h - cut) % 4 >= 3)
+        lines.append(f"{t},0,{pv:.0f},{load:.0f},26.30,-4.0,{v:.1f},{soc:.1f},{int(grid)},{int(not grid)},0,0,{relay},{hz:.1f}")
     return "\n".join(lines) + "\n"
 
 
 def events(last):
+    # Como en la placa: el arranque se apunta "sin hora" (segundos desde el arranque) y el resto con hora real.
     now = int(time.time())
-    rows = ["t,sin_hora,evento,rele,motivo,regla,accion,on_min,off_min,valor",
-            f"{now - 7200},0,se fue la red,0,,0,off,0,0,0",
-            f"{now - 7170},0,cambio de rele,0,regla,3,cycle,60,180,0",
-            f"{now - 3600},0,cambio de rele,0,regla,2,cycle,60,300,0",
-            f"{now - 60},0,arranque,0,,0,off,0,0,1"]
+    day = now - now % 86400
+    rows = ["t,sin_hora,evento,rele,motivo,regla,accion,on_min,off_min,valor"]
+    for h0, h1 in ((8, 12), (20, 23)):
+        for base in (day - 86400, day):
+            a, b = base + h0 * 3600, base + h1 * 3600
+            if a > now:
+                continue
+            rows += [f"{a},0,se fue la red,0,,0,off,0,0,0", f"{a + 30},0,cambio de rele,0,regla,5,off,0,0,0"]
+            if a + 3 * 3600 < min(b, now):
+                rows.append(f"{a + 3 * 3600},0,cambio de rele,0,regla,4,cycle,60,180,0")
+            if b <= now:
+                rows += [f"{b},0,volvio la red,0,,0,off,0,0,0", f"{b + 30},0,cambio de rele,0,regla,1,on,0,0,0"]
+    rows.sort(key=lambda l: int(l.split(",")[0]) if not l.startswith("t") else 0)
+    rows += ["3,1,arranque,0,,0,off,0,0,1", "33,1,cambio de rele,0,regla,1,on,0,0,0"]
     return "\n".join(rows[:1] + rows[1:][-last:]) + "\n"
 
 
@@ -108,8 +131,15 @@ class Handler(BaseHTTPRequestHandler):
             self.send(404, "no encontrado", "text/plain")
 
     def do_POST(self):
-        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+        raw = self.rfile.read(int(self.headers.get("Content-Length", 0)))
         path = urlparse(self.path).path
+        if path == "/update":  # multipart con el .bin: como el firmware, exige la marca de LoadPilot para la placa
+            if not self.logged_in():
+                return self.deny()
+            if b"LOADPILOT-FW:d1mini:" not in raw:
+                return self.reply(400, "No se instaló: no es un firmware de LoadPilot para esta placa. Sigue el firmware actual.")
+            return self.reply(200, "Instalado. El maestro se reinicia")
+        body = json.loads(raw or b"{}")
         if path == "/api/login":
             if body.get("pass") != PASSWORD:
                 return self.send(401, json.dumps({"ok": False, "login": True, "msg": "contraseña incorrecta"}))

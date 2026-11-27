@@ -29,6 +29,7 @@ struct RelaySpec {
 
 struct AppConfig {
   bool dryRun = true;     // modo observación: decide y lo registra, pero NO ordena a los relés
+  bool solar = false;     // hay paneles: la web muestra la producción solar
   float batteryAh = 100;
   SafetyConfig safety;
   uint8_t nRelays = 0;

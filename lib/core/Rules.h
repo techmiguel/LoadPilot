@@ -92,6 +92,9 @@ class RelayRules {
   // relayOn: si el relé está encendido ahora (para el excedente FV). nowMs: tiempo monotónico.
   Decision evaluate(const RelayConfig& cfg, const SystemState& s, bool relayOn, uint32_t nowMs);
   void reset() { *this = RelayRules(); }
+  // Próxima regla de más prioridad que `current` que va a mandar solo por paso del tiempo (sus condiciones ya
+  // se cumplen y alguna espera su confirmación). rule/inS: cuál y en cuántos segundos. false = ninguna.
+  bool nextChange(const RelayConfig& cfg, int8_t current, uint32_t nowMs, int8_t& rule, uint32_t& inS) const;
 
  private:
   struct CondState {

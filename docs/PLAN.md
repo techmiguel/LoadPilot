@@ -3,7 +3,7 @@
 > Gestor de cargas para inversores híbridos solares. Un maestro lee el inversor y decide qué hace cada
 > SmartRele según reglas configurables, para estirar la batería durante los apagones y aprovechar la FV.
 
-Estado: **v1** · 25/11/2026 · Alcance: **instalación de casa (referencia)** · Fase actual: **F0 → F1**.
+Estado: **v1** · 25/11/2026 · Alcance: **instalación de casa (referencia)** · Fase actual: **F7 (piloto en casa)** · estado al 26/11/2026.
 
 ---
 
@@ -294,7 +294,8 @@ Cada fase termina con algo que funciona y un criterio de terminado comprobable.
 - Validación de configuración. (El esquema JSON versionado pasa a F3, junto al almacén de configuración.)
 - Simulador de escenarios de 24 h / 7 días.
 
-> Estado F1: hecho en la rama `f1-core` (37 pruebas en PC). Falta ampliar escenarios a 7 días con FV.
+> Estado F1: hecho (pruebas en PC en la CI). Los escenarios de 7 días con FV quedan para el cliente: en casa no
+> hay paneles.
 
 **Terminado cuando:** las pruebas native cubren cada plantilla y protección, y el escenario "apagón de
 12 h con SOC bajando" produce exactamente las acciones esperadas.
@@ -308,8 +309,8 @@ Cada fase termina con algo que funciona y un criterio de terminado comprobable.
 
 > Estado F2 (rama `f2-relays`): driver y digest hechos. En hardware: el D1 Mini llega al relé por el punto
 > de acceso del móvil (no aísla clientes), `/api/status` responde en 40–80 ms y quedan 48 KB de RAM libre.
-> Pendiente: probar las órdenes (lo hace el usuario a mano) y la autenticación digest con contraseña real
-> (el relé de pruebas no tiene contraseña de administrador).
+> Órdenes probadas: el maestro controla el relé real con las reglas (apagado al irse la red, encendido al volver).
+> Pendiente: autenticación digest con contraseña real (V10 del piloto; ya se configura en Ajustes → Conexión).
 
 ### F3 · Firmware del maestro en el D1 Mini
 - App con reparto de tiempo cooperativo (sin bloqueos largos), Wi-Fi AP+STA, hora NTP.
@@ -322,15 +323,14 @@ Cada fase termina con algo que funciona y un criterio de terminado comprobable.
 **Terminado cuando:** 48 h sin reinicios inesperados, decisiones correctas y menos del 1 % de lecturas
 fallidas; una OTA local funciona, y un firmware que se reinicia a propósito acaba en modo seguro.
 
-> Estado F3 (rama `f3-firmware`): firmware completo en la placa en modo observación. Verificado: lectura por
-> UART hardware (0 fallos en 60 s con Wi-Fi, OTA, web y LittleFS) y modo seguro (saltó solo tras 3 reinicios).
-> Pendiente: prueba de 48 h, OTA real y activar el control (`dryRun: false`).
+> Estado F3: hecho. Control activo (`dryRun: false`) desde el 25/11; lectura por UART hardware sin fallos, modo
+> seguro verificado, OTA real por Telegram y por USB. La prueba larga sin reinicios sigue en el piloto (F7).
 
 ### F4 · Web local
 
-> Estado: hecha. Página web (estado, relés con forzar/liberar, gráfica de 24 h, eventos, editor de configuración por
-> plantillas, hora del navegador, OTA en `/update`), todo con contraseña digest. Probada en el PC con
-> `scripts/mock_api.py`; en la placa solo compilada y sin reinicios (falta abrirla desde la red local).
+> Estado: hecha y en uso en la placa. Página de una columna (estilo SmartRele): batería, red, consumo y relés;
+> hojas de Historial (4 gráficas), Eventos y Ajustes (configuración por plantillas, conexión Wi-Fi/Telegram/relés,
+> actualizar firmware). Acceso con sesión (cookie). Telegram envía su dirección al conectarse.
 
 - API REST del maestro y una interfaz ligera: estado, relés, plantillas y valores, ajustes.
 - Autenticación; envío de hora desde el navegador.
@@ -341,7 +341,8 @@ ni cables.
 
 ### F5 · Historial
 
-> Estado: hecho, con gráfica de 24 h y lista de eventos en la web. Falta la prueba de 7 días en la placa.
+> Estado: hecho, con 4 gráficas de 24 h (red y frecuencia, solar, batería, salida) y eventos. Falta ver 7 días en la
+> placa (piloto).
 
 - Almacén de muestras y eventos; gráficas y línea de tiempo en la web; exportación CSV.
 
@@ -351,7 +352,7 @@ ni cables.
 
 > Estado: bot funcionando en la placa (@LoadPilotCu_bot): aviso de arranque, /start y /estado verificados con el
 > chat real; 7 min de carga con TLS sin reinicios. OTA por Telegram verificada (0.2.0 -> 0.2.1-prueba-ota). Falta: probar
-> /forzar con el control activo.
+> /forzar con el control activo (piloto).
 - Bot con lista blanca, alertas y comandos de §6; memoria TLS medida en el D1 Mini.
 - OTA remota: recibir el `.bin`, confirmar con `/actualizar`, descargar por HTTPS e instalar (§6b).
 

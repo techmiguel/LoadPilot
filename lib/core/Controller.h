@@ -32,6 +32,15 @@ class Controller {
     rec_.clearManual(i);  // la orden explícita del usuario sustituye a una anulación manual en curso
   }
   bool isForced(uint8_t i) const { return i < n_ && forced_[i]; }
+  uint32_t forcedLeftS(uint8_t i, uint32_t nowMs) const {
+    return isForced(i) && int32_t(forcedUntilMs_[i] - nowMs) > 0 ? (forcedUntilMs_[i] - nowMs) / 1000 : 0;
+  }
+  // Próximo cambio de las reglas de un relé por paso del tiempo (ver RelayRules::nextChange).
+  bool nextChange(uint8_t i, uint32_t nowMs, int8_t& rule, Action& action, uint32_t& inS) const {
+    if (i >= n_ || forced_[i] || !rules_[i].nextChange(cfgs_[i], cmd_[i].rule, nowMs, rule, inS)) return false;
+    action = cfgs_[i].rules[rule].action;
+    return true;
+  }
 
   void tick(const SystemState& s, uint32_t nowMs) {
     onGridChange(s.gridPresent(), nowMs);

@@ -36,6 +36,7 @@ size_t encodeStatus(const StatusView& v, char* buf, size_t size) {
   if (v.epoch) doc["time"] = v.epoch;
   else doc["time"] = nullptr;
   doc["dryRun"] = v.dryRun;
+  doc["solar"] = v.solar;
   doc["inverterOk"] = v.inverterOk;
   doc["batteryCritical"] = v.batteryCritical;
   doc["reads"] = v.reads;
@@ -76,6 +77,21 @@ size_t encodeStatus(const StatusView& v, char* buf, size_t size) {
     o["manual"] = r.manual;
     o["reachable"] = r.reachable;
     o["energized"] = r.energized;
+    if (r.phaseKnown) {
+      JsonObject ph = o["phase"].to<JsonObject>();
+      ph["on"] = r.phaseOn;
+      ph["left"] = r.phaseLeftS;
+    }
+    if (r.nextRule >= 0) {
+      JsonObject nx = o["next"].to<JsonObject>();
+      nx["rule"] = r.nextRule + 1;
+      nx["action"] = actionName(r.nextAction.type);
+      if (r.nextAction.type == ActionType::Cycle || r.nextAction.type == ActionType::OnFor) nx["onS"] = r.nextAction.onS;
+      if (r.nextAction.type == ActionType::Cycle) nx["offS"] = r.nextAction.offS;
+      nx["in"] = r.nextInS;
+    }
+    if (r.forcedLeftS) o["forcedLeft"] = r.forcedLeftS;
+    if (r.manualLeftS) o["manualLeft"] = r.manualLeftS;
   }
   size_t n = serializeJson(doc, buf, size);
   return n < size ? n : 0;

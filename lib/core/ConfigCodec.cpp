@@ -92,6 +92,7 @@ const char* decodeConfig(const char* json, size_t len, AppConfig& out, RelayConf
   if (!cfgPtr || !tmp) return "configuracion: sin memoria";
   AppConfig& cfg = *cfgPtr;
   cfg.dryRun = doc["dryRun"] | true;
+  cfg.solar = doc["solar"] | false;
   cfg.batteryAh = doc["batteryAh"] | 100.0f;
   JsonObjectConst sf = doc["safety"];
   cfg.safety.criticalSocPct = sf["criticalSoc"] | cfg.safety.criticalSocPct;
@@ -136,6 +137,7 @@ size_t encodeConfig(const AppConfig& cfg, char* buf, size_t size) {
   JsonDocument doc;
   doc["schema"] = CONFIG_SCHEMA;
   doc["dryRun"] = cfg.dryRun;
+  doc["solar"] = cfg.solar;
   doc["batteryAh"] = cfg.batteryAh;
   JsonObject sf = doc["safety"].to<JsonObject>();
   sf["criticalSoc"] = cfg.safety.criticalSocPct;
