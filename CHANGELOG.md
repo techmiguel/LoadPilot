@@ -2,6 +2,11 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones [SemVer](https://semver.org/lang/es/).
 
+## [Sin publicar] · 0.2.7
+### Corregido
+- Historial: si no se puede descargar o dibujar, la hoja lo dice (antes se quedaba en blanco sin explicación).
+- Simulador (`scripts/mock_api.py`): usa la misma contraseña que el maestro (`LP_ADMIN_PASS` de `secrets.h`).
+
 ## 0.2.6 · 26/11/2026
 ### Añadido
 - Web más simple con el estilo del SmartRele: una batería que se llena con el nivel (verde al cargar, rojo al

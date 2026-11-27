@@ -256,8 +256,13 @@ function bands(pts,key,colors){const x=scaler(pts);
 const hm=s=>{const m=Math.round(s/60),h=Math.floor(m/60);return h?h+' h'+(m%60?' '+m%60+' min':''):m+' min'};
 const kwh=(pts,c)=>(pts.reduce((a,p)=>a+Math.max(0,+p.r[c]||0),0)/60000).toFixed(1);  // W·min → kWh
 const rng=(a,d=0)=>a.length?Math.min(...a).toFixed(d)+'–'+Math.max(...a).toFixed(d):'';
+// Si falla la descarga o el dibujo se dice en la hoja (antes quedaba en blanco sin explicación)
 async function chart(){
- let txt;try{txt=await (await get('api/history?last=1440')).text()}catch(e){return}
+ $('hisub').textContent='Cargando…';let txt;
+ try{const r=await get('api/history?last=1440');if(!r.ok)throw new Error('HTTP '+r.status);txt=await r.text()}
+ catch(e){if(e.message!=='login')$('hisub').textContent='No se pudo cargar el historial ('+e.message+'). Vuelve a abrirlo.';return}
+ try{draw(txt)}catch(e){$('hisub').textContent='No se pudo dibujar el historial: '+e.message}}
+function draw(txt){
  const rows=txt.trim().split('\n').slice(1).filter(Boolean).map(l=>l.split(','));
  if(rows.length<2){$('hisub').textContent='Aún no hay historial';return}
  const pts=points(rows),last=pts[pts.length-1].r,span=pts[pts.length-1].t-pts[0].t,G='#16a34a';
