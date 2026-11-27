@@ -22,6 +22,7 @@ struct StatusView {
   uint32_t uptimeS = 0;
   uint32_t epoch = 0;     // 0 = sin hora válida
   bool dryRun = true;
+  bool solar = false;     // hay paneles (Ajustes)
   bool inverterOk = false;
   bool batteryCritical = false;
   const SystemState* state = nullptr;

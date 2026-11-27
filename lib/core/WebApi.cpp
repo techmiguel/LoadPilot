@@ -36,6 +36,7 @@ size_t encodeStatus(const StatusView& v, char* buf, size_t size) {
   if (v.epoch) doc["time"] = v.epoch;
   else doc["time"] = nullptr;
   doc["dryRun"] = v.dryRun;
+  doc["solar"] = v.solar;
   doc["inverterOk"] = v.inverterOk;
   doc["batteryCritical"] = v.batteryCritical;
   doc["reads"] = v.reads;

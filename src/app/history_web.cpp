@@ -63,6 +63,11 @@ void historyFlush() {
 void historyTick(const SystemState& s, bool inverterOk, uint8_t relaysOn) {
   bool wall;
   uint32_t t = recordTime(&wall);
+  if (wall) {  // lo apuntado antes de tener hora (p. ej. el arranque) y aún sin guardar pasa a hora real
+    uint32_t up = millis() / 1000;
+    for (uint8_t i = 0; i < nPendE; i++) pendE[i].t = toWallTime(pendE[i].t, t, up);
+    for (uint8_t i = 0; i < nPendS; i++) pendS[i].t = toWallTime(pendS[i].t, t, up);
+  }
   Sample out;
   if (aggregator.add(s, inverterOk, relaysOn, t & ~TIME_UPTIME_FLAG, wall, out)) {
     if (nPendS == PENDING_SAMPLES) historyFlush();
@@ -128,6 +133,7 @@ void buildStatusView(StatusView& v) {
   uint32_t t = recordTime(&wall);
   v.epoch = wall ? t : 0;
   v.dryRun = cfg.dryRun;
+  v.solar = cfg.solar;
   v.inverterOk = inverterFresh;
   v.batteryCritical = ctl && ctl->safety().batteryCritical();
   v.state = &lastState;

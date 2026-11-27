@@ -78,6 +78,18 @@ void test_defaults_to_dry_run() {
   TEST_ASSERT_TRUE(cfg.dryRun);
   TEST_ASSERT_NULL(decode(R"({"schema":1,"relays":[]})", cfg, built));
   TEST_ASSERT_TRUE(cfg.dryRun);  // si no se indica, modo observación
+  TEST_ASSERT_FALSE(cfg.solar);   // y sin paneles
+}
+
+void test_solar_round_trip() {
+  AppConfig a, b;
+  RelayConfig built[MAX_RELAYS];
+  TEST_ASSERT_NULL(decode(R"({"schema":1,"solar":true,"relays":[]})", a, built));
+  TEST_ASSERT_TRUE(a.solar);
+  char buf[512];
+  size_t n = encodeConfig(a, buf, sizeof buf);
+  TEST_ASSERT_NULL(decodeConfig(buf, n, b, built));
+  TEST_ASSERT_TRUE(b.solar);
 }
 
 // JSON tal cual lo genera la página web del maestro (web_ui.html) con las cinco plantillas.
@@ -126,5 +138,6 @@ int main(int, char**) {
   RUN_TEST(test_defaults_to_dry_run);
   RUN_TEST(test_accepts_web_ui_output);
   RUN_TEST(test_off_first_round_trip_and_limit);
+  RUN_TEST(test_solar_round_trip);
   return UNITY_END();
 }

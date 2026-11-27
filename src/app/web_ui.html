@@ -13,13 +13,18 @@ button,input,select{font:inherit;color:inherit}
 main{min-height:100vh;max-width:480px;margin:0 auto;display:flex;flex-direction:column;align-items:center;padding:32px 24px calc(24px + env(safe-area-inset-bottom))}
 h1{font-size:22px;font-weight:600;letter-spacing:-.01em;margin:0}
 .stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;width:100%;padding:28px 0}
-#ring{--c1:#d1d5db;--c2:#e5e7eb;--halo:rgba(0,0,0,.025);width:220px;height:220px;border-radius:50%;border:3px solid transparent;
+#batt{--c1:#d1d5db;--c2:#e5e7eb;--f:rgba(156,163,175,.16);--halo:rgba(0,0,0,.025);display:flex;flex-direction:column;align-items:center}
+.chg #batt{--c1:var(--g1);--c2:var(--g2);--f:rgba(34,197,94,.17);--halo:rgba(34,197,94,.08)}
+.dis #batt{--c1:var(--r1);--c2:var(--r2);--f:rgba(239,68,68,.13);--halo:rgba(239,68,68,.08)}
+#cap{width:48px;height:12px;border-radius:7px 7px 0 0;background:linear-gradient(140deg,var(--c1),var(--c2));opacity:.9}
+#cell{position:relative;width:168px;height:236px;border-radius:34px;border:3px solid transparent;overflow:hidden;
  background:linear-gradient(#fff,#fff) padding-box,linear-gradient(140deg,var(--c1),var(--c2)) border-box;
- box-shadow:0 0 0 14px var(--halo),0 26px 50px -22px rgba(17,24,39,.22);
- display:flex;flex-direction:column;align-items:center;justify-content:center;transition:box-shadow .6s}
-.chg #ring{--c1:var(--g1);--c2:var(--g2);--halo:rgba(34,197,94,.08)}
-.dis #ring{--c1:var(--r1);--c2:var(--r2);--halo:rgba(239,68,68,.08)}
-#ring small,.st small{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--mu)}
+ box-shadow:0 0 0 12px var(--halo),0 26px 50px -22px rgba(17,24,39,.22);display:flex;align-items:center;justify-content:center;transition:box-shadow .6s}
+#fill{position:absolute;left:0;right:0;bottom:0;height:0;background:linear-gradient(0deg,var(--f),transparent 140%);border-top:2px solid var(--c2);transition:height 1.2s cubic-bezier(.2,.8,.2,1)}
+.chg #fill{animation:breathe 2.4s ease-in-out infinite}
+@keyframes breathe{50%{filter:brightness(1.06) saturate(1.3)}}
+.bt{position:relative;text-align:center}
+#cell small,.st small{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--mu)}
 #soc{font-size:58px;font-weight:200;font-variant-numeric:tabular-nums;line-height:1.1}
 #soc sup{font-size:22px;color:var(--mu2);margin-left:2px}
 #flow{font-size:12px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--mu2);font-variant-numeric:tabular-nums}
@@ -36,7 +41,7 @@ h1{font-size:22px;font-weight:600;letter-spacing:-.01em;margin:0}
 .rl svg{width:20px;height:20px}.rl b{display:block;font-weight:600}
 .rl span{display:block;font-size:13px;color:var(--mu2)}
 .tag{font-size:12px;font-weight:600;margin-left:6px}.tag.am{color:var(--am)}.tag.r{color:var(--r1)}
-nav{display:flex;justify-content:space-around;width:100%;max-width:340px}
+nav{display:flex;justify-content:center;gap:72px;width:100%}
 nav button{background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:12px;color:var(--mu2);cursor:pointer}
 nav i{width:58px;height:58px;border-radius:50%;background:rgba(17,24,39,.045);display:flex;align-items:center;justify-content:center;color:var(--tx)}
 nav button:active i{background:rgba(17,24,39,.09)}nav svg{width:24px;height:24px}
@@ -62,14 +67,17 @@ input[type=checkbox]{width:auto;margin:0 8px 0 0;vertical-align:-2px}
 .rcfg{border-top:1px solid var(--ln);margin-top:18px;padding-top:4px}
 .rcfg .btn{width:auto;padding:9px 14px;font-size:13px}
 .row{display:flex;gap:8px}.row .btn{flex:1}
-.ch{margin-top:20px}.chh{display:flex;justify-content:space-between;align-items:baseline}
+.ch{margin-top:22px}.chh{display:flex;justify-content:space-between;align-items:baseline}
 .chh small{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--mu)}
-.chh span{font-size:20px;font-weight:300;font-variant-numeric:tabular-nums}
-svg.c{width:100%;height:84px;display:block;margin-top:6px;overflow:visible}
+.chh span{font-size:20px;font-weight:300;font-variant-numeric:tabular-nums}.chh span b{font-weight:500}
+svg.c{width:100%;height:64px;display:block;margin-top:6px;overflow:visible}svg.c.s{height:26px;border-radius:6px}
 .chs{margin:4px 0 0;font-size:12px;color:var(--mu2);font-variant-numeric:tabular-nums}
 .xax{display:flex;justify-content:space-between;margin-top:16px;font-size:11px;color:var(--mu);font-variant-numeric:tabular-nums}
-.ev{display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--ln);font-size:14px}.ev:first-child{border:0}
-.ev time{flex:none;width:92px;color:var(--mu2);font-size:13px;font-variant-numeric:tabular-nums}
+.day{margin:18px 0 4px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--mu)}
+.ev{display:flex;align-items:baseline;gap:12px;padding:9px 0;border-top:1px solid var(--ln);font-size:14px}.day+.ev{border:0}
+.ev time{flex:none;width:44px;color:var(--mu2);font-size:13px;font-variant-numeric:tabular-nums}
+.ev i{flex:none;width:8px;height:8px;border-radius:50%;background:#d1d5db;align-self:center}.ev i.g{background:var(--g1)}.ev i.r{background:var(--r1)}
+.ev small{display:block;font-size:12px;color:var(--mu)}
 .foot{display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:22px;font-size:12px;color:var(--mu);text-align:center}
 .foot a,.foot button{color:var(--mu2);background:none;border:0;padding:0;font-size:12px;text-decoration:underline;cursor:pointer}
 a{color:var(--mu2)}
@@ -89,7 +97,7 @@ a{color:var(--mu2)}
 <main>
 <h1>LoadPilot</h1>
 <div class="stage">
-<div id="ring"><small>Batería</small><div id="soc">--</div><div id="flow">Conectando</div></div>
+<div id="batt"><div id="cap"></div><div id="cell"><i id="fill"></i><div class="bt"><small>Batería</small><div id="soc">--</div><div id="flow">Conectando</div></div></div></div>
 <div class="stats">
 <div class="st"><small id="gridl">Red</small><span id="grid">–</span></div>
 <div class="st"><small>Consumo</small><span id="load">–</span></div>
@@ -100,7 +108,6 @@ a{color:var(--mu2)}
 </div>
 <nav>
 <button onclick="openSheet('hi')"><i><svg class="ic"><use href="#i-hi"/></svg></i>Historial</button>
-<button onclick="openSheet('ev')"><i><svg class="ic"><use href="#i-ev"/></svg></i>Eventos</button>
 <button onclick="openSheet('cf')"><i><svg class="ic"><use href="#i-cf"/></svg></i>Ajustes</button>
 </nav>
 </main>
@@ -113,7 +120,8 @@ a{color:var(--mu2)}
 </section>
 
 <section class="sh" id="sh-hi"><div class="grab"></div><h2>Últimas 24 h</h2><p class="sub" id="hisub"></p>
-<div class="ch"><div class="chh"><small>Red</small><span id="v-grid"></span></div><svg class="c" id="c-grid" viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Red y frecuencia"></svg><p class="chs" id="s-grid"></p></div>
+<div class="ch"><div class="chh"><small>Red</small><span id="v-grid"></span></div><svg class="c" id="c-grid" viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Cuándo hubo luz"></svg><p class="chs" id="s-grid"></p></div>
+<div id="c-relays-h"></div>
 <div class="ch" id="b-pv"><div class="chh"><small>Solar</small><span id="v-pv"></span></div><svg class="c" id="c-pv" viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Potencia solar"></svg><p class="chs" id="s-pv"></p></div>
 <div class="ch"><div class="chh"><small>Batería</small><span id="v-soc"></span></div><svg class="c" id="c-soc" viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Nivel de batería"></svg><p class="chs" id="s-soc"></p></div>
 <div class="ch"><div class="chh"><small>Salida</small><span id="v-load"></span></div><svg class="c" id="c-load" viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Potencia de salida"></svg><p class="chs" id="s-load"></p></div>
@@ -121,12 +129,14 @@ a{color:var(--mu2)}
 <p class="sub" style="margin-top:14px"><a href="api/history">Descargar CSV</a></p>
 </section>
 
-<section class="sh" id="sh-ev"><div class="grab"></div><h2>Eventos</h2><p class="sub"><a href="api/events">Descargar CSV</a></p>
+<section class="sh" id="sh-ev"><div class="grab"></div><h2>Eventos</h2><p class="sub">Los últimos 50 · <a href="api/events">CSV</a></p>
 <div id="events"></div>
 </section>
 
 <section class="sh" id="sh-cf"><div class="grab"></div><h2>Ajustes</h2><p class="sub">Al guardar, el maestro se reinicia</p>
+<button class="btn ghost" style="margin:0 0 18px" onclick="openSheet('ev')">Ver eventos</button>
 <label class="chk"><input type="checkbox" id="c-dry">Modo observación (decide pero no ordena a los relés)</label>
+<label class="chk"><input type="checkbox" id="c-solar">Hay paneles solares</label>
 <div class="form">
 <div><label>Batería (Ah)</label><input id="c-ah" type="number" min="10" max="2000"></div>
 <div><label>SOC crítico (%)</label><input id="c-crit" type="number" min="0" max="90"></div>
@@ -177,10 +187,11 @@ async function status(){
  // Carga / descarga: ±1 A, la resolución del inversor; dentro de eso, en reposo
  document.body.className=a>=1?'chg':a<=-1?'dis':'';
  $('soc').innerHTML=soc.combined!=null?Math.round(soc.combined)+'<sup>%</sup>':'--';
+ $('fill').style.height=(soc.combined!=null?Math.max(4,Math.min(100,soc.combined)):0)+'%';
  $('flow').textContent=(a>=1?'Cargando · +':a<=-1?'Descargando · ':'En reposo · ')+n(a)+' A';
  $('gridl').textContent=i.grid?'Con red':'Sin red';$('grid').textContent=i.grid?n(i.gridV)+' V':'–';
  $('load').textContent=n(i.loadW)+' W';
- $('pvb').hidden=!(i.pvW>1);$('pv').textContent=n(i.pvW)+' W';
+ $('pvb').hidden=!s.solar;$('pv').textContent=n(i.pvW)+' W';
  const al=[];if(s.dryRun)al.push('Modo observación: no ordena a los relés');if(!s.inverterOk)al.push('El inversor no responde: los relés siguen con su última orden');if(s.batteryCritical)al.push('Batería crítica: cargas no esenciales apagadas');
  $('alert').style.display=al.length?'block':'none';$('alert').textContent=al.join(' · ');
  $('relays').innerHTML=(s.relays||[]).map((r,k)=>`<button class="rl" onclick="openRelay(${k})"><i class="${r.energized?'on':''}"><svg class="ic"><use href="#i-pw"/></svg></i>
@@ -196,28 +207,32 @@ function openSheet(k){closeSheet();$('ov').classList.add('open');$('sh-'+k).clas
  if(k==='up')$('upsub').textContent='Versión instalada: '+(st?st.version:'…');
  if(k==='hi')chart();if(k==='ev')events();if(k==='cf'){loadCfg();loadNet()}}
 function closeSheet(){sel=-1;$('ov').classList.remove('open');document.querySelectorAll('.sh.open').forEach(s=>s.classList.remove('open'))}
-// Historial. Columnas del CSV: 0 t · 1 sin_hora · 2 fv_w · 3 carga_w · 6 red_v · 7 soc · 8 red · 13 red_hz
+// Historial. Columnas del CSV: 0 t · 1 sin_hora · 2 fv_w · 3 carga_w · 6 red_v · 7 soc · 8 red · 12 reles · 13 red_hz
 // Las muestras "sin hora" llevan segundos desde el arranque: no se mezclan con las que tienen hora real.
 function points(rows){
  const w=rows.filter(r=>r[1]==='0');
  if(w.length>=2){const end=+w[w.length-1][0];return w.filter(r=>+r[0]>end-86400).map(r=>({t:+r[0],r,wall:true}))}
  return rows.map((r,i)=>({t:i*60,r,wall:false}))  // sin hora real: una muestra por minuto
 }
-// Tramos continuos: un hueco de más de 3 min (el maestro apagado) corta la línea
-function segs(pts,val){const out=[];let cur=[],prev=null;
- for(const p of pts){const v=val(p.r);if(v==null||(prev!=null&&p.t-prev>180)){if(cur.length)out.push(cur);cur=[]}if(v!=null)cur.push([p.t,v]);prev=p.t}
- if(cur.length)out.push(cur);return out}
-function plot(id,pts,val,lo,hi,color,bands){
- const W=600,H=100,t0=pts[0].t,t1=pts[pts.length-1].t,x=t=>+(W*(t-t0)/Math.max(60,t1-t0)).toFixed(1),
-  y=v=>(H-2-(H-4)*(Math.min(hi,Math.max(lo,v))-lo)/((hi-lo)||1)).toFixed(1);
- let g=`<line x1="0" x2="${W}" y1="${H}" y2="${H}" stroke="#e5e7eb" vector-effect="non-scaling-stroke"/>`;
- if(bands)for(const s of segs(pts,bands))g+=`<rect x="${x(s[0][0])}" y="0" width="${Math.max(1,x(s[s.length-1][0]+60)-x(s[0][0]))}" height="${H}" fill="${color}" opacity=".1"/>`;
- for(const s of segs(pts,val)){if(s.length<2)continue;const d='M'+s.map(p=>x(p[0])+','+y(p[1])).join('L');
-  if(!bands)g+=`<path d="${d}L${x(s[s.length-1][0])},${H}L${x(s[0][0])},${H}Z" fill="${color}" opacity=".08"/>`;
-  g+=`<path d="${d}" fill="none" stroke="${color}" stroke-width="1.8" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`}
- $(id).innerHTML=g}
-const hm=s=>{const m=Math.round(s/60);return (m>=60?Math.floor(m/60)+' h ':'')+(m%60)+' min'};
+// Tramos seguidos con el mismo key(); un hueco de más de 3 min (el maestro apagado) también corta
+function runs(pts,key){const out=[];let cur=null,prev=null;
+ for(const p of pts){const k=key(p.r);if(cur&&(k!==cur.k||p.t-prev>180)){out.push(cur);cur=null}
+  if(k!=null){if(!cur)cur={k,a:p.t,b:p.t,pts:[]};cur.b=p.t;cur.pts.push(p)}prev=p.t}
+ if(cur)out.push(cur);return out}
+const W=600,H=100,base=()=>`<line x1="0" x2="${W}" y1="${H}" y2="${H}" stroke="#e5e7eb" vector-effect="non-scaling-stroke"/>`;
+const scaler=pts=>{const t0=pts[0].t,t1=pts[pts.length-1].t+60;return t=>+(W*(t-t0)/Math.max(60,t1-t0)).toFixed(1)};
+const yv=(lo,hi,pad=2)=>v=>(H-pad-(H-2*pad)*(Math.min(hi,Math.max(lo,v))-lo)/((hi-lo)||1)).toFixed(1);
+function line(x,y,run,val,color,area){const ps=run.pts;if(ps.length<2)return '';const d='M'+ps.map(p=>x(p.t)+','+y(val(p.r))).join('L');
+ return (area?`<path d="${d}L${x(ps[ps.length-1].t)},${H}L${x(ps[0].t)},${H}Z" fill="${color}" opacity=".08"/>`:'')+
+  `<path d="${d}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`}
+function plot(id,pts,val,lo,hi,color){const x=scaler(pts),y=yv(lo,hi);let g=base();
+ for(const run of runs(pts,r=>val(r)==null?null:1))g+=line(x,y,run,val,color,true);$(id).innerHTML=g}
+// Franjas por estado: colors = {estado: relleno}
+function bands(pts,key,colors){const x=scaler(pts);
+ return runs(pts,key).map(u=>colors[u.k]?`<rect x="${x(u.a)}" y="0" width="${Math.max(1,x(u.b+60)-x(u.a))}" height="${H}" fill="${colors[u.k]}"/>`:'').join('')}
+const hm=s=>{const m=Math.round(s/60),h=Math.floor(m/60);return h?h+' h'+(m%60?' '+m%60+' min':''):m+' min'};
 const kwh=(pts,c)=>(pts.reduce((a,p)=>a+Math.max(0,+p.r[c]||0),0)/60000).toFixed(1);  // W·min → kWh
+const rng=(a,d=0)=>a.length?Math.min(...a).toFixed(d)+'–'+Math.max(...a).toFixed(d):'';
 async function chart(){
  let txt;try{txt=await (await get('api/history?last=1440')).text()}catch(e){return}
  const rows=txt.trim().split('\n').slice(1).filter(Boolean).map(l=>l.split(','));
@@ -226,15 +241,23 @@ async function chart(){
  const clock=t=>new Date(t*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
  $('hisub').textContent=pts[0].wall?'':'El maestro aún no tiene hora: muestras en orden';
  $('x0').textContent=pts[0].wall?clock(pts[0].t):'hace '+hm(span);$('x1').textContent=pts[0].wall?clock(pts[0].t+span/2):'';
- // Red: franjas verdes = había luz; línea = frecuencia
- const hz=r=>r[13]&&+r[13]>0?+r[13]:null,fr=pts.map(p=>hz(p.r)).filter(v=>v!=null);
- plot('c-grid',pts,hz,fr.length?Math.min(...fr)-.3:59,fr.length?Math.max(...fr)+.3:61,G,r=>r[8]==='1'?1:null);
- $('v-grid').textContent=last[8]==='1'?(hz(last)?hz(last).toFixed(1)+' Hz · ':'')+Math.round(+last[6])+' V':'Sin red';
- const off=pts.filter(p=>p.r[8]==='0').length*60;
- $('s-grid').textContent=(off?'Sin luz '+hm(off):'Con luz todo el tiempo')+(fr.length?' · '+Math.min(...fr).toFixed(1)+'–'+Math.max(...fr).toFixed(1)+' Hz':'');
- // Solar, solo si hay paneles produciendo
- const pvMax=Math.max(...pts.map(p=>+p.r[2]||0));$('b-pv').hidden=pvMax<=1;
- if(pvMax>1){plot('c-pv',pts,r=>+r[2]||0,0,pvMax,'#d97706');$('v-pv').textContent=Math.round(+last[2]||0)+' W';$('s-pv').textContent='Máx. '+Math.round(pvMax)+' W · producido '+kwh(pts,2)+' kWh'}
+ // Red: franja verde = había luz, roja = no; encima, la tensión con su escala propia para que se vea el rizado
+ const gk=r=>r[8]==='1'?'on':r[8]==='0'?'off':null,von=r=>gk(r)==='on'&&+r[6]>0;
+ const vs=pts.filter(p=>von(p.r)).map(p=>+p.r[6]),fr=pts.map(p=>+p.r[13]).filter(v=>v>0);
+ let g=bands(pts,gk,{on:'rgba(34,197,94,.16)',off:'rgba(239,68,68,.09)'});
+ if(vs.length){const lo=Math.min(...vs),hi=Math.max(...vs),pad=Math.max(1,(hi-lo)*.7),x=scaler(pts),y=yv(lo-pad,hi+pad,8);
+  for(const u of runs(pts,r=>von(r)?1:null))g+=line(x,y,u,r=>+r[6],'rgba(21,128,61,.75)',false)}
+ $('c-grid').innerHTML=g;
+ const on=pts.filter(p=>gk(p.r)==='on').length*60,off=pts.filter(p=>gk(p.r)==='off').length*60,cuts=runs(pts,gk).filter(u=>u.k==='off').length;
+ $('v-grid').innerHTML='<b>'+hm(on)+'</b> con luz';
+ $('s-grid').textContent=(off?'Sin luz '+hm(off)+' · '+cuts+(cuts===1?' apagón':' apagones'):'Sin apagones')+(vs.length?' · '+rng(vs)+' V':'')+(fr.length?' · '+rng(fr,1)+' Hz':'');
+ // Relés: cuánto tiempo estuvo cada uno con energía (bit i de "reles")
+ const names=(st&&st.relays||[]).map(r=>r.name);
+ $('c-relays-h').innerHTML=names.map((nm,i)=>{const k=r=>r[12]===''||r[12]==null?null:((+r[12]>>i)&1?'on':'off'),t=pts.filter(p=>k(p.r)==='on').length*60;
+  return `<div class="ch"><div class="chh"><small>${esc(nm)}</small><span><b>${hm(t)}</b> encendido</span></div><svg class="c s" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Cuándo estuvo encendido">${bands(pts,k,{on:'rgba(34,197,94,.5)',off:'rgba(17,24,39,.05)'})}</svg></div>`}).join('');
+ // Solar: solo con paneles (Ajustes) y si alguna vez pasó de 60 W
+ const pvMax=Math.max(...pts.map(p=>+p.r[2]||0)),pvOn=!!(st&&st.solar)&&pvMax>=60;$('b-pv').hidden=!pvOn;
+ if(pvOn){plot('c-pv',pts,r=>+r[2]||0,0,pvMax,'#d97706');$('v-pv').textContent=Math.round(+last[2]||0)+' W';$('s-pv').textContent='Máx. '+Math.round(pvMax)+' W · producido '+kwh(pts,2)+' kWh'}
  // Batería
  const sv=pts.map(p=>p.r[7]).filter(v=>v!=='').map(Number);
  plot('c-soc',pts,r=>r[7]===''?null:+r[7],0,100,G);
@@ -246,10 +269,27 @@ async function chart(){
  $('v-load').textContent=Math.round(+last[3]||0)+' W';
  $('s-load').textContent='Media '+Math.round(ld.reduce((a,b)=>a+b,0)/ld.length)+' W · máx. '+Math.round(Math.max(...ld))+' W · '+kwh(pts,3)+' kWh';
 }
+// Eventos, agrupados por día y en palabras. Lo apuntado "sin hora" después del último arranque es de este
+// arranque: su hora real es la del arranque (hora actual - tiempo encendido) más sus segundos.
+const EVT={'arranque':'El maestro arrancó','se fue la red':'Se fue la luz','volvio la red':'Volvió la luz','inversor sin datos':'El inversor no responde',
+ 'inversor OK':'El inversor responde de nuevo','alarma':'Alarma del inversor','bateria critica':'Batería crítica','configuracion':'Cambio de ajustes'};
 async function events(){
- let txt;try{txt=await (await get('api/events?last=30')).text()}catch(e){return}
- const rows=txt.trim().split('\n').slice(1).filter(Boolean).map(l=>l.split(',')).reverse();
- $('events').innerHTML=rows.map(r=>`<div class="ev"><time>${r[1]==='0'?new Date(r[0]*1000).toLocaleString([],{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'+'+Math.round(r[0]/60)+' min'}</time><span>${esc(r[2])}${r[2]==='cambio de rele'?' '+(+r[3]+1)+': '+({off:'apagado',on:'encendido',cycle:'rutina '+r[7]+'/'+r[8]+' min',onfor:'encendido '+r[7]+' min'}[r[6]]||esc(r[6]))+' ('+esc(r[4])+(r[5]>0?' '+r[5]:'')+')':''}</span></div>`).join('')||'<p class="sub">Sin eventos</p>';
+ let txt;try{txt=await (await get('api/events?last=50')).text()}catch(e){return}
+ const rows=txt.trim().split('\n').slice(1).filter(Boolean).map(l=>l.split(','));
+ const boot=st&&st.time?st.time-st.uptime:0;let lastBoot=-1;rows.forEach((r,i)=>{if(r[2]==='arranque')lastBoot=i});
+ const ev=rows.map((r,i)=>({r,t:r[1]==='0'?+r[0]:(boot&&lastBoot>=0&&i>=lastBoot?boot+ +r[0]:null)})).reverse();
+ const nm=i=>st&&st.relays&&st.relays[i]?st.relays[i].name:'Relé '+(+i+1);
+ const day=t=>{if(t==null)return 'Sin hora';const d=new Date(t*1000),n=new Date(),k=x=>x.toDateString();
+  if(k(d)===k(n))return 'Hoy';n.setDate(n.getDate()-1);if(k(d)===k(n))return 'Ayer';return d.toLocaleDateString([],{weekday:'long',day:'numeric',month:'long'})};
+ let html='',cur='';
+ for(const {r,t} of ev){const dd=day(t);if(dd!==cur){html+=`<p class="day">${dd}</p>`;cur=dd}
+  let tx=EVT[r[2]]||esc(r[2]),sub='',dot='';
+  if(r[2]==='cambio de rele'){tx=esc(nm(r[3]))+': '+({off:'apagado',on:'encendido',cycle:'rutina '+r[7]+' min encendido / '+r[8]+' min apagado',onfor:'encendido '+r[7]+' min'}[r[6]]||esc(r[6]));
+   sub=esc(r[4])+(+r[5]>0?' '+r[5]:'');dot=r[6]==='off'?'r':'g'}
+  else if(r[2]==='anulacion manual'){tx=esc(nm(r[3]))+': cambiado a mano';sub='Se respeta durante 2 h'}
+  else if(r[2]==='volvio la red')dot='g';else if(r[2]==='se fue la red')dot='r';
+  html+=`<div class="ev"><time>${t==null?'—':new Date(t*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</time><i class="${dot}"></i><span>${tx}${sub?'<small>'+sub+'</small>':''}</span></div>`}
+ $('events').innerHTML=html||'<p class="sub">Sin eventos</p>';
 }
 // ---------- ajustes ----------
 let cfg=null;
@@ -270,7 +310,7 @@ function defaults(t,old){return Object.assign({name:old.name,host:old.host,nomin
  {essential:{normal:{type:'cycle',on:3600,off:10800},austere:{type:'cycle',on:3600,off:18000},socLow:40,hyst:5,offFirst:false},solar:{surplusW:800,socMin:60,minOnS:1200},
   schedule:{startMin:1140,endMin:1380,socMin:50},fixed:{fixed:{type:'off'},essential:false},gridOnly:{}}[t])}
 function readForm(){
- const out=JSON.parse(JSON.stringify(cfg));out.dryRun=$('c-dry').checked;out.batteryAh=+$('c-ah').value;
+ const out=JSON.parse(JSON.stringify(cfg));out.dryRun=$('c-dry').checked;out.solar=$('c-solar').checked;out.batteryAh=+$('c-ah').value;
  out.safety=Object.assign(out.safety||{},{criticalSoc:+$('c-crit').value,maxTotalW:+$('c-maxw').value});
  out.relays=[...document.querySelectorAll('.rcfg')].map(div=>{const v=k=>{const e=div.querySelector(`[data-k="${k}"]`);return e?e.value:null};
   const r=cfg.relays[+div.dataset.i],t=v('template'),o=t===r.template?JSON.parse(JSON.stringify(r)):defaults(t,r);
@@ -283,7 +323,7 @@ function readForm(){
  return out;
 }
 function renderCfg(){
- $('c-dry').checked=cfg.dryRun;$('c-ah').value=cfg.batteryAh;$('c-crit').value=cfg.safety.criticalSoc;$('c-maxw').value=cfg.safety.maxTotalW;
+ $('c-dry').checked=cfg.dryRun;$('c-solar').checked=!!cfg.solar;$('c-ah').value=cfg.batteryAh;$('c-crit').value=cfg.safety.criticalSoc;$('c-maxw').value=cfg.safety.maxTotalW;
  $('c-relays').innerHTML=cfg.relays.map(relayForm).join('');
  document.querySelectorAll('.rcfg [data-k="template"]').forEach(s=>s.onchange=()=>{cfg=readForm();renderCfg()});
  document.querySelectorAll('.rcfg [data-del]').forEach(b=>b.onclick=()=>{cfg=readForm();cfg.relays.splice(+b.closest('.rcfg').dataset.i,1);renderCfg()});

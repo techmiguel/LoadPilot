@@ -2,10 +2,16 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones [SemVer](https://semver.org/lang/es/).
 
-## [Sin publicar] · 0.2.3
+## [Sin publicar] · 0.2.4
 ### Añadido
-- Web más simple con el estilo del SmartRele: anillo de batería (verde al cargar, rojo al descargar), relés en filas
-  y hojas para Historial, Eventos y Ajustes.
+- Web más simple con el estilo del SmartRele: una batería que se llena con el nivel (verde al cargar, rojo al
+  descargar), relés en filas y hojas para Historial y Ajustes (Eventos dentro de Ajustes).
+- Historial: cuánto tiempo hubo luz (franjas, apagones y tensión con su rizado) y cuánto estuvo encendido cada relé.
+- Ajustes: "Hay paneles solares" muestra la producción en la pantalla principal y en el historial (si pasa de 60 W).
+- Eventos por día y en palabras ("Se fue la luz", "Rele 1: apagado").
+### Corregido
+- Eventos y muestras apuntados antes de tener hora (p. ej. el arranque) salían como "+0 min": al llegar la hora real
+  se convierten antes de guardarse; la web también sitúa los de este arranque.
 - Historial en cuatro gráficas: red (franjas con luz) y frecuencia, solar, batería y potencia de salida.
 - La frecuencia de red se guarda en el historial (columna `red_hz` del CSV).
 - Ajustes → Conexión: Wi-Fi, Telegram y contraseña de los relés sin recompilar (`/net.json`).

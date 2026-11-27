@@ -149,6 +149,13 @@ void test_minute_marks_inverter_loss_and_grid() {
   TEST_ASSERT_EQUAL_UINT16(600, out.gridDHz);
 }
 
+void test_uptime_records_get_wall_time() {
+  // Arranque apuntado a los 3 s; la hora llega a los 40 s (1764000000): el arranque fue a 1764000000 - 37.
+  TEST_ASSERT_EQUAL_UINT32(1764000000 - 37, toWallTime(TIME_UPTIME_FLAG | 3, 1764000000, 40));
+  TEST_ASSERT_EQUAL_UINT32(1763990000, toWallTime(1763990000, 1764000000, 40));  // ya con hora: igual
+  TEST_ASSERT_EQUAL_UINT32(TIME_UPTIME_FLAG | 90, toWallTime(TIME_UPTIME_FLAG | 90, 1764000000, 40));  // otro arranque
+}
+
 void test_wall_time_arrival_closes_minute() {
   // Al llegar la hora por NTP no se mezclan segundos de arranque con hora real en la misma muestra.
   MinuteAggregator agg;
@@ -167,6 +174,7 @@ int main(int, char**) {
   RUN_TEST(test_minute_average_and_scaling);
   RUN_TEST(test_minute_without_wall_time_and_unknown_soc);
   RUN_TEST(test_minute_marks_inverter_loss_and_grid);
+  RUN_TEST(test_uptime_records_get_wall_time);
   RUN_TEST(test_wall_time_arrival_closes_minute);
   return UNITY_END();
 }
