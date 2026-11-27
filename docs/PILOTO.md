@@ -22,8 +22,8 @@ Cada una se marca con la fecha y la evidencia (captura de `/estado`, línea del 
 | V6 | 4512 = VA, 4513 = W | Con una carga conocida (p. ej. un hervidor) | ☐ |
 | V7 | Rutina 3 h / 1 h en un apagón largo | Eventos: apagado → (3 h) → rutina 60/180 | ☐ |
 | V8 | Anulación manual 2 h | Cambiar el relé desde su web; ver "manual" y la vuelta a las reglas | ☐ |
-| V9 | OTA por la web (`/update`) | Subir el `.bin` desde el navegador | ☐ |
-| V10 | Contraseña en el SmartRele | Ponerla en el relé y en `LP_SMARTRELE_PASS`; el maestro sigue mandando (digest) | ☐ |
+| V9 | OTA por la web | Ajustes → Actualizar firmware: subir el `.bin` desde el móvil | ☐ |
+| V10 | Contraseña en el SmartRele | Ponerla en el relé y en Ajustes → Conexión; el maestro sigue mandando (digest) | ☐ |
 
 ---
 

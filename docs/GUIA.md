@@ -62,7 +62,8 @@ Detalle y medidas en [hardware.md](hardware.md).
    - `LP_OTA_PASS`: clave para actualizar por la red desde el PC.
    - `LP_SMARTRELE_PASS`: contraseña de administrador de los SmartRele (vacía si no tienen).
    - `LP_TG_TOKEN` y `LP_TG_CHATS`: Telegram (opcional, ver §7).
-   Este fichero **nunca se sube a Git**.
+   Este fichero **nunca se sube a Git**. La Wi-Fi, Telegram y la contraseña de los relés se pueden cambiar después
+   desde la web (**Ajustes → Conexión**) sin recompilar; lo guardado allí manda sobre `secrets.h`.
 3. Ajusta `data/config.json` (o déjalo y configúralo luego desde la web).
 4. Con la placa por USB:
    ```powershell
@@ -124,7 +125,8 @@ una configuración.
 
 1. En Telegram, habla con **@BotFather**, envía `/newbot` y guarda el token en `LP_TG_TOKEN`.
 2. Flashea, escribe cualquier cosa a tu bot y busca tu número de chat en el registro de la web
-   ("chat no autorizado: …"). Ponlo en `LP_TG_CHATS` y vuelve a flashear.
+   ("chat no autorizado: …"). Ponlo en **Ajustes → Conexión → chats autorizados** (o en `LP_TG_CHATS` y vuelve a
+   flashear).
 
 | Orden | Qué hace |
 |---|---|

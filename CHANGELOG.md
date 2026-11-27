@@ -2,7 +2,20 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones [SemVer](https://semver.org/lang/es/).
 
-## [Sin publicar] · 0.2.1
+## [Sin publicar] · 0.2.3
+### Añadido
+- Web más simple con el estilo del SmartRele: anillo de batería (verde al cargar, rojo al descargar), relés en filas
+  y hojas para Historial, Eventos y Ajustes.
+- Historial en cuatro gráficas: red (franjas con luz) y frecuencia, solar, batería y potencia de salida.
+- La frecuencia de red se guarda en el historial (columna `red_hz` del CSV).
+- Ajustes → Conexión: Wi-Fi, Telegram y contraseña de los relés sin recompilar (`/net.json`).
+- Ajustes → Actualizar firmware: subida con progreso y la misma sesión; solo acepta firmware de LoadPilot para la
+  placa (igual que Telegram).
+- Telegram envía la dirección de la web al conectarse y en `/estado`.
+### Corregido
+- La gráfica de 24 h mostraba un número de horas inmenso al mezclar muestras con y sin hora real.
+
+## 0.2.1 · 26/11/2026
 ### Añadido
 - Plantilla esencial: "empezar por la fase apagada" al irse la red (casa: 3 h apagado, 1 h encendido).
 - Mensajes del maestro también por el USB (TX por software en GPIO1, libre tras el intercambio de UART).

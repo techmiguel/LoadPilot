@@ -77,7 +77,7 @@ Capacidad: 10 080 muestras (7 días, ~197 KB) y 2000 eventos (~31 KB) en `/hist_
 Acceso por sesión: la página pide `LP_ADMIN_PASS` una vez (`POST /api/login`) y el maestro da una cookie aleatoria
 (hasta 4 sesiones; 5 fallos seguidos bloquean 1 min). Se descartó digest: el servidor del ESP8266 solo recuerda un
 nonce y las peticiones en paralelo de la página lo invalidaban. Sin contraseña configurada, solo lectura. `/update`
-usa su propia autenticación (usuario `admin`).
+usa la misma sesión.
 
 | Ruta | Respuesta |
 |---|---|
@@ -86,7 +86,9 @@ usa su propia autenticación (usuario `admin`).
 | `POST /api/config` | Valida la configuración entera; si es válida la guarda y el maestro se reinicia para aplicarla |
 | `POST /api/force` | `{"relay":0,"action":"on\|off\|release","minutes":120}` |
 | `POST /api/time` | Hora del navegador si no hay NTP |
-| `GET/POST /update` | Actualización del firmware desde el navegador (OTA) |
+| `GET /api/net` | Ajustes de conexión: Wi-Fi y chats en claro; de los secretos, solo si están puestos |
+| `POST /api/net` | Solo los campos que cambian; valida (`NetSettings`), guarda `/net.json` y reinicia |
+| `POST /update` | Firmware desde el navegador (multipart); se rechaza si no lleva la marca de LoadPilot para la placa. `GET /update` lleva a la hoja de Ajustes |
 | `GET /api/status` | Estado: inversor, SOC (combinado, tensión, inversor), relés con acción, motivo y regla |
 | `GET /api/history[?last=N]` | CSV de muestras por minuto |
 | `GET /api/events[?last=N]` | CSV de eventos |
@@ -101,7 +103,7 @@ usa su propia autenticación (usuario `admin`).
 | `TelegramBot` | `lib/platform/TelegramBot.*` | TLS validado con la raíz Go Daddy G2 (`TelegramCa.h`), conexión persistente, consulta cada 15 s, solo chats autorizados, cola de 8 avisos |
 | Integración | `src/app/telegram.cpp` | Responde órdenes; avisa de red, inversor, batería crítica, cambios manuales y arranques |
 
-Requiere hora válida (NTP) para validar el certificado. Sin `LP_TG_TOKEN` o `LP_TG_CHATS`, desactivado.
+Requiere hora válida (NTP) para validar el certificado. Sin token o sin chats autorizados (Ajustes o `secrets.h`), desactivado.
 Medido en placa: el saludo TLS tarda ~1,8 s y usa ~15 KB de RAM (`tools_net`).
 
 ## Pruebas en PC (`pio test -e native`)

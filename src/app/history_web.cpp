@@ -8,11 +8,11 @@
 #include "LittleFsBlockFile.h"
 #include "WebApi.h"
 #include <ArduinoJson.h>
-#include <ESP8266HTTPUpdateServer.h>
 #include <sys/time.h>
 
 #include "Persist.h"
 #include "app.h"
+#include "fw_update.h"
 #include "web_ui.h"
 
 #if __has_include("secrets.h")
@@ -37,7 +37,6 @@ Event pendE[PENDING_EVENTS];
 uint8_t nPendS = 0, nPendE = 0;
 uint32_t lastFlushMs = 0;
 bool ready = false;
-ESP8266HTTPUpdateServer updater;
 }  // namespace
 
 uint32_t recordTime(bool* hasWallTime) {
@@ -313,6 +312,46 @@ void handleTime() {
 
 }  // namespace
 
+// POST /update (multipart, campo "fw"): firmware nuevo desde la web, con sesión. Se escribe por trozos según llega
+// (FwWriter comprueba que es de LoadPilot para esta placa) y, si todo va bien, el maestro se reinicia.
+FwWriter* webFw = nullptr;
+bool webFwAuth = false;
+
+void handleUploadChunk() {
+  HTTPUpload& u = web.upload();
+  if (u.status == UPLOAD_FILE_START) {
+    delete webFw;
+    webFw = nullptr;
+    webFwAuth = LP_ADMIN_PASS[0] && hasSession();
+    if (!webFwAuth) return;
+    historyFlush();
+    webFw = new FwWriter();
+    LOG.printf("# OTA web: recibiendo %s\n", u.filename.c_str());
+  } else if (!webFw) {
+    return;
+  } else if (u.status == UPLOAD_FILE_WRITE) {
+    webFw->write(u.buf, u.currentSize);
+  } else if (u.status == UPLOAD_FILE_END) {
+    webFw->finish(true);
+  } else if (u.status == UPLOAD_FILE_ABORTED) {
+    webFw->finish(false);
+  }
+}
+
+void handleUploadDone() {
+  if (!webFwAuth) return LP_ADMIN_PASS[0] ? deny() : reply(403, "web de solo lectura");
+  std::unique_ptr<FwWriter> fw(webFw);
+  webFw = nullptr;
+  if (!fw || fw->error()) {
+    const char* err = fw && fw->error() ? fw->error() : "no llegó ningún fichero";
+    LOG.printf("# OTA web fallida: %s\n", err);
+    return reply(400, String("No se instaló: ") + err + ". Sigue el firmware actual.");
+  }
+  LOG.printf("# OTA web: %u bytes instalados, reiniciando\n", fw->written());
+  restartAtMs = millis() + 2000;
+  reply(200, "Instalado. El maestro se reinicia");
+}
+
 void webRoutesBegin() {
   web.on("/", [] {
     web.sendHeader("Cache-Control", "no-store");
@@ -339,7 +378,11 @@ void webRoutesBegin() {
   web.on("/api/events", [] {
     if (guard()) streamCsv<Event>(events, eventCsvHeader, eventCsv);
   });
-  if (LP_ADMIN_PASS[0]) updater.setup(&web, "/update", "admin", LP_ADMIN_PASS);  // OTA desde el navegador
+  web.on("/update", HTTP_POST, handleUploadDone, handleUploadChunk);
+  web.on("/update", HTTP_GET, [] {  // la página de actualización es una hoja de Ajustes
+    web.sendHeader("Location", "/#update");
+    web.send(302, "text/plain", "");
+  });
   web.collectHeaders("Cookie");  // para la sesión
   web.begin();
 }

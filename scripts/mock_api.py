@@ -108,8 +108,15 @@ class Handler(BaseHTTPRequestHandler):
             self.send(404, "no encontrado", "text/plain")
 
     def do_POST(self):
-        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+        raw = self.rfile.read(int(self.headers.get("Content-Length", 0)))
         path = urlparse(self.path).path
+        if path == "/update":  # multipart con el .bin: como el firmware, exige la marca de LoadPilot para la placa
+            if not self.logged_in():
+                return self.deny()
+            if b"LOADPILOT-FW:d1mini:" not in raw:
+                return self.reply(400, "No se instaló: no es un firmware de LoadPilot para esta placa. Sigue el firmware actual.")
+            return self.reply(200, "Instalado. El maestro se reinicia")
+        body = json.loads(raw or b"{}")
         if path == "/api/login":
             if body.get("pass") != PASSWORD:
                 return self.send(401, json.dumps({"ok": False, "login": True, "msg": "contraseña incorrecta"}))

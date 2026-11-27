@@ -75,6 +75,10 @@ svg.c{width:100%;height:84px;display:block;margin-top:6px;overflow:visible}
 a{color:var(--mu2)}
 #msg{position:fixed;left:50%;bottom:calc(120px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--tx);color:#fff;padding:9px 16px;border-radius:99px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9;white-space:nowrap}
 #msg.show{opacity:1}
+.file{display:block;margin:0;padding:22px 14px;border:1.5px dashed #e5e7eb;border-radius:14px;text-align:center;color:var(--mu2);font-size:14px;cursor:pointer}
+.file input{display:none}.file.ok{border-color:var(--g2);color:var(--tx)}
+.bar{height:6px;border-radius:3px;background:var(--ln);margin:14px 0 0;overflow:hidden;visibility:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--g1),var(--g2));transition:width .2s}
 </style></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <symbol id="i-pw" viewBox="0 0 24 24"><path d="M12 3v8M6.3 6.3a8 8 0 1 0 11.4 0"/></symbol>
@@ -141,7 +145,14 @@ a{color:var(--mu2)}
 </div>
 <button class="btn" id="n-save">Guardar conexión</button>
 <div class="foot"><span id="meta"></span>
-<span><a href="log">Registro</a> · <a href="update">Actualizar firmware</a><span id="settime" hidden> · <button>Usar la hora de este móvil</button></span></span></div>
+<span><a href="log">Registro</a> · <button onclick="openSheet('up')">Actualizar firmware</button><span id="settime" hidden> · <button>Usar la hora de este móvil</button></span></span></div>
+</section>
+
+<section class="sh" id="sh-up"><div class="grab"></div><h2>Actualizar firmware</h2><p class="sub" id="upsub"></p>
+<label class="file" id="upfile"><input type="file" id="upin" accept=".bin"><span id="upname">Elegir fichero .bin</span></label>
+<div class="bar" id="upbar"><i id="upfill"></i></div>
+<button class="btn" id="upgo">Instalar</button>
+<p class="sub" style="margin-top:14px">Los relés siguen con su última orden mientras se instala. Solo se acepta un firmware de LoadPilot para esta placa; si algo falla, sigue el actual.</p>
 </section>
 
 <section class="sh" id="sh-in"><div class="grab"></div><h2>Acceso</h2><p class="sub">Contraseña del maestro</p>
@@ -182,6 +193,7 @@ function openRelay(k){sel=k;fillRelay();openSheet('rl')}
 function fillRelay(){const r=st&&st.relays[sel];if(!r)return;$('rlname').textContent=r.name;$('rlsub').textContent=act(r)+' · '+why(r)}
 async function force(a){if(await post('api/force',{relay:sel,action:a,minutes:120})){closeSheet();status()}}
 function openSheet(k){closeSheet();$('ov').classList.add('open');$('sh-'+k).classList.add('open');
+ if(k==='up')$('upsub').textContent='Versión instalada: '+(st?st.version:'…');
  if(k==='hi')chart();if(k==='ev')events();if(k==='cf'){loadCfg();loadNet()}}
 function closeSheet(){sel=-1;$('ov').classList.remove('open');document.querySelectorAll('.sh.open').forEach(s=>s.classList.remove('open'))}
 // Historial. Columnas del CSV: 0 t · 1 sin_hora · 2 fv_w · 3 carga_w · 6 red_v · 7 soc · 8 red · 13 red_hz
@@ -296,5 +308,18 @@ $('c-save').onclick=async()=>{const c=readForm();if(await post('api/config',c)){
 $('settime').querySelector('button').onclick=()=>post('api/time',{epoch:Math.floor(Date.now()/1000)}).then(status);
 $('login').onsubmit=async e=>{e.preventDefault();if(await post('api/login',{pass:$('pw').value},true)){closeSheet();$('pw').value='';status()}};
 document.onkeydown=e=>{if(e.key==='Escape')closeSheet()};
+// ---------- actualizar firmware: subida con progreso; el maestro comprueba que es de LoadPilot para esta placa ----------
+$('upin').onchange=()=>{const f=$('upin').files[0];$('upname').textContent=f?f.name+' · '+Math.round(f.size/1024)+' KB':'Elegir fichero .bin';$('upfile').classList.toggle('ok',!!f)};
+$('upgo').onclick=()=>{const f=$('upin').files[0];if(!f)return toast('Elige el fichero .bin');
+ if(!confirm('¿Instalar '+f.name+'? El maestro se reiniciará.'))return;
+ const x=new XMLHttpRequest(),fd=new FormData();fd.append('fw',f,f.name);
+ $('upgo').disabled=true;$('upbar').style.visibility='visible';
+ x.upload.onprogress=e=>{if(e.lengthComputable)$('upfill').style.width=(100*e.loaded/e.total)+'%'};
+ x.onloadend=()=>{$('upgo').disabled=false;let j={};try{j=JSON.parse(x.responseText)}catch(e){}
+  if(x.status===401)return needLogin();
+  if(x.status!==200){$('upbar').style.visibility='hidden';$('upfill').style.width=0;return toast(j.msg||'Sin conexión')}
+  toast(j.msg||'Instalado');$('upsub').textContent='Instalado. Reiniciando… la página se recargará sola';setTimeout(()=>location.reload(),20000)};
+ x.open('POST','update');x.send(fd)};
+if(location.hash==='#update')setTimeout(()=>openSheet('up'),300);
 status();setInterval(status,5000);
 </script></body></html>
