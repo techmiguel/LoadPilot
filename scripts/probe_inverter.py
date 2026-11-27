@@ -5,7 +5,11 @@ Transportes:
   --port COM5            puerto serie directo: adaptador USB-RS485 o el USB-B del inversor
   --port COM5 --bridge   D1 Mini con el firmware tools_bridge + módulo RS485
 
+Uso normal en la visita (una sola orden, guiada; o doble clic en scripts/visita.cmd):
+  python scripts/probe_inverter.py visita
+
 Órdenes:
+  visita     todo seguido: autoprueba, puerto, barrido, identidad, volcado y pruebas contra la pantalla -> .zip
   ports      lista los puertos serie
   selftest   comprueba CRC y análisis de tramas sin hardware
   sniff      solo escucha (p. ej. lo que pregunta el dongle Wi-Fi original)
@@ -185,7 +189,11 @@ PROBE_REGS = [0x0100, 0x0200, 0x000A, 4501, 0]
 
 
 def cmd_scan(a):
-    link = open_link(a)
+    scan_summary(scan(open_link(a), a.all))
+
+
+def scan(link, all_):
+    """Devuelve [(baud, esclavo, fc, reg, tipo)] con las respuestas de CRC válido."""
     hits = []
     for baud in BAUDS:
         link.set_baud(baud)
@@ -215,12 +223,12 @@ def cmd_scan(a):
                     out("  *** %d bd esc %3d fc %02X reg %5d (0x%04X): %s | TX %s RX %s"
                         % (baud, slave, fc, reg, reg, desc, req.hex(" "), rx.hex(" ")))
                     hits.append((baud, slave, fc, reg, kind))
-                    if not a.all:
-                        return scan_summary(hits)
+                    if not all_:
+                        return hits
         if garbage:
             out("  -> %d respuestas sin CRC válido a %d bd: hay alguien hablando; prueba otra velocidad o A/B invertidos"
                 % (garbage, baud))
-    return scan_summary(hits)
+    return hits
 
 
 def scan_summary(hits):
@@ -243,6 +251,11 @@ DUMP_RANGES = [(0x0000, 0x004F), (0x0100, 0x013F), (0x0200, 0x024F), (0xE000, 0x
 
 def cmd_dump(a):
     link = open_link(a)
+    dump(link, a)
+    info(link, a)
+
+
+def dump(link, a):
     name = os.path.join(LOG_DIR, "dump-%s.csv" % dt.datetime.now().strftime("%y%m%d-%H%M%S"))
     found = 0
     with open(name, "w", newline="") as f:
@@ -268,7 +281,6 @@ def cmd_dump(a):
                         out("# 15 seguidos sin respuesta: salto el resto del rango")
                         break
     out("# %d registros con datos -> %s" % (found, os.path.abspath(name)))
-    info(link, a)
 
 
 def info(link, a):
@@ -284,6 +296,7 @@ def info(link, a):
             serial += chr(val[0] & 0xFF)
     out("# Versiones CPU1/CPU2/control/potencia: %s" % " / ".join(vers))
     out("# N.º de serie: '%s'%s" % (serial.strip(), "" if serial.strip() else "  (vacío: mapa SRNE no confirmado)"))
+    return " / ".join(vers), serial.strip()
 
 
 STATES = {0: "apagado", 1: "espera", 2: "inicialización", 3: "arranque suave", 4: "RED", 5: "INVERSOR (batería)",
@@ -319,16 +332,166 @@ def cmd_watch(a):
     out("# Compara cada valor con la pantalla del inversor. Columnas: crudo | invertido | decodificado")
     while True:
         out("\n--- %s" % dt.datetime.now().strftime("%H:%M:%S"))
-        for reg, label, scale, signed, dec in regs:
-            kind, val, rx = read(link, a.slave, a.fc, reg)
-            if kind != "data":
-                out("  0x%04X %-22s %s" % (reg, label, "excepción 0x%02X" % val if kind == "exc" else "sin respuesta"))
-                continue
-            v = val[0]
-            n = s16(v) if signed else v
-            shown = dec.get(n, "?") if dec else ("%g" % round(n * scale, 3))
-            out("  0x%04X %-22s %5d | inv %5d | %s" % (reg, label, v, swap(v), shown))
+        for entry in regs:
+            out(show(link, a, entry)[0])
         time.sleep(a.every)
+
+
+def show(link, a, entry):
+    """(línea para imprimir, valor decodificado o None) de un registro de WATCH."""
+    reg, label, scale, signed, dec = entry
+    kind, val, rx = read(link, a.slave, a.fc, reg)
+    if kind != "data":
+        return "  0x%04X %-22s %s" % (reg, label, "excepción 0x%02X" % val if kind == "exc" else "sin respuesta"), None
+    v = val[0]
+    n = s16(v) if signed else v
+    shown = dec.get(n, "?") if dec else ("%g" % round(n * scale, 3))
+    return "  0x%04X %-22s %5d | inv %5d | %s" % (reg, label, v, swap(v), shown), shown
+
+
+# ---------------------------------------------------------------- visita guiada (todo en una orden)
+def ask(prompt):
+    out(prompt)
+    ans = input("> ").strip()
+    if _log:
+        _log.write("> %s\n" % ans)
+    return ans
+
+
+def key_pressed():
+    try:
+        import msvcrt
+    except ImportError:
+        return True  # fuera de Windows: una sola lectura por prueba
+    if msvcrt.kbhit():
+        msvcrt.getwch()
+        return True
+    return False
+
+
+def by_reg(*regs):
+    return [e for e in WATCH if e[0] in regs]
+
+
+# (título, qué hacer antes, registros a mirar, qué comparar con la pantalla)
+TESTS = [
+    ("Reposo", "Deja el inversor como está.",
+     by_reg(0x0100, 0x0101, 0x0102, 0x0210, 0x0213, 0x0215, 0x0216, 0x0218, 0x021B, 0x0204),
+     "tensión y SOC de batería, estado (red/batería), tensión de red y de salida"),
+    ("Carga conocida", "Enciende una carga conocida (hervidor, secador) y apunta sus W nominales.",
+     by_reg(0x021B, 0x021C, 0x021F, 0x0102, 0x0101, 0x0210),
+     "W, VA y % de carga; corriente de batería y su signo"),
+    ("Sol (si hay)", "Nada: solo si hay paneles y sol. Escribe 'saltar' si no.",
+     by_reg(0x0107, 0x0108, 0x0109, 0x010B, 0x0102),
+     "tensión, corriente y potencia FV; estado de carga"),
+    ("Corte de red (SOLO con permiso del cliente)",
+     "Baja el magnetotérmico de entrada de red, espera ~30 s y súbelo. Escribe 'saltar' si no hay permiso.",
+     by_reg(0x0210, 0x0213, 0x0215, 0x0102, 0x021B),
+     "el estado pasa a batería (5) y vuelve a red (4); la tensión de red baja a 0 y vuelve"),
+]
+
+
+def pick_port(a):
+    from serial.tools import list_ports
+    if a.port:
+        return a.port
+    before = {p.device for p in list_ports.comports()}
+    ask("Conecta el cable de impresora: USB-B del inversor -> portátil (portátil SIN su cargador). Pulsa Enter.")
+    time.sleep(2)
+    ports = list(list_ports.comports())
+    new = [p for p in ports if p.device not in before]
+    for p in ports:
+        out("  %-8s %-45s VID:PID=%s  %s" % (p.device, p.description,
+                                            "%04X:%04X" % (p.vid, p.pid) if p.vid is not None else "?",
+                                            "<- NUEVO" if p in new else ""))
+    if len(new) == 1:
+        out("# Puerto del inversor: %s (VID:PID anotado arriba)" % new[0].device)
+        return new[0].device
+    out("# No hay un único puerto nuevo. Si no aparece nada: otro cable/puerto USB o instala el driver CH340/CP210x"
+        " (Administrador de dispositivos -> Id. de hardware). Anota el VID/PID que veas.")
+    ans = ask("Escribe el puerto a usar (p. ej. COM9) o Enter para salir:")
+    if not ans:
+        raise SystemExit
+    return ans.upper()
+
+
+def guided_test(link, a, rows, n, title, todo, regs, compare):
+    out("\n=========== PRUEBA %d/%d · %s" % (n, len(TESTS), title))
+    if ask(todo + " Pulsa Enter cuando esté listo.").lower().startswith("saltar"):
+        rows.append([title, "saltada", "", "", ""])
+        return
+    out("Leyendo cada 2 s. Compara con la pantalla: %s. Pulsa una tecla para parar (máx. 3 min)." % compare)
+    t0, last = time.time(), []
+    while True:
+        out("--- %s" % dt.datetime.now().strftime("%H:%M:%S"))
+        last = [show(link, a, e) for e in regs]
+        for line, _ in last:
+            out(line)
+        for _ in range(20):
+            if key_pressed():
+                break
+            time.sleep(0.1)
+        else:
+            if time.time() - t0 < 180:
+                continue
+        break
+    screen = ask("¿Qué marca la PANTALLA? (texto libre: p. ej. 'bat 52.8V 85%, red 230V, carga 1450W')")
+    ok = ask("¿Coinciden los valores leídos con la pantalla? [s = sí / n = no / p = en parte]").lower()[:1]
+    rows.append([title, {"s": "sí", "n": "no", "p": "en parte"}.get(ok, ok),
+                 screen, "; ".join("%s=%s" % (e[1], "-" if v is None else v) for e, (_, v) in zip(regs, last)), todo])
+
+
+def cmd_visita(a):
+    out("# Visita guiada: autoprueba -> puerto -> barrido -> identidad -> volcado -> pruebas con la pantalla.")
+    out("# Todo queda en %s" % os.path.abspath(LOG_DIR))
+    cmd_selftest(a)
+    a.port = pick_port(a)
+    link = open_link(a)
+
+    out("\n=========== BARRIDO (1-5 min)")
+    hits = scan(link, False)
+    if not hits and ask("Nada respondió. ¿Barrido completo (unos 10 min)? [s/n]").lower().startswith("s"):
+        hits = scan(link, True)
+    scan_summary(hits)
+    if not hits:
+        out("# Sin protocolo. Sigue 'Si falla' en docs/inverters/SONDEO.md. Logs guardados.")
+        return finish()
+    good = [h for h in hits if h[4] in ("data", "exc")] or hits
+    a.baud, a.slave, a.fc = good[0][0], good[0][1], good[0][2]
+    link.set_baud(a.baud)
+    out("# Protocolo: Modbus RTU %d bd 8N1, esclavo %d, función 0x%02X" % (a.baud, a.slave, a.fc))
+
+    out("\n=========== IDENTIDAD")
+    vers, serial = info(link, a)
+    plate = ask("Escribe el n.º de serie de la PEGATINA del inversor (Enter si no lo ves):")
+
+    out("\n=========== VOLCADO COMPLETO (5-10 min, no toques nada)")
+    dump(link, a)
+
+    rows = []
+    for n, (title, todo, regs, compare) in enumerate(TESTS, 1):
+        guided_test(link, a, rows, n, title, todo, regs, compare)
+
+    with open(os.path.join(LOG_DIR, "validacion.csv"), "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.writer(f, delimiter=";")
+        w.writerow(["protocolo", "%d bd 8N1, esclavo %d, fc 0x%02X" % (a.baud, a.slave, a.fc), "", "", ""])
+        w.writerow(["identidad", "serie leído '%s'" % serial, "pegatina '%s'" % plate, "versiones %s" % vers, ""])
+        w.writerow(["prueba", "coincide", "pantalla", "leído", "qué se hizo"])
+        w.writerows(rows)
+    out("\n=========== RESUMEN")
+    out("Protocolo: Modbus RTU %d bd 8N1, esclavo %d, función 0x%02X" % (a.baud, a.slave, a.fc))
+    out("N.º de serie leído '%s' / pegatina '%s'" % (serial, plate))
+    for r in rows:
+        out("  %-45s %s" % (r[0], r[1]))
+    finish()
+
+
+def finish():
+    import shutil
+    if _log:
+        _log.flush()
+    z = shutil.make_archive(LOG_DIR, "zip", LOG_DIR)
+    out("\n# LISTO. Envía este archivo: %s" % z)
 
 
 def cmd_sniff(a):
@@ -380,7 +543,7 @@ def cmd_selftest(_a):
 def main():
     global _log, _args
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("cmd", choices=["ports", "selftest", "sniff", "scan", "info", "dump", "watch"])
+    p.add_argument("cmd", choices=["visita", "ports", "selftest", "sniff", "scan", "info", "dump", "watch"])
     p.add_argument("--port")
     p.add_argument("--bridge", action="store_true", help="el puerto es un D1 Mini con tools_bridge")
     p.add_argument("--baud", type=int, default=9600)
@@ -390,18 +553,28 @@ def main():
     p.add_argument("--every", type=float, default=3, help="watch: segundos entre lecturas")
     p.add_argument("--regs", help="watch: lista propia, p. ej. 0x0100,0x0213,4502")
     _args = p.parse_args()
-    if _args.cmd == "scan":
+    global LOG_DIR
+    if _args.cmd in ("scan", "visita"):
         _args.baud = None  # el barrido elige la velocidad
+    if _args.cmd == "visita":  # todo en una carpeta propia, que al final se comprime para enviarla
+        LOG_DIR = os.path.join(LOG_DIR, "visita-%s" % dt.datetime.now().strftime("%y%m%d-%H%M%S"))
     if _args.cmd not in ("ports", "selftest"):
         os.makedirs(LOG_DIR, exist_ok=True)
         _log = open(os.path.join(LOG_DIR, "probe-%s.log" % dt.datetime.now().strftime("%y%m%d-%H%M%S")), "w",
                     encoding="utf-8")
         out("# %s %s" % (dt.datetime.now().isoformat(timespec="seconds"), " ".join(sys.argv[1:])))
     try:
-        {"ports": cmd_ports, "selftest": cmd_selftest, "sniff": cmd_sniff, "scan": cmd_scan,
+        {"visita": cmd_visita, "ports": cmd_ports, "selftest": cmd_selftest, "sniff": cmd_sniff, "scan": cmd_scan,
          "info": lambda a: info(open_link(a), a), "dump": cmd_dump, "watch": cmd_watch}[_args.cmd](_args)
     except KeyboardInterrupt:
         out("\n# parado")
+        if _args.cmd == "visita":
+            finish()
+    except Exception as e:  # en campo: que el error quede en el log y el zip se genere igual
+        out("\n# ERROR: %r" % e)
+        if _args.cmd != "visita":
+            raise
+        finish()
 
 
 _args = None

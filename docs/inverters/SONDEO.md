@@ -61,7 +61,22 @@ Tres proyectos probados en equipos SRNE reales coinciden (el 6.5KP no aparece en
 
 ---
 
-## En el sitio
+## En el sitio: una sola orden
+
+Conecta el cable cuando el script lo pida y sigue sus instrucciones. Doble clic en `scripts\visita.cmd`, o:
+```powershell
+python scripts/probe_inverter.py visita
+```
+Hace todo seguido y en orden: autoprueba → detecta el puerto nuevo y **anota su VID/PID** → barrido →
+identidad (te pide el n.º de serie de la pegatina para compararlo) → volcado completo → las 4 pruebas
+contra la pantalla (reposo, carga conocida, sol, corte de red; las dos últimas se pueden saltar). En cada
+prueba lee cada 2 s hasta que pulses una tecla y luego te pregunta qué marca la pantalla y si coincide.
+
+Al terminar escribe **`LISTO. Envía este archivo: …\logs\visita-<fecha>.zip`**: ese zip es lo único que hay
+que mandar (log, volcado CSV y `validacion.csv` con la tabla rellena). Si algo se corta o da error, el zip se
+genera igual con lo que haya.
+
+Los pasos de abajo explican qué hace cada fase y sirven para repetir una suelta con su orden propia.
 
 ### Paso 0 · Fotos (2 min)
 Placa de características (modelo, n.º de serie), pantalla en reposo, y si se puede la pantalla de ajustes
