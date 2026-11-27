@@ -41,14 +41,18 @@ String jsonEscape(const String& s) {
 }
 }  // namespace
 
-TelegramBot::TelegramBot(const char* token, const char* csv) : token_(token ? token : "") {
+TelegramBot::TelegramBot(const char* token, const char* csv) : token_(token ? token : "") { setChats(csv); }
+
+void TelegramBot::setChats(const char* csv) {
+  nChats_ = 0;
   const char* p = csv ? csv : "";
   while (*p && nChats_ < MAX_CHATS) {
     char* end;
     long long id = strtoll(p, &end, 10);
     if (end == p) break;
     if (id) chats_[nChats_++] = id;
-    p = *end == ',' ? end + 1 : end;
+    p = end;
+    while (*p == ' ' || *p == ',') p++;
   }
 }
 
@@ -239,7 +243,7 @@ void TelegramBot::poll(Handler handler, DocHandler docHandler) {
     bool allowed = false;
     for (uint8_t i = 0; i < nChats_; i++) allowed |= chats_[i] == chat;
     if (!allowed) {
-      lastError_ = "mensaje de un chat no autorizado: " + i64(chat) + " (añádelo a LP_TG_CHATS si es tuyo)";
+      lastError_ = "mensaje de un chat no autorizado: " + i64(chat) + " (añádelo en Ajustes si es tuyo)";
       continue;
     }
     JsonObject d = u["message"]["document"];

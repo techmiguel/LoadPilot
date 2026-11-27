@@ -18,7 +18,8 @@ class TelegramBot {
   using Sink = bool (*)(const uint8_t* data, size_t n, void* ctx);
   static constexpr uint8_t MAX_CHATS = 4, QUEUE = 8;
 
-  TelegramBot(const char* token, const char* allowedChatsCsv);
+  TelegramBot(const char* token, const char* allowedChatsCsv);  // token: se guarda el puntero, no una copia
+  void setChats(const char* allowedChatsCsv);
   bool enabled() const { return token_[0] && nChats_; }
   void loop(Handler handler, DocHandler docHandler = nullptr);  // llamar en cada vuelta de loop()
   // Descarga un fichero recibido por el bot (máx. 20 MB según Telegram) hacia `sink`. 200 = completo.

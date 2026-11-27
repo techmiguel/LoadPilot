@@ -16,6 +16,7 @@ from urllib.parse import parse_qs, urlparse
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONFIG = json.loads((ROOT / "data/config.json").read_text(encoding="utf-8"))
 FORCED = {}
+NET = {"ssid": "@casa", "wifiPass": "x" * 8, "tgToken": "1:x", "tgChats": "123456789", "relayPass": ""}
 PASSWORD, TOKEN = "prueba", "0123456789abcdef0123456789abcdef"
 
 
@@ -28,22 +29,30 @@ def status():
             a, reason, rule = {"action": "cycle", "onS": 3600, "offS": 10800}, "regla", 3
         rel.append(dict(name=r["name"], reason=reason, rule=rule, manual=False, reachable=True,
                         energized=a["action"] != "off", **a))
+    grid = int(time.time()) // 15 % 2 == 0  # alterna cada 15 s: con red cargando / en batería descargando
     return {"version": "0.2.0-sim", "uptime": 3600, "time": int(time.time()), "dryRun": CONFIG.get("dryRun", True),
             "inverterOk": True, "batteryCritical": False, "reads": 720, "fails": 0, "heap": 24000,
-            "inverter": {"mode": "BATERIA", "grid": False, "gridV": 0, "pvW": None, "loadW": 87, "loadVA": 143,
-                         "batV": 26.4, "batA": -5, "outV": 120.0, "tempC": 35, "alarms": 0, "fault": 0},
+            "inverter": {"mode": "BYPASS" if grid else "BATERIA", "grid": grid, "gridV": 124 if grid else 0, "pvW": None,
+                         "loadW": 87, "loadVA": 143, "batV": 27.6 if grid else 26.4, "batA": 18 if grid else -5, "outV": 120.0, "tempC": 35, "alarms": 0, "fault": 0},
             "soc": {"combined": 43.6, "voltage": 40, "inverter": 100}, "relays": rel}
 
 
 def history(last):
     now = int(time.time()) // 60 * 60
-    lines = ["t,sin_hora,fv_w,carga_w,bat_v,bat_a,red_v,soc,red,bateria,alarma,sin_inversor,reles"]
+    lines = ["t,sin_hora,fv_w,carga_w,bat_v,bat_a,red_v,soc,red,bateria,alarma,sin_inversor,reles,red_hz"]
+    # Las primeras muestras, sin hora (segundos desde el arranque), como tras un reinicio sin Internet.
+    for k in range(5):
+        lines.append(f"{60 * k},1,0,80,26.30,-4.0,0.0,60.0,0,1,0,0,1,0.0")
+    soc = 60.0
     for k in range(min(last, 1440), 0, -1):
         t = now - k * 60
         h = (t % 86400) / 3600
+        grid = not (8 <= h < 12 or 20 <= h < 23)  # dos apagones al día
         load = 90 + 60 * math.sin(h / 3) + (300 if 18 <= h < 22 else 0)
-        soc = 60 - 25 * (1 - k / 1440)
-        lines.append(f"{t},0,0,{load:.0f},26.30,-4.0,0.0,{soc:.1f},0,1,0,0,1")
+        pv = max(0, 900 * math.sin((h - 6) / 12 * math.pi)) if 6 <= h < 18 else 0
+        soc = min(100, soc + 0.08) if grid else max(10, soc - 0.06)
+        v, hz = (122 + 3 * math.sin(k / 37), 60 + 0.2 * math.sin(k / 23)) if grid else (0, 0)
+        lines.append(f"{t},0,{pv:.0f},{load:.0f},26.30,-4.0,{v:.1f},{soc:.1f},{int(grid)},{int(not grid)},0,0,1,{hz:.1f}")
     return "\n".join(lines) + "\n"
 
 
@@ -86,6 +95,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, json.dumps(status()))
         elif u.path == "/api/config":
             self.send(200, json.dumps(CONFIG))
+        elif u.path == "/api/net":
+            self.send(200, json.dumps({"ssid": NET["ssid"], "wifiPass": bool(NET["wifiPass"]), "tgToken": bool(NET["tgToken"]),
+                                       "tgChats": NET["tgChats"], "relayPass": bool(NET["relayPass"]), "ap": "LoadPilot-da6de3"}))
         elif u.path == "/api/history":
             self.send(200, history(last), "text/csv")
         elif u.path == "/api/events":
@@ -120,6 +132,11 @@ class Handler(BaseHTTPRequestHandler):
             CONFIG.clear()
             CONFIG.update(body)
             return self.reply(200, "guardada; el maestro se reinicia para aplicarla")
+        if path == "/api/net":  # el firmware valida todo (NetSettings); aquí solo lo básico
+            if "wifiPass" in body and 0 < len(body["wifiPass"]) < 8:
+                return self.reply(400, "la contraseña de la Wi-Fi necesita 8 caracteres o más")
+            NET.update({k: v for k, v in body.items() if k in NET})
+            return self.reply(200, "guardado; el maestro se reinicia para conectarse")
         if path == "/api/force":
             if body.get("action") == "release":
                 FORCED.pop(body.get("relay"), None)

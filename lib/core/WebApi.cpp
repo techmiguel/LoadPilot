@@ -82,7 +82,7 @@ size_t encodeStatus(const StatusView& v, char* buf, size_t size) {
 }
 
 size_t sampleCsvHeader(char* buf, size_t size) {
-  return done(snprintf(buf, size, "t,sin_hora,fv_w,carga_w,bat_v,bat_a,red_v,soc,red,bateria,alarma,sin_inversor,reles\n"),
+  return done(snprintf(buf, size, "t,sin_hora,fv_w,carga_w,bat_v,bat_a,red_v,soc,red,bateria,alarma,sin_inversor,reles,red_hz\n"),
               size);
 }
 
@@ -90,10 +90,10 @@ size_t sampleCsv(const Sample& s, char* buf, size_t size) {
   bool noClock = s.t & TIME_UPTIME_FLAG;
   char soc[8] = "";
   if (s.socHalf != 255) snprintf(soc, sizeof soc, "%.1f", s.socHalf / 2.0);
-  return done(snprintf(buf, size, "%lu,%d,%d,%d,%.2f,%.1f,%.1f,%s,%d,%d,%d,%d,%u\n",
+  return done(snprintf(buf, size, "%lu,%d,%d,%d,%.2f,%.1f,%.1f,%s,%d,%d,%d,%d,%u,%.1f\n",
                        (unsigned long)(s.t & ~TIME_UPTIME_FLAG), noClock, s.pvW, s.loadW, s.batCv / 100.0,
                        s.batDa / 10.0, s.gridDv / 10.0, soc, s.flags & 1, (s.flags >> 1) & 1, (s.flags >> 2) & 1,
-                       (s.flags >> 3) & 1, unsigned(s.relaysOn)),
+                       (s.flags >> 3) & 1, unsigned(s.relaysOn), s.gridDHz / 10.0),
               size);
 }
 

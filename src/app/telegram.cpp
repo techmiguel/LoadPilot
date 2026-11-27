@@ -1,8 +1,9 @@
 // Bot de Telegram del maestro (F6, ADR 0011): órdenes /estado, /forzar, /liberar, /actualizar, /ayuda y avisos.
 // Los textos y el análisis de órdenes están en lib/core/TelegramText (probados en PC); el cliente TLS en
-// lib/platform/TelegramBot. Sin LP_TG_TOKEN o sin LP_TG_CHATS el bot queda desactivado.
+// lib/platform/TelegramBot. Sin token o sin chats autorizados (Ajustes de la web o secrets.h) el bot queda desactivado.
 // Funciona también en modo seguro (ctl == nullptr): solo /estado, /actualizar y /ayuda, para poder instalar
 // otro firmware a distancia si uno nuevo falla (ADR 0016).
+#include <ESP8266WiFi.h>
 #include <Updater.h>
 
 #include <memory>
@@ -24,7 +25,8 @@ const char LP_FW_MARKER[] = "LOADPILOT-FW:" LOADPILOT_BOARD ":" LOADPILOT_VERSIO
 
 namespace {
 
-TelegramBot bot(LP_TG_TOKEN, LP_TG_CHATS);
+TelegramBot bot(net.tgToken, "");  // el token se lee de `net` al conectar; los chats, en telegramBegin()
+
 
 struct PendingFw {
   String id, name;
@@ -107,6 +109,11 @@ String onDocument(const String& id, const String& name, uint32_t size) {
 
 // ---------------------------------------------------------------- órdenes
 
+// Dirección de la web en la red actual (vacía sin Wi-Fi).
+static String webLink() {
+  return WiFi.status() == WL_CONNECTED ? "\nWeb: http://" + WiFi.localIP().toString() : String();
+}
+
 String handle(const String& text) {
   const char* names[MAX_RELAYS];
   uint8_t n = ctl ? ctl->size() : 0;
@@ -120,7 +127,7 @@ String handle(const String& text) {
       buildStatusView(v);
       std::unique_ptr<char[]> buf(new char[700]);
       if (!buf || !formatStatusText(v, buf.get(), 700)) return "Sin memoria para el estado";
-      return buf.get();
+      return String(buf.get()) + webLink();
     }
     case TgCmd::Update:
       return installPending();
@@ -147,10 +154,18 @@ String handle(const String& text) {
 
 bool telegramOpen() { return bot.isOpen(); }
 
+void telegramBegin() { bot.setChats(net.tgChats); }
+
 void telegramText(const String& text) { bot.notify(text); }
 
 void telegramLoop() {
   if (!bot.enabled()) return;
+  // Al conectarse a la Wi-Fi o cambiar de IP (el hotspot del móvil la reasigna), se avisa de la dirección de la web.
+  static uint32_t sentIp = 0;
+  if (WiFi.status() == WL_CONNECTED && uint32_t(WiFi.localIP()) != sentIp) {
+    sentIp = WiFi.localIP();
+    bot.notify(webLink().substring(1));
+  }
   bool wasOpen = bot.isOpen();
   uint32_t before = ESP.getFreeHeap(), t0 = millis();
   bot.loop(handle, onDocument);

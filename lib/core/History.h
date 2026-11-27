@@ -24,7 +24,7 @@ struct Sample {          // 20 bytes: 7 días = 10 080 muestras ≈ 197 KB
   uint8_t flags;         // bit0 hubo red · bit1 en batería · bit2 alarma · bit3 inversor sin datos
   uint8_t relaysOn;      // bit i = relé i con energía al final del minuto
   uint8_t reserved;
-  uint16_t reserved2;
+  uint16_t gridDHz;      // frecuencia de red en décimas de Hz, media del minuto con red (0 = sin dato)
 };
 
 enum class EventType : uint8_t {
@@ -60,8 +60,8 @@ class MinuteAggregator {
  private:
   uint32_t minute_ = 0;
   bool started_ = false, wall_ = false;
-  double pv_ = 0, load_ = 0, batV_ = 0, batA_ = 0, gridV_ = 0, soc_ = 0;
-  uint16_t n_ = 0, nSoc_ = 0, nPv_ = 0, nGrid_ = 0;
+  double pv_ = 0, load_ = 0, batV_ = 0, batA_ = 0, gridV_ = 0, gridF_ = 0, soc_ = 0;
+  uint16_t n_ = 0, nSoc_ = 0, nPv_ = 0, nGrid_ = 0, nFreq_ = 0;
   uint8_t flags_ = 0, relays_ = 0;
   void reset();
 };

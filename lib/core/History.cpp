@@ -27,8 +27,8 @@ uint16_t clampU16(double v) { return v > 65535 ? 65535 : v < 0 ? 0 : uint16_t(lr
 }  // namespace
 
 void MinuteAggregator::reset() {
-  pv_ = load_ = batV_ = batA_ = gridV_ = soc_ = 0;
-  n_ = nSoc_ = nPv_ = nGrid_ = 0;
+  pv_ = load_ = batV_ = batA_ = gridV_ = gridF_ = soc_ = 0;
+  n_ = nSoc_ = nPv_ = nGrid_ = nFreq_ = 0;
   flags_ = 0;
 }
 
@@ -46,6 +46,7 @@ bool MinuteAggregator::add(const SystemState& s, bool inverterOk, uint8_t relays
       out.batCv = n_ ? clampU16(batV_ / n_ * 100) : 0;
       out.batDa = n_ ? clamp16(batA_ / n_ * 10) : 0;
       out.gridDv = nGrid_ ? clampU16(gridV_ / nGrid_ * 10) : 0;
+      out.gridDHz = nFreq_ ? clampU16(gridF_ / nFreq_ * 10) : 0;
       out.socHalf = nSoc_ ? uint8_t(lround(soc_ / nSoc_ * 2)) : 255;
       out.flags = flags_;
       out.relaysOn = relays_;
@@ -76,6 +77,10 @@ bool MinuteAggregator::add(const SystemState& s, bool inverterOk, uint8_t relays
   if (!isnan(v.gridVoltageV)) {
     nGrid_++;
     gridV_ += v.gridVoltageV;
+  }
+  if (!isnan(v.gridFrequencyHz) && v.gridFrequencyHz > 0) {  // sin red el inversor da 0: no es un dato
+    nFreq_++;
+    gridF_ += v.gridFrequencyHz;
   }
   if (!isnan(s.socPct)) {
     nSoc_++;

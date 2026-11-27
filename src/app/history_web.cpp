@@ -251,6 +251,32 @@ void handleConfigSet() {
   reply(200, "guardada; el maestro se reinicia para aplicarla");
 }
 
+// GET /api/net: ajustes de conexión sin los secretos (solo si están puestos).
+void handleNet() {
+  if (!guard()) return;
+  char buf[256];
+  String ap = WiFi.getMode() & WIFI_AP ? WiFi.softAPSSID() : String();
+  size_t n = encodeNetPublic(net, ap.c_str(), buf, sizeof buf);
+  if (n) web.send(200, "application/json", buf, n);
+  else web.send(500, "text/plain", "ajustes demasiado grandes");
+}
+
+// POST /api/net {"ssid":…, "wifiPass":…, …}: solo los campos que cambian; se valida, se guarda y el maestro se
+// reinicia para conectarse con ellos.
+void handleNetSet() {
+  if (!authorized()) return;
+  const String& body = web.arg("plain");
+  NetSettings tmp = net;
+  if (const char* err = applyNetJson(body.c_str(), body.length(), tmp)) return reply(400, err);
+  char buf[320];
+  size_t n = encodeNetFile(tmp, buf, sizeof buf);
+  if (!n || !persist::write(NET_PATH, String(buf))) return reply(500, "no se pudo guardar");
+  historyEvent(EventType::ConfigChange);
+  historyFlush();
+  restartAtMs = millis() + 1500;
+  reply(200, "guardado; el maestro se reinicia para conectarse");
+}
+
 // POST /api/force {"relay":0,"action":"on|off|release","minutes":120}
 void handleForce() {
   if (!authorized()) return;
@@ -302,6 +328,8 @@ void webRoutesBegin() {
   });
   web.on("/api/config", HTTP_GET, handleConfig);
   web.on("/api/config", HTTP_POST, handleConfigSet);
+  web.on("/api/net", HTTP_GET, handleNet);
+  web.on("/api/net", HTTP_POST, handleNetSet);
   web.on("/api/force", HTTP_POST, handleForce);
   web.on("/api/time", HTTP_POST, handleTime);
   web.on("/api/login", HTTP_POST, handleLogin);

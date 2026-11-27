@@ -6,3 +6,4 @@ logs/
 include/secrets.h
 # Generado al compilar desde web_ui.html
 src/app/web_ui.h
+out/

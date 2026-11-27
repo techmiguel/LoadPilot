@@ -1,131 +1,258 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
 <title>LoadPilot</title>
 <style>
-:root{--bg:#f4f5f7;--card:#fff;--fg:#1c1f24;--mute:#6b7280;--line:#e5e7eb;--ok:#15803d;--warn:#b45309;--bad:#b91c1c;--acc:#1d4ed8;--soc:#1d4ed8;--load:#b45309}
-@media(prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#181b21;--fg:#e8eaed;--mute:#9aa0a8;--line:#2a2e36;--ok:#4ade80;--warn:#fbbf24;--bad:#f87171;--acc:#60a5fa;--soc:#60a5fa;--load:#fbbf24}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-main{max-width:900px;margin:0 auto;padding:16px}
-header{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-bottom:12px}
-h1{font-size:20px;margin:0;flex:1}h2{font-size:13px;letter-spacing:.05em;text-transform:uppercase;color:var(--mute);margin:0 0 8px}
-.badge{padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;color:#fff;background:var(--mute)}
-.b-ok{background:var(--ok)}.b-warn{background:var(--warn)}.b-bad{background:var(--bad)}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
-.grid .card{margin:0}.big{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums}.small{font-size:13px;color:var(--mute)}
-.relay{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:10px 0;border-top:1px solid var(--line)}
-.relay:first-of-type{border-top:0}.relay b{flex:1 1 140px}.relay .what{flex:1 1 220px}
-button,select,input{font:inherit;color:inherit}button{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:7px 12px;cursor:pointer}
-button.sec{background:transparent;color:var(--acc);border:1px solid var(--acc)}button:disabled{opacity:.5}
-input,select{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 7px;width:100%}
-label{display:block;font-size:13px;color:var(--mute);margin:6px 0 2px}
-.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:4px 10px}
-.rcfg{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0}
-table{width:100%;border-collapse:collapse;font-size:13px}td{padding:5px 4px;border-top:1px solid var(--line);vertical-align:top}
-svg{width:100%;height:auto;display:block}.axis{stroke:var(--line)}.lbl{fill:var(--mute);font-size:14px}
-#msg{position:fixed;left:16px;right:16px;bottom:16px;max-width:600px;margin:auto;padding:10px 14px;border-radius:10px;background:var(--fg);color:var(--bg);display:none}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}a{color:var(--acc)}
-</style></head><body><main>
-<header><h1>LoadPilot</h1><span id="mode" class="badge">…</span><span id="dry" class="badge b-warn" hidden>MODO OBSERVACIÓN</span>
-<div class="small" style="width:100%" id="meta">Cargando…</div></header>
-
-<form class="card" id="login" hidden><h2>Acceso</h2><div class="row"><input type="password" id="pw" placeholder="Contraseña" autocomplete="current-password" style="flex:1 1 180px"><button>Entrar</button></div></form>
-
-<div class="grid">
-<div class="card"><h2>Red</h2><div class="big" id="grid">–</div><div class="small" id="gridv"></div></div>
-<div class="card"><h2>Batería</h2><div class="big" id="soc">–</div><div class="small" id="bat"></div></div>
-<div class="card"><h2>Consumo</h2><div class="big" id="load">–</div><div class="small" id="loadva"></div></div>
-<div class="card"><h2>Solar</h2><div class="big" id="pv">–</div><div class="small" id="temp"></div></div>
+:root{--tx:#111827;--mu:#9ca3af;--mu2:#6b7280;--ln:#f3f4f6;--g1:#16a34a;--g2:#4ade80;--r1:#dc2626;--r2:#fb7185;--am:#b45309}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%;background:#fff;color:var(--tx);font:15px/1.4 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;transition:background .6s}
+body.chg{background:#f6fcf8}body.dis{background:#fef8f8}
+button,input,select{font:inherit;color:inherit}
+.ic{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+main{min-height:100vh;max-width:480px;margin:0 auto;display:flex;flex-direction:column;align-items:center;padding:32px 24px calc(24px + env(safe-area-inset-bottom))}
+h1{font-size:22px;font-weight:600;letter-spacing:-.01em;margin:0}
+.stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;width:100%;padding:28px 0}
+#ring{--c1:#d1d5db;--c2:#e5e7eb;--halo:rgba(0,0,0,.025);width:220px;height:220px;border-radius:50%;border:3px solid transparent;
+ background:linear-gradient(#fff,#fff) padding-box,linear-gradient(140deg,var(--c1),var(--c2)) border-box;
+ box-shadow:0 0 0 14px var(--halo),0 26px 50px -22px rgba(17,24,39,.22);
+ display:flex;flex-direction:column;align-items:center;justify-content:center;transition:box-shadow .6s}
+.chg #ring{--c1:var(--g1);--c2:var(--g2);--halo:rgba(34,197,94,.08)}
+.dis #ring{--c1:var(--r1);--c2:var(--r2);--halo:rgba(239,68,68,.08)}
+#ring small,.st small{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--mu)}
+#soc{font-size:58px;font-weight:200;font-variant-numeric:tabular-nums;line-height:1.1}
+#soc sup{font-size:22px;color:var(--mu2);margin-left:2px}
+#flow{font-size:12px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--mu2);font-variant-numeric:tabular-nums}
+.chg #flow{color:var(--g1)}.dis #flow{color:var(--r1)}
+.stats{display:flex;justify-content:center;gap:36px}
+.st{text-align:center}.st small{display:block}
+.st span{display:block;font-size:26px;font-weight:300;font-variant-numeric:tabular-nums;margin-top:2px}
+#alert{display:none;padding:8px 14px;border-radius:14px;background:#fef2f2;color:var(--r1);font-size:13px;text-align:center}
+#relays{width:100%;display:flex;flex-direction:column;gap:8px}
+.rl{display:flex;align-items:center;gap:14px;width:100%;padding:12px 14px;border:0;border-radius:18px;background:rgba(17,24,39,.035);text-align:left;cursor:pointer}
+.rl:active{background:rgba(17,24,39,.07)}
+.rl i{flex:none;width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#e5e7eb;color:var(--mu2)}
+.rl i.on{background:linear-gradient(140deg,var(--g1),var(--g2));color:#fff}
+.rl svg{width:20px;height:20px}.rl b{display:block;font-weight:600}
+.rl span{display:block;font-size:13px;color:var(--mu2)}
+.tag{font-size:12px;font-weight:600;margin-left:6px}.tag.am{color:var(--am)}.tag.r{color:var(--r1)}
+nav{display:flex;justify-content:space-around;width:100%;max-width:340px}
+nav button{background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:12px;color:var(--mu2);cursor:pointer}
+nav i{width:58px;height:58px;border-radius:50%;background:rgba(17,24,39,.045);display:flex;align-items:center;justify-content:center;color:var(--tx)}
+nav button:active i{background:rgba(17,24,39,.09)}nav svg{width:24px;height:24px}
+#ov{position:fixed;inset:0;background:rgba(17,24,39,.28);opacity:0;pointer-events:none;transition:opacity .25s;z-index:5}
+#ov.open{opacity:1;pointer-events:auto}
+.sh{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:480px;max-height:92vh;overflow:auto;background:#fff;border-radius:22px 22px 0 0;
+ padding:10px 22px calc(22px + env(safe-area-inset-bottom));transform:translateY(105%);visibility:hidden;z-index:6;
+ transition:transform .3s cubic-bezier(.2,.8,.2,1),visibility 0s .3s}
+.sh.open{transform:none;visibility:visible;transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+.grab{width:36px;height:4px;border-radius:2px;background:#e5e7eb;margin:0 auto 14px}
+.sh h2{font-size:17px;font-weight:600;text-align:center;margin:0 0 4px}
+.sub{color:var(--mu2);font-size:13px;text-align:center;margin:0 0 16px;min-height:18px}
+.btn{display:block;width:100%;border:0;border-radius:14px;padding:14px;font-weight:600;background:var(--tx);color:#fff;cursor:pointer;margin-top:10px}
+.btn.on{background:linear-gradient(140deg,var(--g1),var(--g2))}.btn.off{background:linear-gradient(140deg,var(--r1),var(--r2))}
+.btn.ghost{background:var(--ln);color:var(--tx)}
+label{display:block;font-size:12px;color:var(--mu2);margin:12px 0 6px}
+input,select{width:100%;border:1px solid #e5e7eb;border-radius:12px;padding:11px;background:#fff;outline:none;min-width:0}
+input:focus,select:focus{border-color:var(--mu)}
+input[type=checkbox]{width:auto;margin:0 8px 0 0;vertical-align:-2px}
+.chk{color:var(--tx);font-size:14px}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}.form .full{grid-column:1/-1}
+.sec{margin:28px 0 0;padding-top:18px;border-top:1px solid var(--ln);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--mu);text-align:center}
+.rcfg{border-top:1px solid var(--ln);margin-top:18px;padding-top:4px}
+.rcfg .btn{width:auto;padding:9px 14px;font-size:13px}
+.row{display:flex;gap:8px}.row .btn{flex:1}
+.ch{margin-top:20px}.chh{display:flex;justify-content:space-between;align-items:baseline}
+.chh small{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--mu)}
+.chh span{font-size:20px;font-weight:300;font-variant-numeric:tabular-nums}
+svg.c{width:100%;height:84px;display:block;margin-top:6px;overflow:visible}
+.chs{margin:4px 0 0;font-size:12px;color:var(--mu2);font-variant-numeric:tabular-nums}
+.xax{display:flex;justify-content:space-between;margin-top:16px;font-size:11px;color:var(--mu);font-variant-numeric:tabular-nums}
+.ev{display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--ln);font-size:14px}.ev:first-child{border:0}
+.ev time{flex:none;width:92px;color:var(--mu2);font-size:13px;font-variant-numeric:tabular-nums}
+.foot{display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:22px;font-size:12px;color:var(--mu);text-align:center}
+.foot a,.foot button{color:var(--mu2);background:none;border:0;padding:0;font-size:12px;text-decoration:underline;cursor:pointer}
+a{color:var(--mu2)}
+#msg{position:fixed;left:50%;bottom:calc(120px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--tx);color:#fff;padding:9px 16px;border-radius:99px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9;white-space:nowrap}
+#msg.show{opacity:1}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-pw" viewBox="0 0 24 24"><path d="M12 3v8M6.3 6.3a8 8 0 1 0 11.4 0"/></symbol>
+<symbol id="i-hi" viewBox="0 0 24 24"><path d="M3 20h18M5 16l4-5 4 3 6-8"/></symbol>
+<symbol id="i-ev" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r=".8"/><circle cx="4" cy="12" r=".8"/><circle cx="4" cy="18" r=".8"/></symbol>
+<symbol id="i-cf" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
+</defs></svg>
+<main>
+<h1>LoadPilot</h1>
+<div class="stage">
+<div id="ring"><small>Batería</small><div id="soc">--</div><div id="flow">Conectando</div></div>
+<div class="stats">
+<div class="st"><small id="gridl">Red</small><span id="grid">–</span></div>
+<div class="st"><small>Consumo</small><span id="load">–</span></div>
+<div class="st" id="pvb" hidden><small>Solar</small><span id="pv">–</span></div>
 </div>
-<div class="card" id="alert" hidden></div>
+<div id="alert"></div>
+<div id="relays"></div>
+</div>
+<nav>
+<button onclick="openSheet('hi')"><i><svg class="ic"><use href="#i-hi"/></svg></i>Historial</button>
+<button onclick="openSheet('ev')"><i><svg class="ic"><use href="#i-ev"/></svg></i>Eventos</button>
+<button onclick="openSheet('cf')"><i><svg class="ic"><use href="#i-cf"/></svg></i>Ajustes</button>
+</nav>
+</main>
+<div id="ov" onclick="closeSheet()"></div>
 
-<div class="card"><h2>Relés</h2><div id="relays"></div></div>
+<section class="sh" id="sh-rl"><div class="grab"></div><h2 id="rlname"></h2><p class="sub" id="rlsub"></p>
+<button class="btn on" onclick="force('on')">Encender 2 h</button>
+<button class="btn off" onclick="force('off')">Apagar 2 h</button>
+<button class="btn ghost" onclick="force('release')">Volver a las reglas</button>
+</section>
 
-<div class="card"><h2>Últimas 24 h</h2>
-<svg id="chart" viewBox="0 0 600 220" role="img" aria-label="SOC y consumo de las últimas 24 horas"></svg>
-<div class="small"><span style="color:var(--soc)">━ SOC (%)</span> · <span style="color:var(--load)">━ consumo (W)</span> · <a href="api/history">descargar CSV</a></div></div>
+<section class="sh" id="sh-hi"><div class="grab"></div><h2>Últimas 24 h</h2><p class="sub" id="hisub"></p>
+<div class="ch"><div class="chh"><small>Red</small><span id="v-grid"></span></div><svg class="c" id="c-grid" viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Red y frecuencia"></svg><p class="chs" id="s-grid"></p></div>
+<div class="ch" id="b-pv"><div class="chh"><small>Solar</small><span id="v-pv"></span></div><svg class="c" id="c-pv" viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Potencia solar"></svg><p class="chs" id="s-pv"></p></div>
+<div class="ch"><div class="chh"><small>Batería</small><span id="v-soc"></span></div><svg class="c" id="c-soc" viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Nivel de batería"></svg><p class="chs" id="s-soc"></p></div>
+<div class="ch"><div class="chh"><small>Salida</small><span id="v-load"></span></div><svg class="c" id="c-load" viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Potencia de salida"></svg><p class="chs" id="s-load"></p></div>
+<div class="xax"><span id="x0"></span><span id="x1"></span><span>ahora</span></div>
+<p class="sub" style="margin-top:14px"><a href="api/history">Descargar CSV</a></p>
+</section>
 
-<div class="card"><h2>Eventos</h2><table id="events"></table><div class="small"><a href="api/events">descargar CSV</a></div></div>
+<section class="sh" id="sh-ev"><div class="grab"></div><h2>Eventos</h2><p class="sub"><a href="api/events">Descargar CSV</a></p>
+<div id="events"></div>
+</section>
 
-<div class="card"><h2>Configuración</h2>
-<label class="row" style="color:var(--fg)"><input type="checkbox" id="c-dry" style="width:auto"> Modo observación (decide pero no ordena a los relés)</label>
+<section class="sh" id="sh-cf"><div class="grab"></div><h2>Ajustes</h2><p class="sub">Al guardar, el maestro se reinicia</p>
+<label class="chk"><input type="checkbox" id="c-dry">Modo observación (decide pero no ordena a los relés)</label>
 <div class="form">
 <div><label>Batería (Ah)</label><input id="c-ah" type="number" min="10" max="2000"></div>
 <div><label>SOC crítico (%)</label><input id="c-crit" type="number" min="0" max="90"></div>
-<div><label>Potencia máx. (W)</label><input id="c-maxw" type="number" min="100"></div>
+<div class="full"><label>Potencia máxima (W)</label><input id="c-maxw" type="number" min="100"></div>
 </div>
 <div id="c-relays"></div>
-<div class="row" style="margin-top:10px"><button class="sec" id="c-add">Añadir relé</button><button id="c-save">Guardar y reiniciar</button></div>
+<button class="btn ghost" id="c-add">Añadir relé</button>
+<button class="btn" id="c-save">Guardar</button>
+<p class="sec">Conexión</p>
+<div class="form">
+<div class="full"><label>Wi-Fi: nombre</label><input id="n-ssid" maxlength="32" autocomplete="off"></div>
+<div class="full"><label>Wi-Fi: contraseña</label><input id="n-wpass" type="password" maxlength="63" autocomplete="new-password"></div>
+<div class="full"><label>Telegram: token del bot</label><input id="n-tok" type="password" maxlength="63" autocomplete="off"></div>
+<div class="full"><label>Telegram: chats autorizados (separados por comas)</label><input id="n-chats" maxlength="95" inputmode="numeric" autocomplete="off"></div>
+<div class="full"><label>Contraseña de los relés (admin del SmartRele)</label><input id="n-rpass" type="password" maxlength="32" autocomplete="new-password"></div>
 </div>
+<button class="btn" id="n-save">Guardar conexión</button>
+<div class="foot"><span id="meta"></span>
+<span><a href="log">Registro</a> · <a href="update">Actualizar firmware</a><span id="settime" hidden> · <button>Usar la hora de este móvil</button></span></span></div>
+</section>
 
-<div class="card"><h2>Mantenimiento</h2><div class="row">
-<button class="sec" id="settime" hidden>Usar la hora de este móvil</button>
-<a href="log">Registro</a> · <a href="update">Actualizar firmware</a></div></div>
-</main><div id="msg"></div>
+<section class="sh" id="sh-in"><div class="grab"></div><h2>Acceso</h2><p class="sub">Contraseña del maestro</p>
+<form id="login"><input type="password" id="pw" autocomplete="current-password"><button class="btn">Entrar</button></form>
+</section>
+<div id="msg" role="status"></div>
 <script>
 const $=id=>document.getElementById(id);
 const TPL={essential:'Esencial con racionamiento',solar:'Excedente solar',gridOnly:'Solo con red',schedule:'Horario',fixed:'Fijo'};
-function toast(t){const m=$('msg');m.textContent=t;m.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>m.style.display='none',4000)}
-function needLogin(){$('login').hidden=false;$('pw').focus()}
+let st=null,sel=-1;
+function toast(t){const m=$('msg');m.textContent=t;m.classList.add('show');clearTimeout(m._t);m._t=setTimeout(()=>m.classList.remove('show'),2600)}
+function needLogin(){openSheet('in');$('pw').focus()}
 async function get(path){const r=await fetch(path,{cache:'no-store'});if(r.status===401){needLogin();throw new Error('login')}return r}
-async function post(path,obj,quiet){try{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)});const j=await r.json();if(r.status===401&&path!=='api/login')needLogin();if(!quiet||!r.ok)toast(j.msg||(r.ok?'Hecho':'Error'));return r.ok}catch(e){toast('Sin conexión con el maestro');return false}}
+async function post(path,obj,quiet){try{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)});const j=await r.json();if(r.status===401&&path!=='api/login')needLogin();if(!quiet||!r.ok)toast(j.msg||(r.ok?'Hecho':'Error'));return r.ok}catch(e){toast('Sin conexión');return false}}
 const n=(v,d=0)=>v==null?'–':Number(v).toFixed(d);
+function esc(t){return String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 function act(r){if(r.action==='cycle')return 'Rutina '+Math.round(r.onS/60)+'/'+Math.round(r.offS/60)+' min';if(r.action==='onfor')return 'Encendido '+Math.round(r.onS/60)+' min';return r.action==='on'?'Encendido':'Apagado'}
+function why(r){return r.reason+(r.rule?' '+r.rule:'')}
 async function status(){
- let s;try{s=await (await get('api/status')).json()}catch(e){if(e.message!=='login')$('meta').textContent='Sin conexión con el maestro';return}
- const i=s.inverter||{},soc=s.soc||{};
- $('mode').textContent=i.mode||'?';$('mode').className='badge '+(i.mode==='BYPASS'?'b-ok':i.mode==='BATERIA'?'b-warn':'b-bad');
- $('dry').hidden=!s.dryRun;
+ let s;try{s=await (await get('api/status')).json()}catch(e){if(e.message!=='login'){document.body.className='';$('flow').textContent='Sin conexión'}return}
+ st=s;const i=s.inverter||{},soc=s.soc||{},a=i.batA;
+ // Carga / descarga: ±1 A, la resolución del inversor; dentro de eso, en reposo
+ document.body.className=a>=1?'chg':a<=-1?'dis':'';
+ $('soc').innerHTML=soc.combined!=null?Math.round(soc.combined)+'<sup>%</sup>':'--';
+ $('flow').textContent=(a>=1?'Cargando · +':a<=-1?'Descargando · ':'En reposo · ')+n(a)+' A';
+ $('gridl').textContent=i.grid?'Con red':'Sin red';$('grid').textContent=i.grid?n(i.gridV)+' V':'–';
+ $('load').textContent=n(i.loadW)+' W';
+ $('pvb').hidden=!(i.pvW>1);$('pv').textContent=n(i.pvW)+' W';
+ const al=[];if(s.dryRun)al.push('Modo observación: no ordena a los relés');if(!s.inverterOk)al.push('El inversor no responde: los relés siguen con su última orden');if(s.batteryCritical)al.push('Batería crítica: cargas no esenciales apagadas');
+ $('alert').style.display=al.length?'block':'none';$('alert').textContent=al.join(' · ');
+ $('relays').innerHTML=(s.relays||[]).map((r,k)=>`<button class="rl" onclick="openRelay(${k})"><i class="${r.energized?'on':''}"><svg class="ic"><use href="#i-pw"/></svg></i>
+ <div><b>${esc(r.name)}${r.manual?'<span class="tag am">manual</span>':''}${r.reachable?'':'<span class="tag r">no responde</span>'}</b><span>${act(r)} · ${esc(why(r))}</span></div></button>`).join('');
  $('meta').textContent='v'+s.version+' · '+(s.time?new Date(s.time*1000).toLocaleString():'sin hora')+' · lecturas '+s.reads+' (fallidas '+s.fails+') · memoria '+s.heap+' B';
  $('settime').hidden=!!s.time;
- $('grid').textContent=i.grid?'Hay red':'Sin red';$('gridv').textContent=i.gridV!=null?n(i.gridV,0)+' V':'';
- $('soc').textContent=soc.combined!=null?n(soc.combined,0)+' %':'–';
- $('bat').textContent=n(i.batV,1)+' V · '+(i.batA>0?'+':'')+n(i.batA,0)+' A · tensión '+n(soc.voltage)+' % · inversor '+n(soc.inverter)+' %';
- $('load').textContent=n(i.loadW)+' W';$('loadva').textContent=n(i.loadVA)+' VA';
- $('pv').textContent=i.pvW!=null&&i.pvW>1?n(i.pvW)+' W':'–';$('temp').textContent='Inversor '+n(i.tempC)+' °C';
- const al=[];if(!s.inverterOk)al.push('El inversor no responde: los relés siguen con su última orden.');if(s.batteryCritical)al.push('Batería crítica: cargas no esenciales apagadas.');
- $('alert').hidden=!al.length;$('alert').textContent=al.join(' ');
- $('relays').innerHTML=(s.relays||[]).map((r,k)=>`<div class="relay"><b>${k+1}. ${esc(r.name)}</b>
- <span class="what">${act(r)} · <span class="small">${esc(r.reason)}${r.rule?' '+r.rule:''}</span></span>
- <span class="badge ${r.energized?'b-ok':''}">${r.energized?'con energía':'sin energía'}</span>
- ${r.manual?'<span class="badge b-warn">manual</span>':''}${r.reachable?'':'<span class="badge b-bad">no responde</span>'}
- <span class="row"><button onclick="force(${k},'on')">Encender 2 h</button><button onclick="force(${k},'off')">Apagar 2 h</button><button class="sec" onclick="force(${k},'release')">Liberar</button></span></div>`).join('')||'<div class="small">Sin relés configurados.</div>';
+ if(sel>=0)fillRelay();
 }
-function esc(t){return String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
-async function force(k,a){if(await post('api/force',{relay:k,action:a,minutes:120}))status()}
+function openRelay(k){sel=k;fillRelay();openSheet('rl')}
+function fillRelay(){const r=st&&st.relays[sel];if(!r)return;$('rlname').textContent=r.name;$('rlsub').textContent=act(r)+' · '+why(r)}
+async function force(a){if(await post('api/force',{relay:sel,action:a,minutes:120})){closeSheet();status()}}
+function openSheet(k){closeSheet();$('ov').classList.add('open');$('sh-'+k).classList.add('open');
+ if(k==='hi')chart();if(k==='ev')events();if(k==='cf'){loadCfg();loadNet()}}
+function closeSheet(){sel=-1;$('ov').classList.remove('open');document.querySelectorAll('.sh.open').forEach(s=>s.classList.remove('open'))}
+// Historial. Columnas del CSV: 0 t · 1 sin_hora · 2 fv_w · 3 carga_w · 6 red_v · 7 soc · 8 red · 13 red_hz
+// Las muestras "sin hora" llevan segundos desde el arranque: no se mezclan con las que tienen hora real.
+function points(rows){
+ const w=rows.filter(r=>r[1]==='0');
+ if(w.length>=2){const end=+w[w.length-1][0];return w.filter(r=>+r[0]>end-86400).map(r=>({t:+r[0],r,wall:true}))}
+ return rows.map((r,i)=>({t:i*60,r,wall:false}))  // sin hora real: una muestra por minuto
+}
+// Tramos continuos: un hueco de más de 3 min (el maestro apagado) corta la línea
+function segs(pts,val){const out=[];let cur=[],prev=null;
+ for(const p of pts){const v=val(p.r);if(v==null||(prev!=null&&p.t-prev>180)){if(cur.length)out.push(cur);cur=[]}if(v!=null)cur.push([p.t,v]);prev=p.t}
+ if(cur.length)out.push(cur);return out}
+function plot(id,pts,val,lo,hi,color,bands){
+ const W=600,H=100,t0=pts[0].t,t1=pts[pts.length-1].t,x=t=>+(W*(t-t0)/Math.max(60,t1-t0)).toFixed(1),
+  y=v=>(H-2-(H-4)*(Math.min(hi,Math.max(lo,v))-lo)/((hi-lo)||1)).toFixed(1);
+ let g=`<line x1="0" x2="${W}" y1="${H}" y2="${H}" stroke="#e5e7eb" vector-effect="non-scaling-stroke"/>`;
+ if(bands)for(const s of segs(pts,bands))g+=`<rect x="${x(s[0][0])}" y="0" width="${Math.max(1,x(s[s.length-1][0]+60)-x(s[0][0]))}" height="${H}" fill="${color}" opacity=".1"/>`;
+ for(const s of segs(pts,val)){if(s.length<2)continue;const d='M'+s.map(p=>x(p[0])+','+y(p[1])).join('L');
+  if(!bands)g+=`<path d="${d}L${x(s[s.length-1][0])},${H}L${x(s[0][0])},${H}Z" fill="${color}" opacity=".08"/>`;
+  g+=`<path d="${d}" fill="none" stroke="${color}" stroke-width="1.8" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`}
+ $(id).innerHTML=g}
+const hm=s=>{const m=Math.round(s/60);return (m>=60?Math.floor(m/60)+' h ':'')+(m%60)+' min'};
+const kwh=(pts,c)=>(pts.reduce((a,p)=>a+Math.max(0,+p.r[c]||0),0)/60000).toFixed(1);  // W·min → kWh
 async function chart(){
  let txt;try{txt=await (await get('api/history?last=1440')).text()}catch(e){return}
- const rows=txt.trim().split('\n').slice(1).map(l=>l.split(','));
- const svg=$('chart'),W=600,H=220,L=40,R=56,T=10,B=26;
- if(rows.length<2){svg.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle" class="lbl">Aún no hay historial</text>`;return}
- const soc=rows.map(r=>r[7]===''?null:+r[7]),load=rows.map(r=>+r[3]),maxW=Math.max(100,...load);
- const x=i=>L+(W-L-R)*i/(rows.length-1),ys=v=>T+(H-T-B)*(1-v/100),yl=v=>T+(H-T-B)*(1-v/maxW);
- const path=(arr,y)=>arr.map((v,i)=>v==null?'':`${x(i).toFixed(1)},${y(v).toFixed(1)}`).filter(Boolean).join(' ');
- let g='';for(const p of [0,25,50,75,100])g+=`<line class="axis" x1="${L}" x2="${W-R}" y1="${ys(p)}" y2="${ys(p)}"/><text class="lbl" x="${L-4}" y="${ys(p)+4}" text-anchor="end">${p}</text>`;
- g+=`<text class="lbl" x="${W-R+4}" y="${T+8}">${Math.round(maxW)} W</text><text class="lbl" x="${W-R+4}" y="${H-B}">0 W</text>`;
- const span=Math.round((+rows[rows.length-1][0]-+rows[0][0])/3600);
- g+=`<text class="lbl" x="${L}" y="${H-6}">hace ${span} h</text><text class="lbl" x="${W-R}" y="${H-6}" text-anchor="end">ahora</text>`;
- svg.innerHTML=g+`<polyline fill="none" stroke="var(--load)" stroke-width="1.5" points="${path(load,yl)}"/><polyline fill="none" stroke="var(--soc)" stroke-width="2" points="${path(soc,ys)}"/>`;
+ const rows=txt.trim().split('\n').slice(1).filter(Boolean).map(l=>l.split(','));
+ if(rows.length<2){$('hisub').textContent='Aún no hay historial';return}
+ const pts=points(rows),last=pts[pts.length-1].r,span=pts[pts.length-1].t-pts[0].t,G='#16a34a';
+ const clock=t=>new Date(t*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+ $('hisub').textContent=pts[0].wall?'':'El maestro aún no tiene hora: muestras en orden';
+ $('x0').textContent=pts[0].wall?clock(pts[0].t):'hace '+hm(span);$('x1').textContent=pts[0].wall?clock(pts[0].t+span/2):'';
+ // Red: franjas verdes = había luz; línea = frecuencia
+ const hz=r=>r[13]&&+r[13]>0?+r[13]:null,fr=pts.map(p=>hz(p.r)).filter(v=>v!=null);
+ plot('c-grid',pts,hz,fr.length?Math.min(...fr)-.3:59,fr.length?Math.max(...fr)+.3:61,G,r=>r[8]==='1'?1:null);
+ $('v-grid').textContent=last[8]==='1'?(hz(last)?hz(last).toFixed(1)+' Hz · ':'')+Math.round(+last[6])+' V':'Sin red';
+ const off=pts.filter(p=>p.r[8]==='0').length*60;
+ $('s-grid').textContent=(off?'Sin luz '+hm(off):'Con luz todo el tiempo')+(fr.length?' · '+Math.min(...fr).toFixed(1)+'–'+Math.max(...fr).toFixed(1)+' Hz':'');
+ // Solar, solo si hay paneles produciendo
+ const pvMax=Math.max(...pts.map(p=>+p.r[2]||0));$('b-pv').hidden=pvMax<=1;
+ if(pvMax>1){plot('c-pv',pts,r=>+r[2]||0,0,pvMax,'#d97706');$('v-pv').textContent=Math.round(+last[2]||0)+' W';$('s-pv').textContent='Máx. '+Math.round(pvMax)+' W · producido '+kwh(pts,2)+' kWh'}
+ // Batería
+ const sv=pts.map(p=>p.r[7]).filter(v=>v!=='').map(Number);
+ plot('c-soc',pts,r=>r[7]===''?null:+r[7],0,100,G);
+ $('v-soc').textContent=last[7]!==''?Math.round(+last[7])+' %':'–';
+ $('s-soc').textContent=sv.length?'Mín. '+Math.round(Math.min(...sv))+' % · máx. '+Math.round(Math.max(...sv))+' %':'';
+ // Salida
+ const ld=pts.map(p=>+p.r[3]||0);
+ plot('c-load',pts,r=>+r[3]||0,0,Math.max(100,...ld),'#6b7280');
+ $('v-load').textContent=Math.round(+last[3]||0)+' W';
+ $('s-load').textContent='Media '+Math.round(ld.reduce((a,b)=>a+b,0)/ld.length)+' W · máx. '+Math.round(Math.max(...ld))+' W · '+kwh(pts,3)+' kWh';
 }
 async function events(){
  let txt;try{txt=await (await get('api/events?last=30')).text()}catch(e){return}
- const rows=txt.trim().split('\n').slice(1).map(l=>l.split(',')).reverse();
- $('events').innerHTML=rows.map(r=>`<tr><td>${r[1]==='0'?new Date(r[0]*1000).toLocaleString([],{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'+'+Math.round(r[0]/60)+' min'}</td><td>${esc(r[2])}${r[2]==='cambio de rele'?' '+(+r[3]+1)+': '+({off:'apagado',on:'encendido',cycle:'rutina '+r[7]+'/'+r[8]+' min',onfor:'encendido '+r[7]+' min'}[r[6]]||esc(r[6]))+' ('+esc(r[4])+(r[5]>0?' '+r[5]:'')+')':''}</td></tr>`).join('')||'<tr><td class="small">Sin eventos</td></tr>';
+ const rows=txt.trim().split('\n').slice(1).filter(Boolean).map(l=>l.split(',')).reverse();
+ $('events').innerHTML=rows.map(r=>`<div class="ev"><time>${r[1]==='0'?new Date(r[0]*1000).toLocaleString([],{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'+'+Math.round(r[0]/60)+' min'}</time><span>${esc(r[2])}${r[2]==='cambio de rele'?' '+(+r[3]+1)+': '+({off:'apagado',on:'encendido',cycle:'rutina '+r[7]+'/'+r[8]+' min',onfor:'encendido '+r[7]+' min'}[r[6]]||esc(r[6]))+' ('+esc(r[4])+(r[5]>0?' '+r[5]:'')+')':''}</span></div>`).join('')||'<p class="sub">Sin eventos</p>';
 }
-// ---------- configuración ----------
+// ---------- ajustes ----------
 let cfg=null;
 const hhmm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'),mins=s=>{const[h,m]=s.split(':').map(Number);return h*60+(m||0)};
 function relayForm(r,k){
  const f=(lbl,key,val,type='number',ex='')=>`<div><label>${lbl}</label><input data-k="${key}" type="${type}" value="${val??''}" ${ex}></div>`;
  const t=r.template;let extra='';
- if(t==='essential')extra=f('Normal: encendido (min)','nOn',r.normal.on/60)+f('Normal: apagado (min)','nOff',r.normal.off/60)+f('SOC bajo (%)','socLow',r.socLow)+f('Austera: encendido (min)','aOn',r.austere.on/60)+f('Austera: apagado (min)','aOff',r.austere.off/60)+f('Histéresis (%)','hyst',r.hyst)+`<div style="grid-column:1/-1"><label class="row" style="color:var(--fg)"><input type="checkbox" data-k="offFirst" ${r.offFirst?'checked':''} style="width:auto"> Al irse la red, empezar por la fase apagada (p. ej. 3 h apagado, 1 h encendido)</label></div>`;
- if(t==='solar')extra=f('Excedente FV (W)','surplusW',r.surplusW)+f('SOC mínimo (%)','socMin',r.socMin)+f('Mínimo encendido (min)','minOn',r.minOnS/60);
+ if(t==='essential')extra=f('Con batería: encendido (min)','nOn',r.normal.on/60)+f('Con batería: apagado (min)','nOff',r.normal.off/60)+f('SOC bajo (%)','socLow',r.socLow)+f('Histéresis (%)','hyst',r.hyst)+f('SOC bajo: encendido (min)','aOn',r.austere.on/60)+f('SOC bajo: apagado (min)','aOff',r.austere.off/60)+`<div class="full"><label class="chk"><input type="checkbox" data-k="offFirst" ${r.offFirst?'checked':''}>Al irse la red, empezar por la fase apagada</label></div>`;
+ if(t==='solar')extra=f('Excedente solar (W)','surplusW',r.surplusW)+f('SOC mínimo (%)','socMin',r.socMin)+f('Mínimo encendido (min)','minOn',r.minOnS/60);
  if(t==='schedule')extra=f('Desde','start',hhmm(r.startMin),'time')+f('Hasta','end',hhmm(r.endMin),'time')+f('SOC mínimo (%)','socMin',r.socMin);
  if(t==='fixed')extra=`<div><label>Acción</label><select data-k="fixed"><option value="off" ${r.fixed.type==='off'?'selected':''}>Apagado</option><option value="on" ${r.fixed.type==='on'?'selected':''}>Encendido</option></select></div>`;
- return `<div class="rcfg" data-i="${k}"><div class="form">${f('Nombre','name',esc(r.name),'text','maxlength="15"')}${f('Relé (IP o nombre .local)','host',esc(r.host),'text')}
- <div><label>Plantilla</label><select data-k="template">${Object.entries(TPL).map(([v,l])=>`<option value="${v}" ${v===t?'selected':''}>${l}</option>`).join('')}</select></div>
- ${f('Consumo aprox. (W)','nominalW',r.nominalW)}${extra}</div><div class="row" style="margin-top:6px"><button class="sec" data-del>Quitar</button></div></div>`;
+ return `<div class="rcfg" data-i="${k}"><div class="form">${f('Nombre','name',esc(r.name),'text','maxlength="15"')}${f('Consumo aprox. (W)','nominalW',r.nominalW)}
+ <div class="full"><label>Relé (IP o nombre .local)</label><input data-k="host" type="text" value="${esc(r.host)}"></div>
+ <div class="full"><label>Comportamiento</label><select data-k="template">${Object.entries(TPL).map(([v,l])=>`<option value="${v}" ${v===t?'selected':''}>${l}</option>`).join('')}</select></div>
+ ${extra}</div><button class="btn ghost" data-del>Quitar este relé</button></div>`;
 }
 function defaults(t,old){return Object.assign({name:old.name,host:old.host,nominalW:old.nominalW||0,template:t},
  {essential:{normal:{type:'cycle',on:3600,off:10800},austere:{type:'cycle',on:3600,off:18000},socLow:40,hyst:5,offFirst:false},solar:{surplusW:800,socMin:60,minOnS:1200},
@@ -150,10 +277,24 @@ function renderCfg(){
  document.querySelectorAll('.rcfg [data-del]').forEach(b=>b.onclick=()=>{cfg=readForm();cfg.relays.splice(+b.closest('.rcfg').dataset.i,1);renderCfg()});
 }
 async function loadCfg(){try{cfg=await (await get('api/config')).json();cfg.relays=cfg.relays||[];renderCfg()}catch(e){}}
+// ---------- conexión: los secretos nunca llegan a la página; solo se envía lo que se cambia ----------
+let net=null;
+async function loadNet(){try{net=await (await get('api/net')).json()}catch(e){return}
+ $('n-ssid').value=net.ssid;$('n-chats').value=net.tgChats;
+ const ph=(id,set,none)=>{$(id).value='';$(id).placeholder=set?'Sin cambios':none};
+ ph('n-wpass',net.wifiPass,'Sin contraseña');ph('n-tok',net.tgToken,'Sin bot');ph('n-rpass',net.relayPass,'Sin contraseña')}
+$('n-save').onclick=async()=>{if(!net)return;
+ const b={},ssid=$('n-ssid').value.trim(),w=$('n-wpass').value,chats=$('n-chats').value.replace(/\s/g,'');
+ if(ssid!==net.ssid)b.ssid=ssid;if(w)b.wifiPass=w;if($('n-tok').value)b.tgToken=$('n-tok').value.trim();
+ if(chats!==net.tgChats)b.tgChats=chats;if($('n-rpass').value)b.relayPass=$('n-rpass').value;
+ if(!Object.keys(b).length)return toast('No hay cambios');
+ if(w&&w.length<8)return toast('La contraseña de la Wi-Fi necesita 8 caracteres o más');
+ if((b.ssid!=null||b.wifiPass)&&!confirm('El maestro se reiniciará y se conectará a «'+(ssid||'ninguna red')+'».'+(net.ap?' Si no lo consigue, entra a su Wi-Fi propia «'+net.ap+'» y abre http://192.168.4.1':'')))return;
+ if(await post('api/net',b)){closeSheet();toast('Guardado. Reiniciando…');setTimeout(()=>location.reload(),15000)}};
 $('c-add').onclick=()=>{cfg=readForm();if(cfg.relays.length>=8)return toast('Máximo 8 relés');cfg.relays.push(defaults('gridOnly',{name:'Rele '+(cfg.relays.length+1),host:''}));renderCfg()};
-$('c-save').onclick=async()=>{const c=readForm();if(await post('api/config',c)){toast('Guardada. El maestro se reinicia…');setTimeout(()=>location.reload(),12000)}};
-$('settime').onclick=()=>post('api/time',{epoch:Math.floor(Date.now()/1000)}).then(status);
-$('login').onsubmit=async e=>{e.preventDefault();if(await post('api/login',{pass:$('pw').value},true)){$('login').hidden=true;$('pw').value='';refreshAll()}};
-function refreshAll(){status();chart();events();loadCfg()}
-refreshAll();setInterval(status,5000);setInterval(()=>{chart();events()},60000);
+$('c-save').onclick=async()=>{const c=readForm();if(await post('api/config',c)){closeSheet();toast('Guardado. Reiniciando…');setTimeout(()=>location.reload(),12000)}};
+$('settime').querySelector('button').onclick=()=>post('api/time',{epoch:Math.floor(Date.now()/1000)}).then(status);
+$('login').onsubmit=async e=>{e.preventDefault();if(await post('api/login',{pass:$('pw').value},true)){closeSheet();$('pw').value='';status()}};
+document.onkeydown=e=>{if(e.key==='Escape')closeSheet()};
+status();setInterval(status,5000);
 </script></body></html>
