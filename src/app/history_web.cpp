@@ -337,8 +337,11 @@ void handleUploadChunk() {
     webFwAuth = LP_ADMIN_PASS[0] && hasSession();
     if (!webFwAuth) return;
     historyFlush();
+    // Con Telegram conectado quedan ~9 KB: la subida (búfer de 2 KB, sector de flash de 4 KB y los paquetes TCP
+    // que van llegando) se quedaba sin memoria y se atascaba. Se suelta el TLS; Telegram se reconecta después.
+    telegramDisconnect();
     webFw = new FwWriter();
-    LOG.printf("# OTA web: recibiendo %s\n", u.filename.c_str());
+    LOG.printf("# OTA web: recibiendo %s · heap %u\n", u.filename.c_str(), ESP.getFreeHeap());
   } else if (!webFw) {
     return;
   } else if (u.status == UPLOAD_FILE_WRITE) {

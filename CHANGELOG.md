@@ -2,7 +2,7 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones [SemVer](https://semver.org/lang/es/).
 
-## [Sin publicar] · 0.2.5
+## [Sin publicar] · 0.2.6
 ### Añadido
 - Web más simple con el estilo del SmartRele: una batería que se llena con el nivel (verde al cargar, rojo al
   descargar), relés en filas y hojas para Historial y Ajustes (Eventos dentro de Ajustes).
@@ -22,6 +22,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
   placa (igual que Telegram).
 - Telegram envía la dirección de la web al conectarse y en `/estado`.
 ### Corregido
+- Actualizar desde la web se quedaba a medias: con Telegram conectado no quedaba memoria para la subida.
+  Ahora se suelta Telegram al empezar (se reconecta solo) y la página dice "Instalando…" y espera la versión nueva.
 - La gráfica de 24 h mostraba un número de horas inmenso al mezclar muestras con y sin hora real.
 
 ## 0.2.1 · 26/11/2026

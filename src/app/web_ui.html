@@ -377,11 +377,16 @@ $('upgo').onclick=()=>{const f=$('upin').files[0];if(!f)return toast('Elige el f
  if(!confirm('¿Instalar '+f.name+'? El maestro se reiniciará.'))return;
  const x=new XMLHttpRequest(),fd=new FormData();fd.append('fw',f,f.name);
  $('upgo').disabled=true;$('upbar').style.visibility='visible';
- x.upload.onprogress=e=>{if(e.lengthComputable)$('upfill').style.width=(100*e.loaded/e.total)+'%'};
+ x.upload.onprogress=e=>{if(e.lengthComputable){$('upfill').style.width=(100*e.loaded/e.total)+'%';
+  if(e.loaded>=e.total)$('upsub').textContent='Instalando y comprobando… (hasta 1 min)'}};
+ x.timeout=180000;x.ontimeout=()=>toast('El maestro no respondió: revisa la versión al recargar');
  x.onloadend=()=>{$('upgo').disabled=false;let j={};try{j=JSON.parse(x.responseText)}catch(e){}
   if(x.status===401)return needLogin();
   if(x.status!==200){$('upbar').style.visibility='hidden';$('upfill').style.width=0;return toast(j.msg||'Sin conexión')}
-  toast(j.msg||'Instalado');$('upsub').textContent='Instalado. Reiniciando… la página se recargará sola';setTimeout(()=>location.reload(),20000)};
+  toast(j.msg||'Instalado');$('upsub').textContent='Instalado. Reiniciando… la página se recargará sola';
+  const old=st&&st.version,t0=Date.now();  // espera a que el maestro vuelva con otra versión (o 90 s)
+  const wait=async()=>{try{const v=(await (await fetch('api/status',{cache:'no-store'})).json()).version;if(v&&v!==old)return location.reload()}catch(e){}
+   if(Date.now()-t0>90000)return location.reload();setTimeout(wait,3000)};setTimeout(wait,8000)};
  x.open('POST','update');x.send(fd)};
 if(location.hash==='#update')setTimeout(()=>openSheet('up'),300);
 status();setInterval(status,5000);

@@ -114,6 +114,8 @@ bool telegramOpen() { return bot.isOpen(); }
 
 void telegramBegin() { bot.setChats(net.tgChats); }
 
+void telegramDisconnect() { bot.disconnect(); }
+
 void telegramText(const String& text) { bot.notify(text); }
 
 void telegramLoop() {
