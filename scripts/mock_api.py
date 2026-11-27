@@ -6,6 +6,7 @@ Sirve src/app/web_ui.html y respuestas de ejemplo (24 h de historial simulado). 
 básico y responden como el firmware; la validación completa la hace ConfigCodec en el maestro.
 """
 import json
+import re
 import math
 import pathlib
 import sys
@@ -17,7 +18,10 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONFIG = json.loads((ROOT / "data/config.json").read_text(encoding="utf-8"))
 FORCED = {}
 NET = {"ssid": "@casa", "wifiPass": "x" * 8, "tgToken": "1:x", "tgChats": "123456789", "relayPass": ""}
-PASSWORD, TOKEN = "prueba", "0123456789abcdef0123456789abcdef"
+# La misma contraseña que el maestro (LP_ADMIN_PASS de include/secrets.h); "prueba" si no hay secrets.h.
+_sec = ROOT / "include/secrets.h"
+_m = re.search(r'#define\s+LP_ADMIN_PASS\s+"([^"]*)"', _sec.read_text(encoding="utf-8")) if _sec.exists() else None
+PASSWORD, TOKEN = (_m and _m.group(1)) or "prueba", "0123456789abcdef0123456789abcdef"
 
 
 def GRID():  # alterna cada 15 s: con red cargando / en batería descargando
