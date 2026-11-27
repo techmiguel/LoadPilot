@@ -18,7 +18,7 @@ Cada una se marca con la fecha y la evidencia (captura de `/estado`, línea del 
 | V2 | Registros de red 4502 / 4503 | Con red: comparar con la pantalla del inversor | ◐ 4502 = 123 V coherente; falta 4503 y la pantalla |
 | V3 | Bits de red 4553 / 4554 | Registro: `# inversor: modo … estado 0x… 0x…` con y sin red | ✅ ver sumry.md; los bits de odya no aplican |
 | V4 | Valores de 4501 (modo) | Aviso "El inversor cambió de modo X → Y" en Telegram | ✅ 3 = batería, 4 = con red |
-| V5 | FV: 4504 / 4505 | Con sol: comparar con la pantalla | ☐ |
+| V5 | FV: 4504 / 4505 | Con sol: comparar con la pantalla | — No aplica: en casa no hay paneles. Se asume el mapa de odya; validar en una instalación con FV |
 | V6 | 4512 = VA, 4513 = W | Con una carga conocida (p. ej. un hervidor) | ☐ |
 | V7 | Rutina 3 h / 1 h en un apagón largo | Eventos: apagado → (3 h) → rutina 60/180 | ☐ |
 | V8 | Anulación manual 2 h | Cambiar el relé desde su web; ver "manual" y la vuelta a las reglas | ☐ |
@@ -55,7 +55,7 @@ Descarga `api/history` (CSV) desde la web y revisa:
 
 - [ ] 14 días sin reiniciar el maestro por fallo (los avisos de arranque solo por actualizaciones).
 - [ ] Ninguna intervención manual necesaria para que el relé haga lo esperado.
-- [ ] V1–V8 validadas (V9–V10 recomendables).
+- [ ] V1–V8 validadas, salvo V5 (sin paneles en casa); V9–V10 recomendables.
 - [ ] Lecturas fallidas < 1 % y memoria mínima > 6 KB en todo el periodo.
 - [ ] `docs/inverters/sumry.md` actualizado con lo validado.
 - [ ] Esta guía y [GUIA.md](GUIA.md) permiten repetir la instalación desde cero.
