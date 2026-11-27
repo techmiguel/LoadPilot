@@ -39,7 +39,10 @@ h1{font-size:22px;font-weight:600;letter-spacing:-.01em;margin:0}
 .rl i{flex:none;width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#e5e7eb;color:var(--mu2)}
 .rl i.on{background:linear-gradient(140deg,var(--g1),var(--g2));color:#fff}
 .rl svg{width:20px;height:20px}.rl b{display:block;font-weight:600}
-.rl span{display:block;font-size:13px;color:var(--mu2)}
+.rl>div{flex:1;min-width:0}.rl span{display:block;font-size:13px;color:var(--mu2)}
+.rl .now{font-size:14px;color:var(--tx);font-variant-numeric:tabular-nums}.rl .pr{font-size:12px;color:var(--mu)}
+.pg{height:3px;border-radius:2px;background:rgba(17,24,39,.06);margin:7px 0 5px;overflow:hidden}
+.pg i{display:block;height:100%;border-radius:2px;background:linear-gradient(90deg,var(--g1),var(--g2))}.pg.off i{background:linear-gradient(90deg,var(--r1),var(--r2));opacity:.6}
 .tag{font-size:12px;font-weight:600;margin-left:6px}.tag.am{color:var(--am)}.tag.r{color:var(--r1)}
 nav{display:flex;justify-content:center;gap:72px;width:100%}
 nav button{background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:12px;color:var(--mu2);cursor:pointer}
@@ -181,6 +184,25 @@ const n=(v,d=0)=>v==null?'–':Number(v).toFixed(d);
 function esc(t){return String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 function act(r){if(r.action==='cycle')return 'Rutina '+Math.round(r.onS/60)+'/'+Math.round(r.offS/60)+' min';if(r.action==='onfor')return 'Encendido '+Math.round(r.onS/60)+' min';return r.action==='on'?'Encendido':'Apagado'}
 function why(r){return r.reason+(r.rule?' '+r.rule:'')}
+// Qué está ejecutando cada relé: estado ahora, cuánto falta para el próximo cambio, avance de la etapa y protocolo.
+const cd=s=>s<60?'menos de 1 min':hm(Math.ceil(s/60)*60);
+function stage(r,grid){
+ const ph=r.phase,nx=r.next,rut=(on,off)=>'rutina '+hm(on)+' encendido / '+hm(off)+' apagado';
+ let on=r.energized,when='',prog=null,proto;
+ if(r.action==='cycle'&&ph){on=ph.on;when=(ph.on?'se apaga en ':'se enciende en ')+cd(ph.left);prog=1-ph.left/(ph.on?r.onS:r.offS)}
+ else if(r.action==='onfor'&&ph){when='se apaga en '+cd(ph.left);prog=1-ph.left/r.onS}
+ else if(nx){when=(nx.action==='off'?'se apaga en ':'se enciende en ')+cd(nx.in);if(nx.action==='cycle'&&nx.offS>=nx.in)prog=1-nx.in/nx.offS}
+ if(r.forcedLeft)proto='Forzado · vuelve a sus reglas en '+cd(r.forcedLeft);
+ else if(r.manual)proto='Cambiado a mano · se respeta '+(r.manualLeft?cd(r.manualLeft)+' más':'un rato');
+ else{const ctx=grid?'Con red':'Sin red';
+  if(r.action==='cycle')proto=ctx+' · '+rut(r.onS,r.offS);
+  else if(r.action==='onfor')proto=ctx+' · encendido '+hm(r.onS);
+  else if(r.action==='off'&&nx&&nx.action==='cycle')proto=ctx+' · primero apagado, después '+rut(nx.onS,nx.offS);
+  else if(r.action==='on')proto=ctx+(grid?' · encendido mientras haya luz':' · encendido');
+  else proto=ctx+' · apagado';
+  if(r.reason!=='regla'&&r.reason!=='forzado por el usuario')proto+=' ('+({'proteccion de bateria':'protección de batería','tiempo minimo encendido':'tiempo mínimo encendido',
+   'tiempo minimo apagado':'tiempo mínimo apagado','limite de potencia':'límite de potencia'}[r.reason]||r.reason)+')'}
+ return {now:(on?'Encendido':'Apagado')+(when?' · '+when:''),prog,on,proto}}
 async function status(){
  let s;try{s=await (await get('api/status')).json()}catch(e){if(e.message!=='login'){document.body.className='';$('flow').textContent='Sin conexión'}return}
  st=s;const i=s.inverter||{},soc=s.soc||{},a=i.batA;
@@ -194,14 +216,15 @@ async function status(){
  $('pvb').hidden=!s.solar;$('pv').textContent=n(i.pvW)+' W';
  const al=[];if(s.dryRun)al.push('Modo observación: no ordena a los relés');if(!s.inverterOk)al.push('El inversor no responde: los relés siguen con su última orden');if(s.batteryCritical)al.push('Batería crítica: cargas no esenciales apagadas');
  $('alert').style.display=al.length?'block':'none';$('alert').textContent=al.join(' · ');
- $('relays').innerHTML=(s.relays||[]).map((r,k)=>`<button class="rl" onclick="openRelay(${k})"><i class="${r.energized?'on':''}"><svg class="ic"><use href="#i-pw"/></svg></i>
- <div><b>${esc(r.name)}${r.manual?'<span class="tag am">manual</span>':''}${r.reachable?'':'<span class="tag r">no responde</span>'}</b><span>${act(r)} · ${esc(why(r))}</span></div></button>`).join('');
+ $('relays').innerHTML=(s.relays||[]).map((r,k)=>{const g=stage(r,i.grid);  // en una rutina, el icono sigue la fase
+  return `<button class="rl" onclick="openRelay(${k})"><i class="${g.on?'on':''}"><svg class="ic"><use href="#i-pw"/></svg></i>
+ <div><b>${esc(r.name)}${r.manual?'<span class="tag am">manual</span>':''}${r.reachable?'':'<span class="tag r">no responde</span>'}</b><span class="now">${g.now}</span>${g.prog!=null?`<div class="pg ${g.on?'':'off'}"><i style="width:${Math.round(Math.max(0,Math.min(1,g.prog))*100)}%"></i></div>`:''}<span class="pr">${esc(g.proto)}</span></div></button>`}).join('');
  $('meta').textContent='v'+s.version+' · '+(s.time?new Date(s.time*1000).toLocaleString():'sin hora')+' · lecturas '+s.reads+' (fallidas '+s.fails+') · memoria '+s.heap+' B';
  $('settime').hidden=!!s.time;
  if(sel>=0)fillRelay();
 }
 function openRelay(k){sel=k;fillRelay();openSheet('rl')}
-function fillRelay(){const r=st&&st.relays[sel];if(!r)return;$('rlname').textContent=r.name;$('rlsub').textContent=act(r)+' · '+why(r)}
+function fillRelay(){const r=st&&st.relays[sel];if(!r)return;$('rlname').textContent=r.name;const g=stage(r,st.inverter&&st.inverter.grid);$('rlsub').textContent=g.now+' · '+g.proto}
 async function force(a){if(await post('api/force',{relay:sel,action:a,minutes:120})){closeSheet();status()}}
 function openSheet(k){closeSheet();$('ov').classList.add('open');$('sh-'+k).classList.add('open');
  if(k==='up')$('upsub').textContent='Versión instalada: '+(st?st.version:'…');

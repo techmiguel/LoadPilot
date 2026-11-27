@@ -20,16 +20,27 @@ NET = {"ssid": "@casa", "wifiPass": "x" * 8, "tgToken": "1:x", "tgChats": "12345
 PASSWORD, TOKEN = "prueba", "0123456789abcdef0123456789abcdef"
 
 
+def GRID():  # alterna cada 15 s: con red cargando / en batería descargando
+    return int(time.time()) // 15 % 2 == 0
+
+
 def status():
     rel = []
     for i, r in enumerate(CONFIG["relays"]):
         if i in FORCED:
             a, reason, rule = {"action": FORCED[i]}, "forzado por el usuario", None
+        elif GRID():
+            a, reason, rule = {"action": "on"}, "regla", 1
+        elif int(time.time()) // 30 % 2:  # sin red: alterna entre la espera inicial y la rutina en curso
+            a, reason, rule = {"action": "off", "next": {"rule": 4, "action": "cycle", "onS": 3600, "offS": 10800,
+                                                       "in": 7800 - int(time.time()) % 60}}, "regla", 5
         else:
-            a, reason, rule = {"action": "cycle", "onS": 3600, "offS": 10800}, "regla", 3
+            a, reason, rule = {"action": "cycle", "onS": 3600, "offS": 10800,
+                               "phase": {"on": True, "left": 1500 - int(time.time()) % 60}}, "regla", 4
+        energized = a["action"] != "off" and a.get("phase", {}).get("on", True)
         rel.append(dict(name=r["name"], reason=reason, rule=rule, manual=False, reachable=True,
-                        energized=a["action"] != "off", **a))
-    grid = int(time.time()) // 15 % 2 == 0  # alterna cada 15 s: con red cargando / en batería descargando
+                        energized=energized, **a))
+    grid = GRID()
     return {"version": "0.2.0-sim", "uptime": 120, "time": int(time.time()), "dryRun": CONFIG.get("dryRun", True), "solar": CONFIG.get("solar", False),
             "inverterOk": True, "batteryCritical": False, "reads": 720, "fails": 0, "heap": 24000,
             "inverter": {"mode": "BYPASS" if grid else "BATERIA", "grid": grid, "gridV": 124 if grid else 0, "pvW": None,
