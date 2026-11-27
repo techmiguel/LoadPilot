@@ -43,13 +43,18 @@ enum class Var : uint8_t {
 
 enum class Op : uint8_t { Lt, Gt, Is, InWindow };
 
+// holdS va tras var/op para que no haya relleno: 12 bytes en vez de 16 (hay 7×3 por relé en RAM). El constructor
+// mantiene el orden de siempre al escribirlas: {var, op, value, value2, holdS}.
 struct Condition {
   Var var = Var::Grid;
   Op op = Op::Is;
+  uint16_t holdS = 0;  // segundos que debe mantenerse el cambio antes de aceptarlo (en ambos sentidos)
   float value = 0;     // Lt/Gt: umbral · Is: 1 sí / 0 no · InWindow: inicio (min)
   float value2 = 0;    // Lt/Gt: histéresis (≥ 0) · InWindow: fin (min)
-  uint16_t holdS = 0;  // segundos que debe mantenerse el cambio antes de aceptarlo (en ambos sentidos)
+  Condition() = default;
+  constexpr Condition(Var v, Op o, float a, float b = 0, uint16_t h = 0) : var(v), op(o), holdS(h), value(a), value2(b) {}
 };
+static_assert(sizeof(Condition) == 12, "Condition: 12 bytes sin relleno");
 
 enum class ActionType : uint8_t { Off, On, Cycle, OnFor };
 
