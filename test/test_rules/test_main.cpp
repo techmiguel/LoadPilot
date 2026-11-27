@@ -176,6 +176,56 @@ void test_off_first_low_soc_uses_austere_off_phase() {
   assertAction(AUSTERE, rr.evaluate(cfg, state(false, 30), false, 5 * H));
 }
 
+// Sin red y SOC < 20 %: apagado hasta que vuelva la red o el SOC pase de 25 %.
+void test_battery_cut_rations_until_empty() {
+  RelayConfig cfg = templates::essentialRationing("Nevera", NORMAL, AUSTERE, 40, 5, false, 20);
+  RelayRules rr;
+  uint32_t t = 0;
+  rr.evaluate(cfg, state(false, 30), true, t);
+  assertAction(AUSTERE, rr.evaluate(cfg, state(false, 30), true, t += 61 * S));
+  rr.evaluate(cfg, state(false, 19), true, t += S);
+  Decision d = rr.evaluate(cfg, state(false, 19), true, t += 61 * S);
+  assertAction(Action::off(), d);
+  TEST_ASSERT_EQUAL(int(RuleStep::BatteryCut), int(cfg.rules[d.rule].step));
+  rr.evaluate(cfg, state(false, 23), false, t += S);  // dentro de la histéresis: sigue apagado
+  assertAction(Action::off(), rr.evaluate(cfg, state(false, 23), false, t += 2 * MIN));
+  rr.evaluate(cfg, state(true, 19), false, t += S);  // vuelve la luz: encendido aunque la batería esté baja
+  assertAction(Action::on(), rr.evaluate(cfg, state(true, 19), false, t += 31 * S));
+}
+
+// Horario de noche 19:00-07:00: sin red encendido mientras el SOC pase de 30 %; luego la rutina; el corte manda.
+void test_night_schedule_keeps_on_above_soc() {
+  templates::RationSchedule night{templates::SchedMode::On, 19 * 60, 7 * 60, 30};
+  RelayConfig cfg = templates::essentialRationing("Nevera", NORMAL, AUSTERE, 40, 5, true, 20, night);
+  TEST_ASSERT_EQUAL(7, cfg.nRules);
+  RelayRules rr;
+  uint32_t t = 0;
+  rr.evaluate(cfg, state(false, 60, 0, 300, 23 * 60), true, t);
+  Decision d = rr.evaluate(cfg, state(false, 60, 0, 300, 23 * 60), true, t += 31 * S);
+  assertAction(Action::on(), d);
+  TEST_ASSERT_EQUAL(int(RuleStep::Schedule), int(cfg.rules[d.rule].step));
+  // De día, fuera de la franja: deja de mandar el horario (empieza la fase apagada de "primero apagado")
+  assertAction(Action::off(), rr.evaluate(cfg, state(false, 60, 0, 300, 8 * 60), true, t += S));
+  // De noche con SOC 28 %: ya no se mantiene encendido
+  rr.evaluate(cfg, state(false, 28, 0, 300, 23 * 60), true, t += S);
+  d = rr.evaluate(cfg, state(false, 28, 0, 300, 23 * 60), true, t += 61 * S);
+  TEST_ASSERT_NOT_EQUAL(int(RuleStep::Schedule), int(cfg.rules[d.rule].step));
+  // Sin hora conocida el horario no aplica
+  RelayRules r2;
+  r2.evaluate(cfg, state(false, 60), true, 0);
+  d = r2.evaluate(cfg, state(false, 60), true, 31 * S);
+  TEST_ASSERT_TRUE(d.rule < 0 || cfg.rules[d.rule].step != RuleStep::Schedule);
+}
+
+void test_schedule_off_mode() {
+  templates::RationSchedule quiet{templates::SchedMode::Off, 1 * 60, 5 * 60, 30};
+  RelayConfig cfg = templates::essentialRationing("Bomba", NORMAL, AUSTERE, 40, 5, false, 0, quiet);
+  RelayRules rr;
+  rr.evaluate(cfg, state(false, 90, 0, 300, 2 * 60), true, 0);
+  assertAction(Action::off(), rr.evaluate(cfg, state(false, 90, 0, 300, 2 * 60), true, 31 * S));
+  assertAction(NORMAL, rr.evaluate(cfg, state(false, 90, 0, 300, 6 * 60), true, 32 * S));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_fridge_scenario);
@@ -190,5 +240,8 @@ int main(int, char**) {
   RUN_TEST(test_off_first_starts_off_then_cycles);
   RUN_TEST(test_off_first_after_restart_mid_outage_waits_full_off_phase);
   RUN_TEST(test_off_first_low_soc_uses_austere_off_phase);
+  RUN_TEST(test_battery_cut_rations_until_empty);
+  RUN_TEST(test_night_schedule_keeps_on_above_soc);
+  RUN_TEST(test_schedule_off_mode);
   return UNITY_END();
 }

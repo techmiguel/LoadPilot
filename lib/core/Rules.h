@@ -11,7 +11,7 @@
 #define LP_MAX_RELAYS 8
 #endif
 constexpr uint8_t MAX_RELAYS = LP_MAX_RELAYS;
-constexpr uint8_t MAX_RULES = 6;       // por relé
+constexpr uint8_t MAX_RULES = 7;       // por relé (el racionamiento con corte, horario y "primero apagado" usa 7)
 constexpr uint8_t MAX_CONDITIONS = 3;  // por regla (se combinan con Y)
 constexpr uint16_t SHORT_HOLD_S = 300;  // confirmaciones de hasta 5 min: filtran parpadeos; más largas miden duraciones
 
@@ -65,9 +65,13 @@ struct Action {
   static Action onFor(uint32_t s) { return {ActionType::OnFor, s, 0}; }
 };
 
+// Para decir en la web qué paso del comportamiento manda (cabe en el relleno tras nCond: no gasta RAM).
+enum class RuleStep : uint8_t { None, BatteryCut, Schedule };
+
 struct Rule {
   Condition cond[MAX_CONDITIONS];
   uint8_t nCond = 0;
+  RuleStep step = RuleStep::None;
   Action action;
 };
 
