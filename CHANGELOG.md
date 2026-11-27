@@ -2,7 +2,7 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones [SemVer](https://semver.org/lang/es/).
 
-## [Sin publicar] · 0.2.6
+## 0.2.6 · 26/11/2026
 ### Añadido
 - Web más simple con el estilo del SmartRele: una batería que se llena con el nivel (verde al cargar, rojo al
   descargar), relés en filas y hojas para Historial y Ajustes (Eventos dentro de Ajustes).
