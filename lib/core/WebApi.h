@@ -21,6 +21,7 @@ struct RelayView {
   Action nextAction;
   uint32_t nextInS = 0;
   uint32_t forcedLeftS = 0, manualLeftS = 0;
+  RuleStep step = RuleStep::None;  // paso del comportamiento que manda
 };
 
 struct StatusView {

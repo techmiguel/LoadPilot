@@ -200,6 +200,8 @@ function stage(r,grid){
   else if(r.action==='off'&&nx&&nx.action==='cycle')proto=ctx+' · primero apagado, después '+rut(nx.onS,nx.offS);
   else if(r.action==='on')proto=ctx+(grid?' · encendido mientras haya luz':' · encendido');
   else proto=ctx+' · apagado';
+  if(r.reason==='regla'&&r.step==='bateria')proto=ctx+' · apagado por batería baja';
+  if(r.reason==='regla'&&r.step==='horario')proto=ctx+' · horario: '+(r.action==='on'?'encendido':'apagado');
   if(r.reason!=='regla'&&r.reason!=='forzado por el usuario')proto+=' ('+({'proteccion de bateria':'protección de batería','tiempo minimo encendido':'tiempo mínimo encendido',
    'tiempo minimo apagado':'tiempo mínimo apagado','limite de potencia':'límite de potencia'}[r.reason]||r.reason)+')'}
  return {now:(on?'Encendido':'Apagado')+(when?' · '+when:''),prog,on,proto}}
@@ -325,7 +327,10 @@ const hhmm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart
 function relayForm(r,k){
  const f=(lbl,key,val,type='number',ex='')=>`<div><label>${lbl}</label><input data-k="${key}" type="${type}" value="${val??''}" ${ex}></div>`;
  const t=r.template;let extra='';
- if(t==='essential')extra=f('Con batería: encendido (min)','nOn',r.normal.on/60)+f('Con batería: apagado (min)','nOff',r.normal.off/60)+f('SOC bajo (%)','socLow',r.socLow)+f('Histéresis (%)','hyst',r.hyst)+f('SOC bajo: encendido (min)','aOn',r.austere.on/60)+f('SOC bajo: apagado (min)','aOff',r.austere.off/60)+`<div class="full"><label class="chk"><input type="checkbox" data-k="offFirst" ${r.offFirst?'checked':''}>Al irse la red, empezar por la fase apagada</label></div>`;
+ if(t==='essential')extra=f('Con batería: encendido (min)','nOn',r.normal.on/60)+f('Con batería: apagado (min)','nOff',r.normal.off/60)+f('SOC bajo (%)','socLow',r.socLow)+f('Histéresis (%)','hyst',r.hyst)+f('SOC bajo: encendido (min)','aOn',r.austere.on/60)+f('SOC bajo: apagado (min)','aOff',r.austere.off/60)+`<div class="full"><label class="chk"><input type="checkbox" data-k="offFirst" ${r.offFirst?'checked':''}>Al irse la red, empezar por la fase apagada</label></div>`
+  +f('Corte sin red (%, 0 = no)','socOff',r.socOff||0)
+  +`<div class="full"><label>Horario sin red</label><select data-k="sched">${[['','Sin horario'],['on','Encender en el horario'],['off','Apagar en el horario']].map(([v,l])=>`<option value="${v}" ${(r.sched||'')===v?'selected':''}>${l}</option>`).join('')}</select></div>`
+  +(r.sched?f('Desde','start',hhmm(r.startMin??1140),'time')+f('Hasta','end',hhmm(r.endMin??420),'time')+(r.sched==='on'?f('Mientras el SOC pase de (%)','socMin',r.socMin??30):''):'');
  if(t==='solar')extra=f('Excedente solar (W)','surplusW',r.surplusW)+f('SOC mínimo (%)','socMin',r.socMin)+f('Mínimo encendido (min)','minOn',r.minOnS/60);
  if(t==='schedule')extra=f('Desde','start',hhmm(r.startMin),'time')+f('Hasta','end',hhmm(r.endMin),'time')+f('SOC mínimo (%)','socMin',r.socMin);
  if(t==='fixed')extra=`<div><label>Acción</label><select data-k="fixed"><option value="off" ${r.fixed.type==='off'?'selected':''}>Apagado</option><option value="on" ${r.fixed.type==='on'?'selected':''}>Encendido</option></select></div>`;
@@ -335,7 +340,7 @@ function relayForm(r,k){
  ${extra}</div><button class="btn ghost" data-del>Quitar este relé</button></div>`;
 }
 function defaults(t,old){return Object.assign({name:old.name,host:old.host,nominalW:old.nominalW||0,template:t},
- {essential:{normal:{type:'cycle',on:3600,off:10800},austere:{type:'cycle',on:3600,off:18000},socLow:40,hyst:5,offFirst:false},solar:{surplusW:800,socMin:60,minOnS:1200},
+ {essential:{normal:{type:'cycle',on:3600,off:10800},austere:{type:'cycle',on:3600,off:18000},socLow:40,hyst:5,offFirst:false,socOff:20},solar:{surplusW:800,socMin:60,minOnS:1200},
   schedule:{startMin:1140,endMin:1380,socMin:50},fixed:{fixed:{type:'off'},essential:false},gridOnly:{}}[t])}
 function readForm(){
  const out=JSON.parse(JSON.stringify(cfg));out.dryRun=$('c-dry').checked;out.solar=$('c-solar').checked;out.batteryAh=+$('c-ah').value;
@@ -343,7 +348,9 @@ function readForm(){
  out.relays=[...document.querySelectorAll('.rcfg')].map(div=>{const v=k=>{const e=div.querySelector(`[data-k="${k}"]`);return e?e.value:null};
   const r=cfg.relays[+div.dataset.i],t=v('template'),o=t===r.template?JSON.parse(JSON.stringify(r)):defaults(t,r);
   o.name=v('name');o.host=v('host');o.nominalW=+v('nominalW');o.template=t;
-  if(t===r.template){if(t==='essential'){o.normal={type:'cycle',on:v('nOn')*60,off:v('nOff')*60};o.austere={type:'cycle',on:v('aOn')*60,off:v('aOff')*60};o.socLow=+v('socLow');o.hyst=+v('hyst');o.offFirst=div.querySelector('[data-k="offFirst"]').checked}
+  if(t===r.template){if(t==='essential'){o.normal={type:'cycle',on:v('nOn')*60,off:v('nOff')*60};o.austere={type:'cycle',on:v('aOn')*60,off:v('aOff')*60};o.socLow=+v('socLow');o.hyst=+v('hyst');o.offFirst=div.querySelector('[data-k="offFirst"]').checked;
+    o.socOff=+v('socOff');const sc=v('sched');if(!sc){delete o.sched}else{o.sched=sc;
+    o.startMin=v('start')?mins(v('start')):(o.startMin??1140);o.endMin=v('end')?mins(v('end')):(o.endMin??420);o.socMin=v('socMin')!=null?+v('socMin'):(o.socMin??30)}}
    if(t==='solar'){o.surplusW=+v('surplusW');o.socMin=+v('socMin');o.minOnS=v('minOn')*60}
    if(t==='schedule'){o.startMin=mins(v('start'));o.endMin=mins(v('end'));o.socMin=+v('socMin')}
    if(t==='fixed')o.fixed={type:v('fixed')}}
@@ -353,7 +360,7 @@ function readForm(){
 function renderCfg(){
  $('c-dry').checked=cfg.dryRun;$('c-solar').checked=!!cfg.solar;$('c-ah').value=cfg.batteryAh;$('c-crit').value=cfg.safety.criticalSoc;$('c-maxw').value=cfg.safety.maxTotalW;
  $('c-relays').innerHTML=cfg.relays.map(relayForm).join('');
- document.querySelectorAll('.rcfg [data-k="template"]').forEach(s=>s.onchange=()=>{cfg=readForm();renderCfg()});
+ document.querySelectorAll('.rcfg [data-k="template"],.rcfg [data-k="sched"]').forEach(s=>s.onchange=()=>{cfg=readForm();renderCfg()});
  document.querySelectorAll('.rcfg [data-del]').forEach(b=>b.onclick=()=>{cfg=readForm();cfg.relays.splice(+b.closest('.rcfg').dataset.i,1);renderCfg()});
 }
 async function loadCfg(){try{cfg=await (await get('api/config')).json();cfg.relays=cfg.relays||[];renderCfg()}catch(e){}}

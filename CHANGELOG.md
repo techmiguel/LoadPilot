@@ -3,6 +3,10 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones [SemVer](https://semver.org/lang/es/).
 
 ## [Sin publicar] · 0.2.7
+### Añadido
+- Racionamiento: **corte sin red** (p. ej. 20 %: se apaga hasta que vuelva la red) y **horario sin red** (p. ej. de
+  19:00 a 07:00 encendido mientras el SOC no baje del 30 %, o apagado en una franja). La pantalla principal dice
+  cuál manda ("apagado por batería baja", "horario: encendido").
 ### Corregido
 - Historial: si no se puede descargar o dibujar, la hoja lo dice (antes se quedaba en blanco sin explicación).
 - Simulador (`scripts/mock_api.py`): usa la misma contraseña que el maestro (`LP_ADMIN_PASS` de `secrets.h`).

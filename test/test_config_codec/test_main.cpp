@@ -129,6 +129,24 @@ void test_off_first_round_trip_and_limit() {
   TEST_ASSERT_NOT_NULL(decode(tooLong, a, built));
 }
 
+void test_ration_cut_and_schedule_round_trip() {
+  const char* json = R"({"schema":1,"relays":[{"name":"Nevera","host":"h","template":"essential",
+    "normal":{"on":3600,"off":10800},"offFirst":true,"socOff":20,"sched":"on","startMin":1140,"endMin":420,"socMin":30}]})";
+  AppConfig a, b;
+  RelayConfig built[MAX_RELAYS];
+  TEST_ASSERT_NULL(decode(json, a, built));
+  TEST_ASSERT_EQUAL(7, built[0].nRules);
+  char buf[1024];
+  size_t n = encodeConfig(a, buf, sizeof buf);
+  TEST_ASSERT_NULL(decodeConfig(buf, n, b, built));
+  TEST_ASSERT_EQUAL_FLOAT(20, b.relays[0].socOff);
+  TEST_ASSERT_EQUAL(int(templates::SchedMode::On), int(b.relays[0].sched));
+  TEST_ASSERT_EQUAL(420, b.relays[0].endMin);
+  TEST_ASSERT_EQUAL_FLOAT(30, b.relays[0].socMin);
+  const char* bad = R"({"schema":1,"relays":[{"name":"R","host":"h","template":"essential","sched":"siempre"}]})";
+  TEST_ASSERT_NOT_NULL(decode(bad, a, built));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_decodes_home_config);
@@ -139,5 +157,6 @@ int main(int, char**) {
   RUN_TEST(test_accepts_web_ui_output);
   RUN_TEST(test_off_first_round_trip_and_limit);
   RUN_TEST(test_solar_round_trip);
+  RUN_TEST(test_ration_cut_and_schedule_round_trip);
   return UNITY_END();
 }

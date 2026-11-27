@@ -4,6 +4,7 @@
 #pragma once
 #include "Rules.h"
 #include "Safety.h"
+#include "Templates.h"
 
 constexpr uint8_t CONFIG_SCHEMA = 1;  // subir al cambiar el formato y añadir la migración en ConfigCodec
 
@@ -21,6 +22,8 @@ struct RelaySpec {
   Action normal = Action::cycle(3600, 10800), austere = Action::cycle(3600, 18000);
   float socLow = 40, hyst = 5;
   bool offFirst = false;  // al irse la red, empezar por la fase apagada
+  float socOff = 0;       // sin red y SOC por debajo: apagado (0 = sin corte)
+  templates::SchedMode sched = templates::SchedMode::None;  // horario sin red: usa startMin/endMin/socMin
   // Solar: excedente > surplusW y SOC > socMin, mínimo minOnS encendido · Schedule: franja si SOC > socMin
   float surplusW = 800, socMin = 60;
   uint32_t minOnS = 1200;

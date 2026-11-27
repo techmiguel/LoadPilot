@@ -154,6 +154,7 @@ void buildStatusView(StatusView& v) {
     if (!ctl->nextChange(i, now, rv.nextRule, rv.nextAction, rv.nextInS)) rv.nextRule = -1;
     rv.forcedLeftS = ctl->forcedLeftS(i, now);
     rv.manualLeftS = ctl->reconciler().manualLeftS(i, now);
+    if (rv.cmd.rule >= 0 && rv.cmd.rule < relayCfg[i].nRules) rv.step = relayCfg[i].rules[rv.cmd.rule].step;
   }
 }
 

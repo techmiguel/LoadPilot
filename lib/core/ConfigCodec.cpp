@@ -28,7 +28,9 @@ RelayConfig buildRelay(const RelaySpec& s) {
       c.defaultAction = s.fixed;
       c.essential = s.essential;
       break;
-    case Template::Essential: c = templates::essentialRationing(s.name, s.normal, s.austere, s.socLow, s.hyst, s.offFirst); break;
+    case Template::Essential: c = templates::essentialRationing(s.name, s.normal, s.austere, s.socLow, s.hyst, s.offFirst, s.socOff,
+                                                                   {s.sched, s.startMin, s.endMin, s.socMin});
+      break;
     case Template::Solar: c = templates::solarSurplus(s.name, s.nominalW, s.surplusW, s.socMin, s.minOnS); break;
     case Template::GridOnly: c = templates::gridOnly(s.name); break;
     case Template::Schedule: c = templates::scheduleIf(s.name, s.startMin, s.endMin, s.socMin); break;
@@ -118,6 +120,12 @@ const char* decodeConfig(const char* json, size_t len, AppConfig& out, RelayConf
     s.socLow = r["socLow"] | s.socLow;
     s.hyst = r["hyst"] | s.hyst;
     s.offFirst = r["offFirst"] | false;
+    s.socOff = r["socOff"] | 0.0f;
+    if (!(s.socOff >= 0 && s.socOff < 100)) return "rele: corte por bateria fuera de 0-99 %";
+    const char* sched = r["sched"] | "";
+    s.sched = !strcmp(sched, "on") ? templates::SchedMode::On : !strcmp(sched, "off") ? templates::SchedMode::Off
+                                                                                    : templates::SchedMode::None;
+    if (sched[0] && s.sched == templates::SchedMode::None) return "rele: horario desconocido";
     s.surplusW = r["surplusW"] | s.surplusW;
     s.socMin = r["socMin"] | s.socMin;
     s.minOnS = r["minOnS"] | s.minOnS;
@@ -163,6 +171,13 @@ size_t encodeConfig(const AppConfig& cfg, char* buf, size_t size) {
         r["socLow"] = s.socLow;
         r["hyst"] = s.hyst;
         r["offFirst"] = s.offFirst;
+        if (s.socOff > 0) r["socOff"] = s.socOff;
+        if (s.sched != templates::SchedMode::None) {
+          r["sched"] = s.sched == templates::SchedMode::On ? "on" : "off";
+          r["startMin"] = s.startMin;
+          r["endMin"] = s.endMin;
+          r["socMin"] = s.socMin;
+        }
         break;
       case Template::Solar:
         r["surplusW"] = s.surplusW;

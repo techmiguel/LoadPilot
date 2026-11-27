@@ -26,18 +26,45 @@ inline void add(RelayConfig& c, Action a, Condition c1, Condition c2) {
   c.rules[c.nRules - 1].cond[1] = c2;
   c.rules[c.nRules - 1].nCond = 2;
 }
+inline void add(RelayConfig& c, Action a, Condition c1, Condition c2, Condition c3) {
+  add(c, a, c1, c2);
+  c.rules[c.nRules - 1].cond[2] = c3;
+  c.rules[c.nRules - 1].nCond = 3;
+}
 }  // namespace detail
+
+// Horario dentro del racionamiento: sin red, en la franja [startMin, endMin) se enciende (si el SOC pasa de
+// socMin) o se apaga. Sin hora conocida no aplica.
+enum class SchedMode : uint8_t { None, On, Off };
+struct RationSchedule {
+  SchedMode mode = SchedMode::None;
+  uint16_t startMin = 19 * 60, endMin = 7 * 60;
+  float socMin = 30;
+};
 
 // Nevera: con red encendida; sin red rutina normal; sin red y SOC bajo, rutina más austera.
 // offFirst: al irse la red empieza APAGADO durante la fase de apagado de la rutina y después arranca la rutina
 // (SmartRele siempre empieza sus rutinas por la fase encendida). Ej.: 3 h apagado, 1 h encendido, 3 h apagado…
+// socOffPct > 0: sin red y SOC por debajo, apagado hasta que vuelva la red o el SOC suba socOff + histéresis.
+// Va antes que el horario: el corte por batería manda siempre.
 inline RelayConfig essentialRationing(const char* name, Action normal, Action austere, float socLowPct,
-                                      float hystPct = 5, bool offFirst = false) {
+                                      float hystPct = 5, bool offFirst = false, float socOffPct = 0,
+                                      RationSchedule sched = {}) {
   using namespace detail;
   RelayConfig c;
   detail::name(c, name);
   c.essential = true;
   add(c, Action::on(), grid(true));
+  if (socOffPct > 0) {
+    add(c, Action::off(), grid(false), socBelow(socOffPct, hystPct));
+    c.rules[c.nRules - 1].step = RuleStep::BatteryCut;
+  }
+  if (sched.mode != SchedMode::None) {
+    Condition win{Var::TimeOfDay, Op::InWindow, float(sched.startMin), float(sched.endMin), 0};
+    if (sched.mode == SchedMode::On) add(c, Action::on(), grid(false), win, socAbove(sched.socMin + hystPct, hystPct));  // se apaga al bajar de socMin
+    else add(c, Action::off(), grid(false), win);
+    c.rules[c.nRules - 1].step = RuleStep::Schedule;
+  }
   if (offFirst) {
     auto hold = [](uint32_t s) { return uint16_t(s > 65535 ? 65535 : s); };  // > 12 h lo rechaza la validación
     add(c, austere, grid(false, hold(austere.offS)), socBelow(socLowPct, hystPct));

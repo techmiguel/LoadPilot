@@ -11,7 +11,7 @@
 #define LP_MAX_RELAYS 8
 #endif
 constexpr uint8_t MAX_RELAYS = LP_MAX_RELAYS;
-constexpr uint8_t MAX_RULES = 6;       // por relé
+constexpr uint8_t MAX_RULES = 7;       // por relé (el racionamiento con corte, horario y "primero apagado" usa 7)
 constexpr uint8_t MAX_CONDITIONS = 3;  // por regla (se combinan con Y)
 constexpr uint16_t SHORT_HOLD_S = 300;  // confirmaciones de hasta 5 min: filtran parpadeos; más largas miden duraciones
 
@@ -43,13 +43,18 @@ enum class Var : uint8_t {
 
 enum class Op : uint8_t { Lt, Gt, Is, InWindow };
 
+// holdS va tras var/op para que no haya relleno: 12 bytes en vez de 16 (hay 7×3 por relé en RAM). El constructor
+// mantiene el orden de siempre al escribirlas: {var, op, value, value2, holdS}.
 struct Condition {
   Var var = Var::Grid;
   Op op = Op::Is;
+  uint16_t holdS = 0;  // segundos que debe mantenerse el cambio antes de aceptarlo (en ambos sentidos)
   float value = 0;     // Lt/Gt: umbral · Is: 1 sí / 0 no · InWindow: inicio (min)
   float value2 = 0;    // Lt/Gt: histéresis (≥ 0) · InWindow: fin (min)
-  uint16_t holdS = 0;  // segundos que debe mantenerse el cambio antes de aceptarlo (en ambos sentidos)
+  Condition() = default;
+  constexpr Condition(Var v, Op o, float a, float b = 0, uint16_t h = 0) : var(v), op(o), holdS(h), value(a), value2(b) {}
 };
+static_assert(sizeof(Condition) == 12, "Condition: 12 bytes sin relleno");
 
 enum class ActionType : uint8_t { Off, On, Cycle, OnFor };
 
@@ -65,9 +70,13 @@ struct Action {
   static Action onFor(uint32_t s) { return {ActionType::OnFor, s, 0}; }
 };
 
+// Para decir en la web qué paso del comportamiento manda (cabe en el relleno tras nCond: no gasta RAM).
+enum class RuleStep : uint8_t { None, BatteryCut, Schedule };
+
 struct Rule {
   Condition cond[MAX_CONDITIONS];
   uint8_t nCond = 0;
+  RuleStep step = RuleStep::None;
   Action action;
 };
 
