@@ -22,7 +22,7 @@ Cada una se marca con la fecha y la evidencia (captura de `/estado`, línea del 
 | V6 | 4512 = VA, 4513 = W | Con una carga conocida (p. ej. un hervidor) | ☐ |
 | V7 | Rutina 3 h / 1 h en un apagón largo | Eventos: apagado → (3 h) → rutina 60/180 | ☐ |
 | V8 | Anulación manual 2 h | Cambiar el relé desde su web; ver "manual" y la vuelta a las reglas | ☐ |
-| V9 | OTA por la web | Ajustes → Actualizar firmware: subir el `.bin` desde el móvil | ☐ |
+| V9 | OTA por la web | Ajustes → Actualizar firmware: subir el `.bin` desde el móvil | ✅ 26/11: funciona desde la 0.2.6 (antes se atascaba por falta de memoria con Telegram conectado) |
 | V10 | Contraseña en el SmartRele | Ponerla en el relé y en Ajustes → Conexión; el maestro sigue mandando (digest) | ☐ |
 
 ---
@@ -70,3 +70,4 @@ Descarga `api/history` (CSV) desde la web y revisa:
 | 25/11 | Petición: al irse la luz, 3 h apagado y 1 h encendido | Plantilla esencial "empezar por la fase apagada" |
 | 25/11 | Garantizar el encendido al volver la red | Detección doble (tensión + bits) y anulación de forzados/manuales al cambiar la red |
 | 26/11 01:31 | Volvió la luz: 4502 = 123 V, modo 3 → 4, relé ENCENDIDO a los 30 s; sin errores del relé | Segunda fuente de red: modo 4 (los bits de odya no aplican) |
+| 26/11 | La actualización por la web se quedaba a medias (por Telegram, bien) | Se suelta Telegram durante la subida (0.2.6); validado |
