@@ -75,7 +75,9 @@ que aparezca.
   dispositivos, instala el que corresponda (botón derecho → Propiedades → Detalles → Id. de hardware:
   `VID_1A86` = CH340, `VID_10C4` = CP210x, `VID_0403` = FTDI).
 - Si aparece como "Dispositivo de interfaz humana (HID)" y no como COM, el USB no sirve con este script:
-  anota el VID/PID y queda el RS485 para otro día.
+  queda el RS485 para otro día.
+- **Anota siempre el VID/PID**, funcione o no: decide si el ESP32-S3 podrá leer este USB directamente (como
+  anfitrión USB solo entiende CH34x, CP210x, FTDI y CDC-ACM estándar).
 
 **Para la instalación definitiva sí hará falta RS485**: el D1 Mini no puede ser anfitrión USB. Compra un
 módulo **MAX3485 a 3,3 V** (o uno TTL↔RS485 de dirección automática) y, si puedes, un adaptador USB-RS485
