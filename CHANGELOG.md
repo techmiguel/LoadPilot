@@ -2,6 +2,12 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones [SemVer](https://semver.org/lang/es/).
 
+## [Sin publicar]
+### Añadido
+- Racionamiento: **corte sin red** (p. ej. 20 %: se apaga hasta que vuelva la red) y **horario sin red** (p. ej. de
+  19:00 a 07:00 encendido mientras el SOC no baje del 30 %, o apagado en una franja). La pantalla principal dice
+  cuál manda ("apagado por batería baja", "horario: encendido").
+
 ## 0.2.6 · 26/11/2026
 ### Añadido
 - Web más simple con el estilo del SmartRele: una batería que se llena con el nivel (verde al cargar, rojo al

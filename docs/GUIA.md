@@ -104,7 +104,7 @@ Qué hay en la página:
 
 | Plantilla | Para | Comportamiento |
 |---|---|---|
-| **Esencial con racionamiento** | Nevera, router | Con red: encendido. Sin red: rutina normal; con SOC bajo, rutina austera. Opción **empezar por la fase apagada** (p. ej. 3 h apagado, 1 h encendido…) |
+| **Esencial con racionamiento** | Nevera, router | Con red: encendido. Sin red: rutina normal; con SOC bajo, rutina austera. Opción **empezar por la fase apagada** (p. ej. 3 h apagado, 1 h encendido…). **Corte sin red**: por debajo de ese SOC se apaga hasta que vuelva la red (o suba 5 % más). **Horario sin red**: en una franja se enciende mientras el SOC no baje del mínimo (o se apaga); el corte manda sobre el horario |
 | **Excedente solar** | Bomba, calentador | Solo si sobra FV y el SOC es alto; tiempo mínimo encendido |
 | **Solo con red** | Horno, lavadora | Encendido solo cuando hay red |
 | **Horario** | Luces de patio | En una franja horaria si el SOC lo permite |

@@ -74,6 +74,8 @@ size_t encodeStatus(const StatusView& v, char* buf, size_t size) {
     if (r.cmd.action.type == ActionType::Cycle) o["offS"] = r.cmd.action.offS;
     o["reason"] = toString(r.cmd.reason);
     if (r.cmd.rule >= 0) o["rule"] = r.cmd.rule + 1;  // numeradas desde 1 para las personas
+    if (r.step == RuleStep::BatteryCut) o["step"] = "bateria";
+    if (r.step == RuleStep::Schedule) o["step"] = "horario";
     o["manual"] = r.manual;
     o["reachable"] = r.reachable;
     o["energized"] = r.energized;
