@@ -67,6 +67,26 @@ void test_ring_wraps_and_keeps_newest() {
   TEST_ASSERT_FALSE(r.read(3, &e));
 }
 
+// readMany: varios registros de una vez, cortando al final del fichero cuando el anillo da la vuelta.
+void test_ring_read_many_across_wrap() {
+  MemFile f;
+  RecordRing r(f, sizeof(Event), 4);
+  TEST_ASSERT_TRUE(r.open());
+  for (uint32_t t = 1; t <= 6; t++) {  // quedan 3,4,5,6; en el fichero: [5,6,3,4]
+    Event e{};
+    e.t = t;
+    TEST_ASSERT_TRUE(r.append(&e, 1));
+  }
+  Event out[4];
+  TEST_ASSERT_EQUAL_UINT32(2, r.readMany(0, 4, out));  // 3,4 hasta el final del fichero
+  TEST_ASSERT_EQUAL_UINT32(3, out[0].t);
+  TEST_ASSERT_EQUAL_UINT32(4, out[1].t);
+  TEST_ASSERT_EQUAL_UINT32(2, r.readMany(2, 4, out));  // 5,6
+  TEST_ASSERT_EQUAL_UINT32(6, out[1].t);
+  TEST_ASSERT_EQUAL_UINT32(1, r.readMany(3, 9, out));
+  TEST_ASSERT_EQUAL_UINT32(0, r.readMany(4, 1, out));
+}
+
 void test_ring_survives_reopen_and_batches() {
   MemFile f;
   {
@@ -168,6 +188,7 @@ void test_wall_time_arrival_closes_minute() {
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_ring_wraps_and_keeps_newest);
+  RUN_TEST(test_ring_read_many_across_wrap);
   RUN_TEST(test_ring_survives_reopen_and_batches);
   RUN_TEST(test_ring_resets_on_foreign_or_corrupt_header);
   RUN_TEST(test_ring_reports_write_failure);

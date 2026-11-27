@@ -110,15 +110,19 @@ void streamCsv(RecordRing& ring, size_t (*header)(char*, size_t), size_t (*line)
   web.send(200, "text/csv; charset=utf-8", "");
   char buf[512];
   size_t used = header(buf, sizeof buf);
-  Rec r;
-  for (uint32_t i = from; i < count; i++) {
-    if (!ring.read(i, &r)) break;
-    if (sizeof buf - used < 160) {
-      web.sendContent(buf, used);
-      used = 0;
+  Rec recs[12];  // ≤ 240 B en la pila: una lectura de flash por cada 12 registros
+  for (uint32_t i = from; i < count;) {
+    uint32_t got = ring.readMany(i, 12, recs);
+    if (!got) break;
+    for (uint32_t k = 0; k < got; k++) {
+      if (sizeof buf - used < 160) {
+        web.sendContent(buf, used);
+        used = 0;
+      }
+      used += line(recs[k], buf + used, sizeof buf - used);
     }
-    used += line(r, buf + used, sizeof buf - used);
-    if ((i & 63) == 0) yield();
+    i += got;
+    yield();
   }
   if (used) web.sendContent(buf, used);
   web.sendContent("");  // fin de la respuesta por trozos

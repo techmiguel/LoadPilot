@@ -126,6 +126,14 @@ bool RecordRing::append(const void* recs, uint32_t n) {
   return writeHeader();
 }
 
+uint32_t RecordRing::readMany(uint32_t i, uint32_t n, void* recs) {
+  if (i >= count_) return 0;
+  if (n > count_ - i) n = count_ - i;
+  uint32_t idx = (head_ + cap_ - count_ + i) % cap_;
+  if (n > cap_ - idx) n = cap_ - idx;  // hasta el final del fichero; el resto, en la siguiente llamada
+  return f_.readAt(sizeof(Header) + idx * recSize_, recs, n * recSize_) ? n : 0;
+}
+
 bool RecordRing::read(uint32_t i, void* rec) {
   if (i >= count_) return false;
   uint32_t idx = (head_ + cap_ - count_ + i) % cap_;

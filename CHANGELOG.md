@@ -2,7 +2,12 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones [SemVer](https://semver.org/lang/es/).
 
-## [Sin publicar] · 0.2.7
+## [Sin publicar] · 0.2.8
+### Corregido
+- Historial: "Load failed" al abrirlo. El maestro abría el fichero de la flash una vez por muestra (1440 por
+  carga) y tardaba tanto que la conexión se cortaba; ahora lee 12 de una vez.
+
+## 0.2.7 · 27/11/2026
 ### Añadido
 - Racionamiento: **corte sin red** (p. ej. 20 %: se apaga hasta que vuelva la red) y **horario sin red** (p. ej. de
   19:00 a 07:00 encendido mientras el SOC no baje del 30 %, o apagado en una franja). La pantalla principal dice
