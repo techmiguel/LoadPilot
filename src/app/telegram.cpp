@@ -103,7 +103,7 @@ void view(const TgUpdate& u, uint8_t screen, int8_t relay = -1, bool on = false,
     snprintf(text.get(), TEXT, "MODO SEGURO: el firmware falló al arrancar. Envíame otro .bin para instalarlo.");
     kb->clear();
   } else if (screen == 0) {
-    tgHome(*v, text.get(), TEXT, *kb);
+    tgHome(*v, u.role, text.get(), TEXT, *kb);
   } else if (screen == 1) {
     tgRelay(*v, uint8_t(relay), u.role, text.get(), TEXT, *kb);
   } else {
@@ -258,6 +258,24 @@ void watchRelayOta() {
 
 // ---------------------------------------------------------------- botones y texto
 
+// Fuerza un relé y devuelve el texto para el usuario: qué pasa ya, o cuándo (si lo retiene su tiempo mínimo).
+String forceRelay(uint8_t i, bool on, uint32_t seconds) {
+  ctl->force(i, on ? Action::on() : Action::off(), seconds, millis());
+  historyEvent(EventType::ConfigChange, i);  // queda en el historial quién cambió qué
+  String name = relayCfg[i].name;
+  char d[24];
+  tgDuration(seconds, d, sizeof d);
+  String until = seconds >= TG_UNTIL_GRID_S ? String(F("hasta que cambie la red")) : String(F("durante ")) + d;
+  if (cfg.dryRun) return "👀 " + name + (on ? ": encender " : ": apagar ") + until + F(" (modo observación: no llega al relé)");
+  uint32_t wait = ctl->delayToS(i, on, millis());
+  if (wait) {
+    tgDuration(wait, d, sizeof d);
+    return "⏳ " + name + (on ? " se encenderá en " : " se apagará en ") + d +
+           F(" (tiempo mínimo para proteger el motor); luego sigue así ") + until;
+  }
+  return "✅ " + name + (on ? " encendido " : " apagado ") + until;
+}
+
 void onButton(const TgUpdate& u) {
   uint8_t n = ctl ? ctl->size() : 0;
   TgCallback c = parseCallback(u.cbData.c_str(), n);
@@ -277,20 +295,15 @@ void onButton(const TgUpdate& u) {
       return view(u, 2, c.relay, c.act == TgAct::AskOn);
     case TgAct::Force: {
       if (!ctl) break;
-      ctl->force(c.relay, c.on ? Action::on() : Action::off(), uint32_t(c.minutes) * 60, millis());
-      historyEvent(EventType::ConfigChange, c.relay);  // queda en el historial quién cambió qué
-      char d[24];
-      tgDuration(uint32_t(c.minutes) * 60, d, sizeof d);
-      String what = String(relayCfg[c.relay].name) + (c.on ? " encendido " : " apagado ") +
-                    (c.minutes >= TG_UNTIL_GRID_MIN ? String(F("hasta que cambie la red")) : String(d));
+      String what = forceRelay(c.relay, c.on, uint32_t(c.minutes) * 60);
       bot.answer(u.cbId, what);
-      return view(u, 1, c.relay, false, "✅ " + what + (cfg.dryRun ? " (modo observación: no llega al relé)" : ""));
+      return view(u, c.fromHome ? 0 : 1, c.relay, false, what);
     }
     case TgAct::Auto:
       if (!ctl) break;
       ctl->force(c.relay, Action::off(), 0, millis());  // libera el forzado y la anulación manual
       bot.answer(u.cbId, F("Vuelve a sus reglas"));
-      return view(u, 1, c.relay, false, String(F("🤖 ")) + relayCfg[c.relay].name + " vuelve a sus reglas");
+      return view(u, c.fromHome ? 0 : 1, c.relay, false, String(F("🤖 ")) + relayCfg[c.relay].name + " vuelve a sus reglas");
     case TgAct::FwMaster:
       bot.answer(u.cbId, F("Instalando"));
       bot.edit(u.chat, u.msgId, "⬆️ Instalando LoadPilot " + String(fw.version) + "…");
@@ -325,12 +338,11 @@ String onText(const TgUpdate& u) {
       if (!ctl) break;
       if (r.cmd == TgCmd::Release) {
         ctl->force(r.relay, Action::off(), 0, millis());
-        return String(names[r.relay]) + " vuelve a sus reglas.";
+        view(u, 0, -1, false, String(F("🤖 ")) + names[r.relay] + " vuelve a sus reglas");
+        return "";
       }
-      ctl->force(r.relay, r.action, r.durationS, millis());
-      historyEvent(EventType::ConfigChange, r.relay);
-      return String(names[r.relay]) + (r.action.type == ActionType::On ? " forzado a ENCENDIDO" : " forzado a APAGADO") +
-             " durante " + String(r.durationS / 60) + " min." + (cfg.dryRun ? " Modo observación: no se ordena al relé." : "");
+      view(u, 0, -1, false, forceRelay(r.relay, r.action.type != ActionType::Off, r.durationS));
+      return "";
     case TgCmd::Help:
       return String(telegramHelp()) + "\nTu rol: " + toString(u.role) + ".";
     case TgCmd::Status:

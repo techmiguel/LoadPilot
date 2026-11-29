@@ -2,7 +2,19 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones [SemVer](https://semver.org/lang/es/).
 
-## [Sin publicar] · 0.3.1
+## [Sin publicar] · 0.3.2
+### Cambiado
+- **Telegram más simple:** el Inicio tiene un botón de un toque por relé, "🟢 Encender …" o "⚫ Apagar …" (lo
+  contrario de lo que se ve), que queda así hasta que cambie la red (máx. 24 h); al lado, "🤖 Auto" si está forzado y
+  "⋯ Más" para los tiempos. En "Más": Encender ya / Apagar ya y, aparte, por un tiempo.
+- Órdenes en palabras, sin barra: `encender`, `apagar`, `auto` (con varios relés: `encender 1`, `apagar nevera`;
+  con tiempo: `encender 2h`). `/start` abre el menú.
+### Corregido
+- Encender justo después de apagar "no hacía nada": lo retenía el tiempo mínimo apagado de la plantilla (3 min,
+  protege el compresor) sin decirlo. Ahora el bot responde "⏳ Rele 1 se encenderá en 2 min 50 s…", el Inicio lo
+  muestra con su cuenta atrás y la web también; se enciende solo al cumplirse.
+
+## 0.3.1 · 29/11/2026
 ### Corregido
 - **La 0.3.0 se reiniciaba por el watchdog en el D1 Mini y acababa en modo seguro** (medido en placa: tras abrir la
   conexión con Telegram quedaban ~4,5 KB libres incluso en modo seguro). Se recupera memoria: ~3,2 KB de RAM fija

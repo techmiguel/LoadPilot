@@ -69,11 +69,35 @@ TgRequest parseTelegram(const char* text, const char* const* names, uint8_t n) {
   char* at = strchr(w, '@');  // "/estado@MiBot" en grupos
   if (at) *at = 0;
 
-  if (!strcmp(w, "/estado") || !strcmp(w, "/status")) {
-    r.cmd = TgCmd::Status;
+  auto is = [&](const char* a, const char* b = nullptr, const char* c = nullptr, const char* d = nullptr) {
+    return !strcmp(w, a) || (b && !strcmp(w, b)) || (c && !strcmp(w, c)) || (d && !strcmp(w, d));
+  };
+  // Órdenes en palabras, sin barra: "encender", "apagar nevera", "encender 2h", "auto". Con un solo relé no hace
+  // falta nombrarlo. Sin tiempo: hasta que cambie la red (máx. 24 h), como el botón directo.
+  bool on = is("encender", "/encender", "prender", "on"), off = is("apagar", "/apagar", "off");
+  if (on || off || is("auto", "/auto", "automatico", "automático")) {
+    r.cmd = on || off ? TgCmd::Force : TgCmd::Release;
+    r.action = on ? Action::on() : Action::off();
+    r.durationS = TG_UNTIL_GRID_S;
+    r.relay = n == 1 ? 0 : -1;
+    while (nextWord(p, w, sizeof w)) {
+      uint32_t d = parseDuration(w);
+      int8_t k = findRelay(w, names, n);
+      if (d && k < 0) r.durationS = d > 24 * 3600UL ? 24 * 3600UL : d;  // "2" es un relé si existe; "2h", un tiempo
+      else if (k >= 0) r.relay = k;
+      else {
+        r.error = "no entiendo esa palabra: di el rele (numero o nombre) y, si quieres, un tiempo (30m, 2h)";
+        return r;
+      }
+    }
+    if (r.relay < 0) r.error = "¿que rele? p. ej. \"encender 1\" o \"apagar nevera\"";
+    return r;
+  }
+  if (is("/estado", "/status", "/start", "/menu") || is("estado", "menu")) {
+    r.cmd = TgCmd::Status;  // el menú con botones
   } else if (!strcmp(w, "/actualizar")) {
     r.cmd = TgCmd::Update;
-  } else if (!strcmp(w, "/ayuda") || !strcmp(w, "/start") || !strcmp(w, "/help")) {
+  } else if (is("/ayuda", "/help", "ayuda")) {
     r.cmd = TgCmd::Help;
   } else if (!strcmp(w, "/forzar") || !strcmp(w, "/liberar")) {
     bool force = w[1] == 'f';
@@ -100,10 +124,11 @@ TgRequest parseTelegram(const char* text, const char* const* names, uint8_t n) {
 
 const char* telegramHelp() {
   return "LoadPilot\n"
-         "Usa los botones: envia cualquier mensaje (o /estado) para abrir el menu.\n"
-         "Tambien por texto:\n"
-         "/forzar <rele> on|off [tiempo] - p. ej. /forzar 1 on 2h (30m, 2h; por defecto 2 h)\n"
-         "/liberar <rele> - vuelve a sus reglas\n"
+         "Usa los botones: envia cualquier mensaje para abrir el menu.\n"
+         "O escribe:\n"
+         "encender / apagar - el rele (si hay varios: encender 1, apagar nevera), hasta que cambie la red\n"
+         "encender 2h / apagar 30m - durante un tiempo\n"
+         "auto - vuelve a sus reglas\n"
          "Firmware (admin): enviame el .bin y elige donde instalarlo (LoadPilot o reles)\n"
          "La proteccion de bateria sigue activa aunque fuerces un rele.";
 }

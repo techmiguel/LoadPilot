@@ -17,3 +17,8 @@ y quizá dejar que otras personas solo miren.
 
 **Consecuencias:** un botón pulsado trae el mensaje entero (~2 KB): se leen las actualizaciones de una en una y, si
 alguna no cabe, se salta en vez de quedarse atascado. Cada edición es una petición TLS (~0,5 s con el bucle parado).
+
+**Actualización (2026-11-29, 0.3.2):** a petición del usuario, aún más simple: en el Inicio, un botón de un toque por
+relé (lo contrario de lo que se ve, hasta que cambie la red) y órdenes en palabras (`encender`, `apagar`, `auto`).
+Cuando un tiempo mínimo retiene la orden, el bot dice cuánto falta en vez de callar.
+

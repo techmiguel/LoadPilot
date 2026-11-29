@@ -226,7 +226,7 @@ async function status(){
  if(sel>=0)fillRelay();
 }
 function openRelay(k){sel=k;fillRelay();openSheet('rl')}
-function fillRelay(){const r=st&&st.relays[sel];if(!r)return;$('rlname').textContent=r.name;const g=stage(r,st.inverter&&st.inverter.grid);$('rlsub').textContent=g.now+' · '+g.proto+(r.link?' · '+r.link:'')+(r.fw?' · SmartRele '+r.fw:'')}
+function fillRelay(){const r=st&&st.relays[sel];if(!r)return;$('rlname').textContent=r.name;const g=stage(r,st.inverter&&st.inverter.grid);$('rlsub').textContent=g.now+' · '+g.proto+(r.holdLeft?' · espera '+Math.ceil(r.holdLeft/60)+' min (tiempo mínimo)':'')+(r.link?' · '+r.link:'')+(r.fw?' · SmartRele '+r.fw:'')}
 async function force(a){if(await post('api/force',{relay:sel,action:a,minutes:120})){closeSheet();status()}}
 function openSheet(k){closeSheet();$('ov').classList.add('open');$('sh-'+k).classList.add('open');
  if(k==='up')$('upsub').textContent='Versión instalada: '+(st?st.version:'…');

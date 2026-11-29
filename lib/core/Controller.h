@@ -32,6 +32,12 @@ class Controller {
     rec_.clearManual(i);  // la orden explícita del usuario sustituye a una anulación manual en curso
   }
   bool isForced(uint8_t i) const { return i < n_ && forced_[i]; }
+  bool forcedOn(uint8_t i) const { return isForced(i) && forcedAction_[i].type != ActionType::Off; }
+  // Si ahora se pide encender (on=true) o apagar, cuántos segundos lo retienen los tiempos mínimos (0 = ya).
+  uint32_t delayToS(uint8_t i, bool on, uint32_t nowMs) const {
+    if (i >= n_ || safety_.approvedOn(i) == on) return 0;
+    return safety_.lockLeftS(i, cfgs_[i], nowMs);
+  }
   uint32_t forcedLeftS(uint8_t i, uint32_t nowMs) const {
     return isForced(i) && int32_t(forcedUntilMs_[i] - nowMs) > 0 ? (forcedUntilMs_[i] - nowMs) / 1000 : 0;
   }

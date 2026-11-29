@@ -153,7 +153,10 @@ void buildStatusView(StatusView& v) {
     rv.phaseKnown = ctl->reconciler().phase(i, now, rv.phaseOn, rv.phaseLeftS);
     if (!ctl->nextChange(i, now, rv.nextRule, rv.nextAction, rv.nextInS)) rv.nextRule = -1;
     rv.forcedLeftS = ctl->forcedLeftS(i, now);
+    rv.forcedOn = ctl->forcedOn(i);
     rv.manualLeftS = ctl->reconciler().manualLeftS(i, now);
+    if (rv.cmd.reason == Reason::MinOffTime || rv.cmd.reason == Reason::MinOnTime)
+      rv.holdLeftS = ctl->safety().lockLeftS(i, relayCfg[i], now);
     if (rv.cmd.rule >= 0 && rv.cmd.rule < relayCfg[i].nRules) rv.step = relayCfg[i].rules[rv.cmd.rule].step;
     if (router && router->link(i) != RelayRouter::Link::None) rv.link = RelayRouter::toString(router->link(i));
     if (espnow.known(i)) rv.fw = espnow.peer(i).fw;
