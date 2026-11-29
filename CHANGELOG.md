@@ -2,7 +2,22 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones [SemVer](https://semver.org/lang/es/).
 
-## [Sin publicar] · 0.3.0
+## [Sin publicar] · 0.3.1
+### Corregido
+- **La 0.3.0 se reiniciaba por el watchdog en el D1 Mini y acababa en modo seguro** (medido en placa: tras abrir la
+  conexión con Telegram quedaban ~4,5 KB libres incluso en modo seguro). Se recupera memoria: ~3,2 KB de RAM fija
+  (máximo **2 relés** en el D1 Mini, textos y tablas en flash, cola ESP-NOW más corta) y los picos de Telegram (las
+  respuestas se leen sin copiarlas enteras; los envíos no duplican el texto).
+- Telegram **no abre la conexión cifrada si no hay memoria suficiente** (23 KB la primera vez, 10 KB al reconectar):
+  lo dice en `/log` y reintenta cada minuto, en vez de colgar el maestro. El control de los relés sigue igual.
+- En modo seguro la web decía "un relé usa otra contraseña" sin motivo.
+- Una respuesta de Telegram ilegible dos veces seguidas se salta (antes podía quedarse atascado en ella).
+### Añadido
+- Diagnóstico de arranque: el registro y el mensaje de Telegram al arrancar dicen el motivo del reinicio (con
+  `exc` y `epc` si fue un fallo, para localizar la línea con `addr2line`) y la memoria libre; `/log` dice cuánta RAM
+  usa ESP-NOW.
+
+## 0.3.0 · 29/11/2026 (retirada: no cabía en el D1 Mini)
 Requiere SmartRele 1.4.0 para ESP-NOW (los relés anteriores siguen funcionando por HTTP).
 ### Añadido
 - **Relés por ESP-NOW** (ADR 0019): el control ya no depende del router ni de ningún punto de acceso. Mensajes

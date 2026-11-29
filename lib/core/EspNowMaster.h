@@ -32,6 +32,9 @@ class EspNowMaster : public RelayLink {
   };
 
   enum class Ota : uint8_t { Idle, Running, Rebooting, Done, Failed };
+  // Por qué falló una OTA. Códigos y no textos: en el ESP8266 cada literal ocupa RAM (la app pone el texto).
+  enum class OtaError : uint8_t { None, NoReturn, Silent, NotReady, ReadFailed, WrongBoard, Interrupted, Incoherent,
+                                  Rejected, InstallFailed };
   // Lee `n` bytes de la imagen desde `offset` (p. ej. de LittleFS). false = error de lectura.
   using Reader = bool (*)(uint32_t offset, uint8_t* buf, size_t n, void* ctx);
 
@@ -66,7 +69,7 @@ class EspNowMaster : public RelayLink {
   uint8_t otaRelay() const { return ota_.relay; }
   uint32_t otaOffset() const { return ota_.offset; }
   uint32_t otaSize() const { return ota_.size; }
-  const char* otaError() const { return ota_.error; }
+  OtaError otaError() const { return ota_.error; }
   const char* otaOldFw() const { return ota_.oldFw; }
   void otaClear();  // Done/Failed -> Idle, tras avisar
 
@@ -78,7 +81,7 @@ class EspNowMaster : public RelayLink {
   void onStatus(uint8_t i, const rp::Status& s);
   int8_t indexOf(const uint8_t mac[6]) const;
   void otaStep();
-  void otaFail(const char* why);
+  void otaFail(OtaError why);
 
   Radio& r_;
   rp::Key key_;
@@ -104,7 +107,7 @@ class EspNowMaster : public RelayLink {
     uint8_t sha[32] = {};
     Reader read = nullptr;
     void* ctx = nullptr;
-    const char* error = "";
+    OtaError error = OtaError::None;
     char oldFw[12] = "";
   } ota_;
 };

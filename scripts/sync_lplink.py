@@ -11,6 +11,7 @@ import re
 import sys
 
 FILES = ["Sha256", "RelayProto", "FwInfo", "RelayEndpoint", "StaPolicy"]
+HEADERS = ["Text"]  # solo .h
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
@@ -22,8 +23,8 @@ def main() -> int:
     check = "--check" in sys.argv
     version = re.search(r'LOADPILOT_VERSION=\\"([^\\"]+)', (ROOT / "platformio.ini").read_text()).group(1)
     lines, differ = [f"Copia de LoadPilot {version} (lib/core). No editar aquí: ver scripts/sync_lplink.py en LoadPilot."], False
-    for name in FILES:
-        for ext in (".h", ".cpp"):
+    for name, exts in [(f, (".h", ".cpp")) for f in FILES] + [(h, (".h",)) for h in HEADERS]:
+        for ext in exts:
             src = ROOT / "lib" / "core" / (name + ext)
             dst = dest / (name + ext)
             data = src.read_bytes()

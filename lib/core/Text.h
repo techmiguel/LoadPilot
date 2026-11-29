@@ -5,6 +5,9 @@
 #if defined(ARDUINO_ARCH_ESP8266)
 #include <pgmspace.h>
 #define TXT(s) PSTR(s)
+// Tablas de uint32_t en flash: el ESP8266 lee bien la flash con accesos de 32 bits alineados.
+#define FLASH_TABLE PROGMEM
 #else
 #define TXT(s) (s)
+#define FLASH_TABLE
 #endif

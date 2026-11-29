@@ -8,6 +8,7 @@
 //  - Avisos en cola (máx. 8) que se envían a todos los chats autorizados cuando hay conexión.
 #pragma once
 #include <Arduino.h>
+#include <ArduinoJson.h>
 #include <WiFiClientSecure.h>
 
 #include "TelegramUi.h"
@@ -43,11 +44,14 @@ class TelegramBot {
   void notify(const String& text);  // aviso a todos los chats autorizados (en cola)
   void active() { fastUntilMs_ = millis() + FAST_FOR_MS; }  // hay alguien usando el bot: consultar más a menudo
   const String& lastError() const { return lastError_; }
+  uint32_t lowMemory() const { return lowMemory_; }  // veces que no se conectó por falta de memoria
   bool isOpen() const { return tls_ != nullptr; }  // conexión TLS reservada (diagnóstico de memoria)
   void disconnect() { release(); }  // libera la memoria TLS ya; se reconecta sola en el siguiente loop()
 
  private:
   static constexpr uint32_t FAST_FOR_MS = 120000;
+  // Memoria libre necesaria para abrir la conexión TLS (medido en placa, docs/adr/0015).
+  static constexpr uint32_t FIRST_CONNECT_HEAP = 23000, RECONNECT_HEAP = 10000, MIN_BLOCK = 6500;
   bool ensureConnected();
   struct Response {
     size_t length = 0;
@@ -57,6 +61,7 @@ class TelegramBot {
   size_t readExact(uint8_t* buf, size_t n);
   bool readBody(const Response& r, Sink sink, void* ctx);
   int request(const char* method, const String& path, const String& body, String& resp);
+  int requestJson(const String& path, JsonDocument& doc, JsonDocument& filter);
   void poll(Handler handler);
   void release();  // destruye el cliente TLS y libera su memoria
 
@@ -68,7 +73,9 @@ class TelegramBot {
   BearSSL::Session session_;  // se conserva entre conexiones (reanudación TLS)
   uint16_t rxBuffer_ = 2048;
   long long offset_ = 0;
-  uint32_t nextPollMs_ = 0, nextConnectMs_ = 0, backoffS_ = 0, fastUntilMs_ = 0;
+  uint32_t nextPollMs_ = 0, nextConnectMs_ = 0, backoffS_ = 0, fastUntilMs_ = 0, lowMemory_ = 0;
+  uint8_t badReads_ = 0;
+  bool connectedOnce_ = false;
   String queue_[QUEUE];
   uint8_t qHead_ = 0, qCount_ = 0;
   String lastError_;

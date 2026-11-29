@@ -51,6 +51,7 @@ bool telegramOpen();
 void telegramText(const String& text);  // aviso libre a los chats autorizados (en cola)
 extern const char LP_FW_MARKER[];  // "LOADPILOT-FW:<placa>:<versión>" (telegram.cpp)
 void telegramNotify(const Event& e);
+String resetDetail();  // " (exc N, epc 0x…)" si el último reinicio fue un fallo (main.cpp)
 
 // Rutas web: / registro, /api/status, /api/history, /api/events, /api/config (solo lectura por ahora).
 void webRoutesBegin();

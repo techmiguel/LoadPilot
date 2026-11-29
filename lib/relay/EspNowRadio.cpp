@@ -13,7 +13,7 @@ struct Slot {
   uint8_t len;
   uint8_t data[EspNowMaster::MAX_RX];
 };
-constexpr uint8_t QUEUE = 4;  // ~540 B: el D1 Mini va justo de RAM con Telegram (ADR 0015)
+constexpr uint8_t QUEUE = 2;  // ~270 B: el D1 Mini va justo de RAM con Telegram (ADR 0015); cada respuesta llega sola
 Slot queue[QUEUE];
 volatile uint8_t qHead = 0, qCount = 0;
 volatile uint32_t qDropped = 0;

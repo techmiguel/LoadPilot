@@ -378,7 +378,7 @@ $('n-save').onclick=async()=>{if(!net)return;
  if(w&&w.length<8)return toast('La contraseña de la Wi-Fi necesita 8 caracteres o más');
  if((b.ssid!=null||b.wifiPass)&&!confirm('El maestro se reiniciará y se conectará a «'+(ssid||'ninguna red')+'».'+(net.ap?' Si no lo consigue, entra a su Wi-Fi propia «'+net.ap+'» y abre http://192.168.4.1':'')))return;
  if(await post('api/net',b)){closeSheet();toast('Guardado. Reiniciando…');setTimeout(()=>location.reload(),15000)}};
-$('c-add').onclick=()=>{cfg=readForm();if(cfg.relays.length>=8)return toast('Máximo 8 relés');cfg.relays.push(defaults('gridOnly',{name:'Rele '+(cfg.relays.length+1),host:''}));renderCfg()};
+$('c-add').onclick=()=>{cfg=readForm();const mx=st&&st.maxRelays||8;if(cfg.relays.length>=mx)return toast('Máximo '+mx+' relés en esta placa');cfg.relays.push(defaults('gridOnly',{name:'Rele '+(cfg.relays.length+1),host:''}));renderCfg()};
 $('c-save').onclick=async()=>{const c=readForm();if(await post('api/config',c)){closeSheet();toast('Guardado. Reiniciando…');setTimeout(()=>location.reload(),12000)}};
 $('settime').querySelector('button').onclick=()=>post('api/time',{epoch:Math.floor(Date.now()/1000)}).then(status);
 $('login').onsubmit=async e=>{e.preventDefault();if(await post('api/login',{pass:$('pw').value},true)){closeSheet();$('pw').value='';status()}};

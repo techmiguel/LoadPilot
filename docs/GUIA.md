@@ -207,6 +207,7 @@ el maestro entra en **modo seguro** (sin reglas ni relés; web, OTA y Telegram a
 | "Inversor sin datos" | Cable RJ45 o MAX3232 | Revisa D7/D8 y GND; los relés siguen con su última orden |
 | Un relé "no responde" | Relé apagado, lejos, o con otra contraseña | Con SmartRele 1.4 no necesita Wi-Fi (ESP-NOW): mira su LED azul (fijo = lo controla el maestro) y que su contraseña sea la de Ajustes → Conexión |
 | "Un relé usa otra contraseña" | La contraseña del relé no es la de Ajustes → Conexión | Ponla igual en los dos sitios |
+| Telegram no responde y `/log` dice "poca memoria para conectar con Telegram" | El D1 Mini no tiene RAM para la conexión cifrada | El control sigue funcionando; mira el `heap` en la línea "resumen" y avisa: hay que recortar algo más |
 | El relé va por "Wi-Fi" y no por "ESP-NOW" | Firmware del relé anterior a 1.4, o no se le oye | Actualízalo desde su web; con 1.4 cambia solo a ESP-NOW en unos segundos |
 | No responde Telegram | Sin internet o sin hora | Los avisos se guardan hasta que vuelva internet |
 | El SOC salta | Es el SOC por tensión | Usa el combinado: se corrige solo en reposo y al llenarse la batería |

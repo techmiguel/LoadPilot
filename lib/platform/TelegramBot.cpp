@@ -30,16 +30,47 @@ String i64(long long v) {
   return String(p);
 }
 
-String jsonEscape(const String& s) {
-  String o;
-  o.reserve(s.length() + 8);
+// Añade `s` a `o` como texto JSON (sin crear otra copia: los menús ocupan casi 1 KB).
+void appendEscaped(String& o, const String& s) {
   for (char c : s) {
     if (c == '"' || c == '\\') o += '\\', o += c;
     else if (c == '\n') o += "\\n";
     else if ((uint8_t)c >= 0x20) o += c;
   }
-  return o;
 }
+
+// Cuerpo de una respuesta leído directamente de la conexión por ArduinoJson (sin guardarlo entero en un String),
+// hasta Content-Length.
+class BodyStream : public Stream {
+ public:
+  BodyStream(Client& c, size_t n) : c_(c), left_(n) {}
+  int available() override { return left_ ? c_.available() : 0; }
+  int read() override {
+    if (!wait()) return -1;
+    int b = c_.read();
+    if (b >= 0) left_--;
+    return b;
+  }
+  int peek() override { return wait() ? c_.peek() : -1; }
+  size_t write(uint8_t) override { return 0; }
+  void drain() {
+    while (left_ && read() >= 0) {
+    }
+  }
+
+ private:
+  bool wait() {
+    if (!left_) return false;
+    uint32_t t = millis();
+    while (!c_.available()) {
+      if (!c_.connected() || millis() - t > IO_TIMEOUT_MS) return false;
+      yield();
+    }
+    return true;
+  }
+  Client& c_;
+  size_t left_;
+};
 }  // namespace
 
 TelegramBot::TelegramBot(const char* token, const char* csv) : token_(token ? token : "") { setChats(csv); }
@@ -53,6 +84,16 @@ bool TelegramBot::ensureConnected() {
   if (WiFi.status() != WL_CONNECTED || int32_t(millis() - nextConnectMs_) < 0) return false;
   time_t now = time(nullptr);
   if (now < 1700000000) return false;  // sin hora no se puede validar el certificado
+  // Sin memoria suficiente, el saludo TLS deja el montón a cero y el maestro acaba reiniciándose por el watchdog
+  // (medido en placa: el primero gasta ~19,5 KB; los siguientes, con la sesión reanudada, ~6,5 KB). Mejor no
+  // conectar y reintentar: el control de los relés sigue funcionando sin Telegram.
+  uint32_t need = connectedOnce_ ? RECONNECT_HEAP : FIRST_CONNECT_HEAP;
+  if (ESP.getFreeHeap() < need || ESP.getMaxFreeBlockSize() < MIN_BLOCK) {
+    lastError_ = F("poca memoria para conectar con Telegram: se reintenta en 1 min (ver resumen en /log)");
+    lowMemory_++;
+    nextConnectMs_ = millis() + 60000;
+    return false;
+  }
   if (!ca_) ca_ = new BearSSL::X509List(TELEGRAM_ROOT_CA);
   tls_ = new BearSSL::WiFiClientSecure();
   tls_->setTrustAnchors(ca_);
@@ -65,6 +106,7 @@ bool TelegramBot::ensureConnected() {
   tls_->setSession(&session_);
   if (tls_->connect(HOST, 443)) {
     backoffS_ = 0;
+    connectedOnce_ = true;
     return true;
   }
   char err[96];
@@ -165,6 +207,28 @@ int TelegramBot::request(const char* method, const String& path, const String& b
   return ok ? code : -3;
 }
 
+// Petición cuya respuesta JSON se lee directamente de la conexión con un filtro (sin copiarla a un String).
+int TelegramBot::requestJson(const String& path, JsonDocument& doc, JsonDocument& filter) {
+  Response r;
+  int code = begin("GET", String("/bot") + token_ + path, "", r);
+  if (code <= 0) return code;
+  if (r.chunked || !r.length) {  // no pasa con Telegram, pero por si acaso: como antes, por un String
+    String s;
+    bool ok = readBody(r, [](const uint8_t* d, size_t n, void* ctx) {
+      String& o = *static_cast<String*>(ctx);
+      for (size_t i = 0; i < n && o.length() < MAX_BODY; i++) o += char(d[i]);
+      return true;
+    }, &s);
+    if (!ok) return -3;
+    return deserializeJson(doc, s, DeserializationOption::Filter(filter)) ? -5 : code;
+  }
+  BodyStream body(*tls_, r.length);
+  DeserializationError e = deserializeJson(doc, body, DeserializationOption::Filter(filter));
+  body.drain();  // lo que quede de la respuesta (la conexión se reutiliza)
+  if (r.close) tls_->stop();
+  return e ? -5 : code;
+}
+
 int TelegramBot::download(const String& fileId, Sink sink, void* ctx) {
   String resp;
   if (request("GET", "/getFile?file_id=" + fileId, "", resp) != 200) return -10;
@@ -183,8 +247,12 @@ int TelegramBot::download(const String& fileId, Sink sink, void* ctx) {
 
 bool TelegramBot::sendTo(long long chat, const String& text, const char* keyboard, int32_t* msgId) {
   String resp;
-  String body = "{\"chat_id\":" + i64(chat) + ",\"text\":\"" + jsonEscape(text) + "\"";
-  if (keyboard && *keyboard) body += String(",\"reply_markup\":") + keyboard;
+  String body;
+  body.reserve(text.length() + (keyboard ? strlen(keyboard) : 0) + 64);
+  body = "{\"chat_id\":" + i64(chat) + ",\"text\":\"";
+  appendEscaped(body, text);
+  body += '"';
+  if (keyboard && *keyboard) body += ",\"reply_markup\":", body += keyboard;
   body += "}";
   if (request("POST", "/sendMessage", body, resp) != 200) return false;
   if (msgId) {
@@ -196,8 +264,12 @@ bool TelegramBot::sendTo(long long chat, const String& text, const char* keyboar
 
 bool TelegramBot::edit(long long chat, int32_t msgId, const String& text, const char* keyboard) {
   String resp;
-  String body = "{\"chat_id\":" + i64(chat) + ",\"message_id\":" + String(msgId) + ",\"text\":\"" + jsonEscape(text) + "\"";
-  if (keyboard && *keyboard) body += String(",\"reply_markup\":") + keyboard;
+  String body;
+  body.reserve(text.length() + (keyboard ? strlen(keyboard) : 0) + 80);
+  body = "{\"chat_id\":" + i64(chat) + ",\"message_id\":" + String(msgId) + ",\"text\":\"";
+  appendEscaped(body, text);
+  body += '"';
+  if (keyboard && *keyboard) body += ",\"reply_markup\":", body += keyboard;
   body += "}";
   int code = request("POST", "/editMessageText", body, resp);
   // 400 "message is not modified" (mismo texto y teclado) no es un fallo
@@ -206,8 +278,14 @@ bool TelegramBot::edit(long long chat, int32_t msgId, const String& text, const 
 
 bool TelegramBot::answer(const String& callbackId, const String& toast) {
   String resp;
-  String body = "{\"callback_query_id\":\"" + jsonEscape(callbackId) + "\"";
-  if (toast.length()) body += ",\"text\":\"" + jsonEscape(toast) + "\"";
+  String body = "{\"callback_query_id\":\"";
+  appendEscaped(body, callbackId);
+  body += '"';
+  if (toast.length()) {
+    body += ",\"text\":\"";
+    appendEscaped(body, toast);
+    body += '"';
+  }
   body += "}";
   return request("POST", "/answerCallbackQuery", body, resp) == 200;
 }
@@ -238,12 +316,6 @@ bool TelegramBot::send(const String& text) {
 }
 
 void TelegramBot::poll(Handler handler) {
-  String resp;
-  // Solo mensajes y botones (allowed_updates=["message","callback_query"]), de uno en uno.
-  if (request("GET", "/getUpdates?offset=" + i64(offset_) +
-                         "&timeout=0&limit=1&allowed_updates=%5B%22message%22%2C%22callback_query%22%5D",
-              "", resp) != 200)
-    return;
   JsonDocument filter;
   JsonObject f = filter["result"][0].to<JsonObject>();
   f["update_id"] = true;
@@ -257,15 +329,18 @@ void TelegramBot::poll(Handler handler) {
   f["callback_query"]["message"]["message_id"] = true;
   f["callback_query"]["message"]["chat"]["id"] = true;
   JsonDocument doc;
-  if (deserializeJson(doc, resp, DeserializationOption::Filter(filter))) {
-    // Respuesta que no cabía (cortada en MAX_BODY): se salta esa actualización para no quedarse atascado en ella.
-    int k = resp.indexOf("\"update_id\":");
-    if (k >= 0) {
-      offset_ = atoll(resp.c_str() + k + 12) + 1;
-      lastError_ = "mensaje demasiado grande: ignorado";
-    }
-    return;
+  // Solo mensajes y botones (allowed_updates=["message","callback_query"]), de uno en uno. Si una actualización
+  // no se pudo leer dos veces seguidas, offset=-1 la salta (Telegram da solo la última y confirma las anteriores).
+  long long off = badReads_ >= 2 ? -1 : offset_;
+  int code = requestJson("/getUpdates?offset=" + i64(off) +
+                             "&timeout=0&limit=1&allowed_updates=%5B%22message%22%2C%22callback_query%22%5D",
+                         doc, filter);
+  if (code == -5) {
+    badReads_++;
+    lastError_ = F("respuesta de Telegram ilegible: se salta");
   }
+  if (code != 200) return;
+  badReads_ = 0;
   for (JsonObject u : doc["result"].as<JsonArray>()) {
     offset_ = (u["update_id"] | 0LL) + 1;  // confirmado: Telegram no lo vuelve a entregar
     TgUpdate up;
@@ -293,8 +368,7 @@ void TelegramBot::poll(Handler handler) {
         up.text = u["message"]["text"] | "";
       }
     }
-    doc.clear();  // libera memoria (respuesta ~2 KB) antes de atender, que puede enviar mensajes
-    resp = String();
+    doc.clear();  // libera memoria antes de atender, que puede enviar mensajes
     active();
     handler(up);
     break;  // limit=1

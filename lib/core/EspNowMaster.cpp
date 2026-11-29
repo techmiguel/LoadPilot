@@ -122,6 +122,7 @@ void EspNowMaster::onStatus(uint8_t i, const rp::Status& s) {
 }
 
 void EspNowMaster::receive(const uint8_t mac[6], const uint8_t* d, size_t n) {
+  if (!started_) return;  // sin begin() (modo seguro) no hay clave: no es "otra contraseña"
   rp::Type t;
   if (n > MAX_RX || !rp::verify(key_, d, n, t)) {
     if (rp::looksOurs(d, n)) {  // de nuestro protocolo pero mal firmado: un relé con otra contraseña
@@ -236,7 +237,7 @@ void EspNowMaster::otaClear() {
   if (ota_.state == Ota::Done || ota_.state == Ota::Failed) ota_.state = Ota::Idle;
 }
 
-void EspNowMaster::otaFail(const char* why) {
+void EspNowMaster::otaFail(OtaError why) {
   ota_.state = Ota::Failed;
   ota_.error = why;
 }
@@ -248,13 +249,13 @@ void EspNowMaster::otaStep() {
       ota_.state = Ota::Done;
       return;
     }
-    if (due(r_.nowMs(), ota_.untilMs)) otaFail("el relé no volvió a anunciarse tras instalar");
+    if (due(r_.nowMs(), ota_.untilMs)) otaFail(OtaError::NoReturn);
     return;
   }
   if (ota_.state != Ota::Running) return;
   rp::OtaAck ack;
   auto lost = [&]() {
-    if (++ota_.fails >= 10) otaFail("el relé dejó de responder durante la actualización");
+    if (++ota_.fails >= 10) otaFail(OtaError::Silent);
   };
   if (ota_.phase == 0) {  // abrir la sesión
     if (!peers_[i].rnonceValid && !refresh(i)) return lost();
@@ -270,7 +271,7 @@ void EspNowMaster::otaStep() {
       ota_.mnonce = 0;  // orden nueva con el rnonce nuevo
       return lost();
     }
-    if (ack.result != rp::Result::Ok) return otaFail("el relé no pudo preparar la actualización");
+    if (ack.result != rp::Result::Ok) return otaFail(OtaError::NotReady);
     ota_.phase = 1;
     ota_.offset = 0;
     ota_.fails = 0;
@@ -282,11 +283,11 @@ void EspNowMaster::otaStep() {
     d.offset = ota_.offset;
     uint32_t left = ota_.size - ota_.offset;
     d.len = uint8_t(left < rp::OTA_CHUNK ? left : rp::OTA_CHUNK);
-    if (!ota_.read(d.offset, d.data, d.len, ota_.ctx)) return otaFail("no se pudo leer la imagen guardada");
+    if (!ota_.read(d.offset, d.data, d.len, ota_.ctx)) return otaFail(OtaError::ReadFailed);
     if (!exchange(i, d, rp::Type::OtaAck, d.session, OTA_REPLY_MS) || !rp::decode(reply_, replyLen_, ack)) return lost();
-    if (ack.result == rp::Result::BadImage) return otaFail("el relé rechazó la imagen (no es para su placa)");
-    if (ack.result != rp::Result::Ok) return otaFail("el relé interrumpió la actualización");
-    if (ack.next > ota_.size) return otaFail("respuesta incoherente del relé");
+    if (ack.result == rp::Result::BadImage) return otaFail(OtaError::WrongBoard);
+    if (ack.result != rp::Result::Ok) return otaFail(OtaError::Interrupted);
+    if (ack.next > ota_.size) return otaFail(OtaError::Incoherent);
     ota_.offset = ack.next;  // el relé dice dónde va (así se recupera de un trozo perdido)
     ota_.fails = 0;
     if (ota_.offset == ota_.size) ota_.phase = 2;
@@ -295,8 +296,8 @@ void EspNowMaster::otaStep() {
   rp::OtaEnd e;  // phase 2: verificar e instalar
   e.session = ota_.session;
   if (!exchange(i, e, rp::Type::OtaAck, e.session, OTA_REPLY_MS) || !rp::decode(reply_, replyLen_, ack)) return lost();
-  if (ack.result == rp::Result::BadImage) return otaFail("el relé rechazó la imagen: SHA-256 o marca SMARTRELE-FW no válidos");
-  if (ack.result != rp::Result::Ok) return otaFail("el relé no pudo instalar la imagen");
+  if (ack.result == rp::Result::BadImage) return otaFail(OtaError::Rejected);
+  if (ack.result != rp::Result::Ok) return otaFail(OtaError::InstallFailed);
   ota_.oldBoot = peers_[i].bootId;
   ota_.untilMs = r_.nowMs() + REBOOT_WAIT_MS;
   ota_.state = Ota::Rebooting;

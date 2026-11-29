@@ -358,6 +358,16 @@ void test_wrong_password_never_pairs() {
   TEST_ASSERT_TRUE(m.m.invalid() > 0);  // el maestro puede avisar de "contraseña distinta"
 }
 
+void test_not_started_master_reports_no_wrong_password() {
+  World w;
+  MasterNode m(w);  // modo seguro: nunca se llama a begin()
+  RelayNode r(w, 1, "clave", "smartrele-aa0001", "Nevera");
+  r.ch = 6;
+  r.fixed = true;
+  run(w, m, {&r}, 5000);
+  TEST_ASSERT_EQUAL_UINT32(0, m.m.invalid());
+}
+
 void test_foreign_espnow_traffic_is_not_a_wrong_password() {
   World w;
   MasterNode m(w);
@@ -489,7 +499,7 @@ void test_ota_with_losses_installs_and_reports_new_version() {
   for (int k = 0; k < 20000 && m.m.otaState() == EspNowMaster::Ota::Running; k++) run(w, m, {&r}, 10);
   w.dropEvery = 0;
   run(w, m, {&r}, 5000);
-  TEST_ASSERT_EQUAL_STRING("", m.m.otaError());
+  TEST_ASSERT_EQUAL(int(EspNowMaster::OtaError::None), int(m.m.otaError()));
   TEST_ASSERT_EQUAL(int(EspNowMaster::Ota::Done), int(m.m.otaState()));
   TEST_ASSERT_TRUE(r.installed == img);
   TEST_ASSERT_EQUAL(1, r.restarts);
@@ -582,6 +592,7 @@ int main() {
   RUN_TEST(test_free_relay_sweeps_channels_and_matches_by_name);
   RUN_TEST(test_wrong_password_never_pairs);
   RUN_TEST(test_foreign_espnow_traffic_is_not_a_wrong_password);
+  RUN_TEST(test_not_started_master_reports_no_wrong_password);
   RUN_TEST(test_commands_status_and_lost_reply_does_not_repeat);
   RUN_TEST(test_replayed_command_is_rejected);
   RUN_TEST(test_reboot_is_reported_once);

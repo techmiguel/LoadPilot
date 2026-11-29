@@ -28,7 +28,7 @@ namespace {
 
 TelegramBot bot(net.tgToken, "");  // el token se lee de `net` al conectar; los chats, en telegramBegin()
 constexpr char FW_PATH[] = "/fw.bin";
-constexpr size_t TEXT = 900;  // texto de un menú (en el montón, solo mientras se envía)
+constexpr size_t TEXT = 720;  // texto de un menú (en el montón, solo mientras se envía)
 
 // ---------------------------------------------------------------- firmware recibido
 
@@ -70,6 +70,22 @@ struct RelayJob {
   uint8_t lastPct = 255;
   File file;
 } job;
+
+String otaErrorText(EspNowMaster::OtaError e) {
+  using E = EspNowMaster::OtaError;
+  switch (e) {
+    case E::NoReturn: return F("el relé no volvió a anunciarse tras instalar");
+    case E::Silent: return F("el relé dejó de responder durante la actualización");
+    case E::NotReady: return F("el relé no pudo preparar la actualización");
+    case E::ReadFailed: return F("no se pudo leer la imagen guardada");
+    case E::WrongBoard: return F("el relé rechazó la imagen (no es para su placa)");
+    case E::Interrupted: return F("el relé interrumpió la actualización");
+    case E::Incoherent: return F("respuesta incoherente del relé");
+    case E::Rejected: return F("el relé rechazó la imagen: SHA-256 o marca SMARTRELE-FW no válidos");
+    case E::InstallFailed: return F("el relé no pudo instalar la imagen");
+    default: return F("error desconocido");
+  }
+}
 
 bool readFw(uint32_t offset, uint8_t* buf, size_t n, void*) {
   return job.file && job.file.seek(offset) && size_t(job.file.read(buf, n)) == n;
@@ -137,7 +153,7 @@ void onDocument(const TgUpdate& u) {
   dl->file.close();
   if (code != 200 || dl->got != u.docSize) {
     dropFw();
-    LOG.printf("# firmware por Telegram: descarga fallida (HTTP %d, %u de %u bytes)\n", code, dl->got, u.docSize);
+    LOG.printf_P(PSTR("# firmware por Telegram: descarga fallida (HTTP %d, %u de %u bytes)\n"), code, dl->got, u.docSize);
     return void(bot.sendTo(u.chat, F("La descarga falló. Vuelve a enviarlo.")));
   }
   if (!dl->headOk) {
@@ -149,7 +165,7 @@ void onDocument(const TgUpdate& u) {
   fw.size = dl->got;
   dl->hash.finish(fw.sha);
   snprintf(fw.version, sizeof fw.version, "%s", dl->info.version());
-  LOG.printf("# firmware por Telegram: %s %s (%s), %u bytes\n", dl->info.name(), dl->info.version(), dl->info.board(), fw.size);
+  LOG.printf_P(PSTR("# firmware por Telegram: %s %s (%s), %u bytes\n"), dl->info.name(), dl->info.version(), dl->info.board(), fw.size);
   offerFw(u.chat, dl->info);
 }
 
@@ -165,11 +181,11 @@ String installMaster() {
   f.close();
   bool ok = w.finish(w.written() == fw.size);
   if (!ok) {
-    LOG.printf("# OTA Telegram fallida: %s\n", w.error());
+    LOG.printf_P(PSTR("# OTA Telegram fallida: %s\n"), w.error());
     dropFw();
     return String(F("No se instaló: ")) + w.error() + ". Sigue el firmware actual.";
   }
-  LOG.printf("# OTA Telegram: %u bytes instalados, reiniciando\n", w.written());
+  LOG.printf_P(PSTR("# OTA Telegram: %u bytes instalados, reiniciando\n"), w.written());
   dropFw();
   restartAtMs = millis() + 2000;
   return F("✅ Instalado. LoadPilot se reinicia; te aviso al arrancar.");
@@ -184,7 +200,7 @@ void nextRelay() {
     if (!job.file) job.file = LittleFS.open(FW_PATH, "r");
     if (job.file && espnow.otaStart(i, fw.size, fw.sha, readFw, nullptr)) {
       job.lastPct = 255;
-      LOG.printf("# OTA de %s: SmartRele %s por ESP-NOW\n", relayCfg[i].name, fw.version);
+      LOG.printf_P(PSTR("# OTA de %s: SmartRele %s por ESP-NOW\n"), relayCfg[i].name, fw.version);
       bot.sendTo(job.chat, String(F("⬆️ ")) + relayCfg[i].name + ": enviando SmartRele " + fw.version + "…", "", &job.msgId);
       return;
     }
@@ -230,8 +246,8 @@ void watchRelayOta() {
   }
   String msg = st == EspNowMaster::Ota::Done
                    ? "✅ " + name + ": " + espnow.otaOldFw() + " → " + espnow.peer(i).fw + ". Vuelve con su orden."
-                   : "❌ " + name + ": " + espnow.otaError() + ". Sigue con la versión anterior.";
-  LOG.printf("# OTA de %s: %s\n", name.c_str(), st == EspNowMaster::Ota::Done ? "instalada" : espnow.otaError());
+                   : "❌ " + name + ": " + otaErrorText(espnow.otaError()) + ". Sigue con la versión anterior.";
+  LOG.printf_P(PSTR("# OTA de %s: %s\n"), name.c_str(), st == EspNowMaster::Ota::Done ? "instalada" : otaErrorText(espnow.otaError()).c_str());
   if (job.msgId) bot.edit(job.chat, job.msgId, msg);
   else bot.sendTo(job.chat, msg);
   historyEvent(EventType::ConfigChange, i);
@@ -360,13 +376,13 @@ void telegramLoop() {
   uint32_t before = ESP.getFreeHeap(), t0 = millis();
   bot.loop(onUpdate);
   if (wasOpen != bot.isOpen() || millis() - t0 > 2000)  // memoria y tiempo al abrir/cerrar la conexión TLS
-    LOG.printf("# telegram: conexion %s · %lu ms · heap %u -> %u\n", bot.isOpen() ? "abierta" : "cerrada",
+    LOG.printf_P(PSTR("# telegram: conexion %s · %lu ms · heap %u -> %u\n"), bot.isOpen() ? "abierta" : "cerrada",
                (unsigned long)(millis() - t0), before, ESP.getFreeHeap());
   watchRelayOta();
   static String shown;  // registrar cada error nuevo una sola vez
   if (bot.lastError() != shown) {
     shown = bot.lastError();
-    if (shown.length()) LOG.printf("# telegram: %s\n", shown.c_str());
+    if (shown.length()) LOG.printf_P(PSTR("# telegram: %s\n"), shown.c_str());
   }
 }
 
@@ -376,5 +392,8 @@ void telegramNotify(const Event& e) {
   char buf[160];
   if (!formatEventText(e, name, buf, sizeof buf)) return;
   // Al arrancar, la versión: confirma qué firmware quedó instalado tras una OTA.
-  bot.notify(e.type == EventType::Boot ? String(buf) + " Version " LOADPILOT_VERSION "." : String(buf));
+  // y el motivo del reinicio: si fue un fallo (watchdog, excepción), se ve sin entrar a la web.
+  if (e.type != EventType::Boot) return bot.notify(String(buf));
+  bot.notify(String(buf) + F(" Version " LOADPILOT_VERSION ". Reinicio: ") + ESP.getResetReason() + resetDetail() +
+             F(" · memoria libre ") + String(ESP.getFreeHeap()) + F(" B."));
 }

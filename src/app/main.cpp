@@ -93,6 +93,17 @@ uint32_t minHeap = UINT32_MAX;
 
 // ---------------------------------------------------------------- utilidades
 
+// Dónde se quedó el programa si el último reinicio fue un fallo (excepción o watchdog): con el firmware.elf de esa
+// compilación, `xtensa-lx106-elf-addr2line -e firmware.elf <epc>` dice la línea.
+String resetDetail() {
+  const rst_info* r = ESP.getResetInfoPtr();
+  if (!r || (r->reason != REASON_EXCEPTION_RST && r->reason != REASON_SOFT_WDT_RST && r->reason != REASON_WDT_RST))
+    return String();
+  char b[48];
+  snprintf_P(b, sizeof b, PSTR(" (exc %u, epc 0x%08x)"), unsigned(r->exccause), unsigned(r->epc1));
+  return b;
+}
+
 String describe(const Action& a) {
   switch (a.type) {
     case ActionType::Off: return "APAGADO";
@@ -124,7 +135,9 @@ void setupWifi() {
   WiFi.setAutoReconnect(true);
   WiFi.setSleepMode(WIFI_NONE_SLEEP);  // con el módem dormido no se oye a los relés por ESP-NOW
   if (net.ssid[0]) WiFi.begin(net.ssid, net.wifiPass);
-  if (!radio.begin(espnow)) LOG.println("# ESP-NOW: no se pudo iniciar (solo HTTP)");
+  uint32_t before = ESP.getFreeHeap();
+  if (!radio.begin(espnow)) LOG.println(F("# ESP-NOW: no se pudo iniciar (solo HTTP)"));
+  LOG.printf_P(PSTR("# ESP-NOW: %d B de RAM · heap %u\n"), int(before) - int(ESP.getFreeHeap()), ESP.getFreeHeap());
   configTime(TZ_America_Havana, "pool.ntp.org", "time.google.com");
   MDNS.begin("loadpilot");  // loadpilot.local para OTA, y para buscar relés por nombre (.local)
 }
@@ -184,8 +197,9 @@ void setup() {
 #endif
   delay(500);
   uint32_t boots = bootguard::begin();
-  LOG.printf("\n%s · %s · reinicio: %s · arranques seguidos: %u\n", LP_FW_MARKER, inverter.name(),
-                ESP.getResetReason().c_str(), boots);
+  LOG.printf("\n%s · %s · reinicio: %s%s · arranques seguidos: %u\n", LP_FW_MARKER, inverter.name(),
+                ESP.getResetReason().c_str(), resetDetail().c_str(), boots);
+  LOG.printf_P(PSTR("# heap al arrancar: %u\n"), ESP.getFreeHeap());
   bool fsOk = persist::begin();  // antes de la Wi-Fi: sus ajustes pueden estar en /net.json
   loadNet();
   telegramBegin();
@@ -241,7 +255,7 @@ void runStation() {
   bool busy = espnow.otaState() == EspNowMaster::Ota::Running;
   switch (sta.tick(millis(), net.ssid[0] != 0, connected, WiFi.channel(), busy)) {
     case StaPolicy::Do::Disconnect:
-      LOG.println("# Wi-Fi: router no disponible; se vigila su canal cada minuto (los relés siguen por ESP-NOW)");
+      LOG.println(F("# Wi-Fi: router no disponible; se vigila su canal cada minuto (los relés siguen por ESP-NOW)"));
       WiFi.setAutoReconnect(false);
       WiFi.disconnect();
       break;
@@ -250,7 +264,7 @@ void runStation() {
       WiFi.scanNetworks(true, false, sta.knownChannel());
       break;
     case StaPolicy::Do::ConnectFast:
-      LOG.printf("# Wi-Fi: el router vuelve a estar (canal %u)\n", sta.knownChannel());
+      LOG.printf_P(PSTR("# Wi-Fi: el router vuelve a estar (canal %u)\n"), sta.knownChannel());
       WiFi.begin(net.ssid, net.wifiPass, sta.knownChannel(), staBssidKnown ? staBssid : nullptr);
       break;
     case StaPolicy::Do::Connect:
@@ -285,7 +299,7 @@ void watchEspNow() {
   }
   static uint32_t lastBad = 0;
   if (espnow.lastInvalidMs() != lastBad) {
-    if (!lastBad) LOG.println("# ESP-NOW: llegan mensajes con otra clave: revisa la contraseña de los relés");
+    if (!lastBad) LOG.println(F("# ESP-NOW: llegan mensajes con otra clave: revisa la contraseña de los relés"));
     lastBad = espnow.lastInvalidMs();
   }
 }
