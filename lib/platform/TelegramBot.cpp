@@ -105,6 +105,7 @@ bool TelegramBot::ensureConnected() {
   // (~1,5 s sin ceder la CPU, que con reconexiones frecuentes acababa disparando el watchdog).
   tls_->setSession(&session_);
   if (tls_->connect(HOST, 443)) {
+    tls_->setNoDelay(true);  // sin Nagle: la cabecera y el cuerpo de cada petición salen sin esperar confirmaciones
     backoffS_ = 0;
     connectedOnce_ = true;
     return true;
@@ -327,6 +328,36 @@ struct Counter : Print {  // cuenta bytes sin enviarlos (primera pasada de sendD
   size_t write(uint8_t) override { return ++n, 1; }
   size_t write(const uint8_t*, size_t k) override { return n += k, k; }
 };
+
+// Envía por bloques de 1 KB: escribir línea a línea (~80 bytes) en TLS hacía un paquete por línea, cada uno
+// esperando la confirmación del anterior, y un CSV de 24 h tardaba minutos con el bucle parado (medido en placa:
+// "Datos 24 h" dejó el maestro sin web). A la primera escritura fallida, o pasado el plazo, se deja de enviar.
+struct TlsSink : Print {
+  Client& c;
+  uint32_t deadline;
+  uint8_t* buf;
+  size_t n = 0;
+  bool failed = false;
+  static constexpr size_t SIZE = 1024;
+  TlsSink(Client& client, uint32_t ms) : c(client), deadline(millis() + ms), buf(new uint8_t[SIZE]) { failed = !buf; }
+  ~TlsSink() { delete[] buf; }
+  size_t write(uint8_t b) override { return write(&b, 1); }
+  size_t write(const uint8_t* d, size_t k) override {
+    size_t total = k;
+    while (k && !failed) {
+      size_t t = SIZE - n < k ? SIZE - n : k;
+      memcpy(buf + n, d, t);
+      n += t, d += t, k -= t;
+      if (n == SIZE) flush();
+    }
+    return total;  // tras un fallo se descarta el resto sin esperar
+  }
+  void flush() override {
+    if (!failed && n && (c.write(buf, n) != n || int32_t(millis() - deadline) > 0)) failed = true;
+    n = 0;
+    yield();
+  }
+};
 }  // namespace
 
 bool TelegramBot::sendDocument(long long chat, const char* fileName, const String& caption, Producer produce, void* ctx) {
@@ -346,10 +377,15 @@ bool TelegramBot::sendDocument(long long chat, const char* fileName, const Strin
     return false;
   }
   head = String();
-  produce(*tls_, ctx);
-  if (tls_->write(reinterpret_cast<const uint8_t*>(tail.c_str()), tail.length()) != tail.length()) {
-    tls_->stop();
-    return false;
+  {
+    TlsSink sink(*tls_, DOCUMENT_MS);
+    if (!sink.failed) produce(sink, ctx);
+    sink.flush();
+    if (sink.failed || tls_->write(reinterpret_cast<const uint8_t*>(tail.c_str()), tail.length()) != tail.length()) {
+      lastError_ = F("envío de fichero cortado (conexión lenta o caída): se cancela");
+      tls_->stop();
+      return false;
+    }
   }
   Response r;
   int code = readHead(r);

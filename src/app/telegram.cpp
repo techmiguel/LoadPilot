@@ -171,11 +171,14 @@ void summary(const TgUpdate& u) {
 void csvTo(Print& out, void* ctx) { historyCsv(out, *static_cast<uint8_t*>(ctx)); }
 
 void sendCsv(const TgUpdate& u, uint8_t kind) {
-  bot.answer(u.cbId, kind == 7 ? F("Preparando 7 días (~700 KB): tarda un minuto") : F("Preparando el fichero…"));
+  bot.answer(u.cbId, kind == 7 ? F("Preparando 7 días (~550 KB): puede tardar hasta un minuto") : F("Preparando el fichero…"));
   const char* file = kind == 1 ? "loadpilot-24h.csv" : kind == 7 ? "loadpilot-7dias.csv" : "loadpilot-eventos.csv";
   String caption = kind == 1 ? F("Muestras por minuto, últimas 24 h (como en la web)")
                  : kind == 7 ? F("Muestras por minuto, 7 días") : F("Eventos con su motivo");
-  if (!bot.sendDocument(u.chat, file, caption, csvTo, &kind)) bot.sendTo(u.chat, F("No se pudo enviar el fichero; prueba otra vez."));
+  uint32_t t0 = millis();
+  bool ok = bot.sendDocument(u.chat, file, caption, csvTo, &kind);
+  LOG.printf_P(PSTR("# telegram: %s %s en %lu ms\n"), file, ok ? "enviado" : "NO enviado", (unsigned long)(millis() - t0));
+  if (!ok) bot.sendTo(u.chat, F("No se pudo enviar el fichero (conexión lenta o caída); prueba otra vez."));
 }
 
 void offerFw(long long chat, const FwInfo& info) {

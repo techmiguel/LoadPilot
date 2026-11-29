@@ -2,7 +2,18 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones [SemVer](https://semver.org/lang/es/).
 
-## [Sin publicar] · 0.3.3
+## [Sin publicar] · 0.3.4
+### Corregido
+- **"Datos 24 h" colgaba el maestro** (sin web ni Telegram): el CSV se escribía línea a línea en la conexión
+  cifrada, un paquete por línea esperando la confirmación del anterior (Nagle), y tardaba muchos minutos; si la
+  conexión se caía, seguía esperando en cada línea. Ahora va por bloques de 1 KB, sin Nagle, se cancela a la primera
+  escritura fallida y como mucho en 90 s. `/log` dice cuánto tardó cada fichero (24 h ≈ 79 KB, 7 días ≈ 550 KB).
+- Todas las peticiones a Telegram salen sin la espera de Nagle (cabecera y cuerpo iban en dos paquetes).
+- **Tras un reinicio sin datos del inversor, las reglas podían apagar un relé** (visto en placa: "Refrigerador:
+  APAGADO · regla 7" con el inversor sin responder): durante los primeros 30 s se decidía con un estado vacío (sin
+  red, batería nan). Ahora no se decide nada hasta la primera lectura buena; los relés siguen con su última orden.
+
+## 0.3.3 · 29/11/2026
 ### Cambiado
 - **Panel fijo de Telegram**, donde va el teclado: **📊 Estado** y un botón con el nombre de cada relé. Al tocarlo,
   el bot borra tu mensaje y el menú anterior: en el chat queda un solo menú.

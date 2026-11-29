@@ -58,6 +58,7 @@ class TelegramBot {
 
  private:
   static constexpr uint32_t FAST_FOR_MS = 120000;
+  static constexpr uint32_t DOCUMENT_MS = 90000;  // plazo máximo para subir un fichero (CSV)
   // Memoria libre necesaria para abrir la conexión TLS (medido en placa, docs/adr/0015).
   static constexpr uint32_t FIRST_CONNECT_HEAP = 23000, RECONNECT_HEAP = 10000, MIN_BLOCK = 6500;
   bool ensureConnected();

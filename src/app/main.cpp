@@ -334,7 +334,10 @@ void controlStep(uint32_t now) {
   s.socPct = soc->soc();
   s.minuteOfDay = minuteOfDay();
 
-  bool nowStale = now - lastOkMs > STALE_MS;
+  // Sin ninguna lectura buena desde el arranque también es "sin datos": antes, durante los primeros 30 s tras un
+  // reinicio las reglas decidían con un estado vacío (sin red, batería nan) y podían apagar un relé (visto en placa:
+  // "Refrigerador: APAGADO · regla 7" con el inversor sin responder). Los relés siguen con su última orden (ADR 0006).
+  bool nowStale = !haveInv || now - lastOkMs > STALE_MS;
   if (nowStale != stale) {
     LOG.println(nowStale ? "# inversor sin datos: decisiones congeladas" : "# inversor OK");
     historyEvent(nowStale ? EventType::InverterLost : EventType::InverterBack);

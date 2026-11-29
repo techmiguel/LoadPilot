@@ -141,7 +141,7 @@ aviso de arranque; si no lo ves, envía `/start`). Al tocar uno, el bot borra tu
 chat queda un solo menú:
 
 - **📊 Estado:** red, batería, consumo y cada relé. Debajo: **📈 Últimas 24 h** (una minigráfica por hora de la red,
-  el SOC, el consumo y cada relé) y los ficheros **CSV** de la web: *Datos 24 h*, *Datos 7 días* (~700 KB, tarda un
+  el SOC, el consumo y cada relé) y los ficheros **CSV** de la web: *Datos 24 h*, *Datos 7 días* (~550 KB, hasta un
   minuto) y *Eventos*.
 - **Nombre del relé:** cómo está, con **Estado** (todo el detalle), **Manual**, **Automático** y **Actualizar**.
   - **Manual → Encender / Apagar.** Con el automático activo, dura hasta que cambie la red (máx. 24 h).
