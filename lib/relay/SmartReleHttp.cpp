@@ -90,11 +90,15 @@ bool SmartReleHttp::status(uint8_t i, RelayStatus& out) {
   filter["cycle"]["on"] = true;
   filter["cycle"]["off"] = true;
   filter["cycle"]["remaining"] = true;
+  filter["sys"]["uptime"] = true;
   JsonDocument doc;
   if (deserializeJson(doc, body, DeserializationOption::Filter(filter))) return false;
 
   bool on = doc["relay"]["on"] | false;
   out.on = on;
+  uint32_t up = doc["sys"]["uptime"] | 0UL;
+  out.rebooted = uptime_[i] && up < uptime_[i];
+  uptime_[i] = up ? up : 1;
   if (doc["cycle"]["active"] | false) {
     out.leftS = doc["cycle"]["remaining"] | 0UL;  // hasta el próximo cambio de fase
     out.running = Action::cycle(doc["cycle"]["on"] | 0UL, doc["cycle"]["off"] | 0UL);

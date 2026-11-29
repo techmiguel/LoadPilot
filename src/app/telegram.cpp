@@ -1,118 +1,348 @@
-// Bot de Telegram del maestro (F6, ADR 0011): órdenes /estado, /forzar, /liberar, /actualizar, /ayuda y avisos.
-// Los textos y el análisis de órdenes están en lib/core/TelegramText (probados en PC); el cliente TLS en
-// lib/platform/TelegramBot. Sin token o sin chats autorizados (Ajustes de la web o secrets.h) el bot queda desactivado.
-// Funciona también en modo seguro (ctl == nullptr): solo /estado, /actualizar y /ayuda, para poder instalar
-// otro firmware a distancia si uno nuevo falla (ADR 0016).
+// Bot de Telegram del maestro (ADR 0011, 0021): menús con botones, roles por chat, avisos y firmware.
+//   - Cualquier mensaje (o /estado, /start) abre el Inicio: estado + un botón por relé. Los botones editan el mismo
+//     mensaje. Siguen valiendo las órdenes de texto /forzar, /liberar, /actualizar y /ayuda.
+//   - Roles (Ajustes → Conexión, "id:rol"): ver, control (encender/apagar/automático) y admin (+ firmware).
+//   - Firmware: un admin envía el .bin; se guarda en LittleFS (/fw.bin) comprobando qué es (marca LOADPILOT-FW o
+//     SMARTRELE-FW, ADR 0020) y su SHA-256, y el bot ofrece dónde instalarlo: en el maestro o en los relés que
+//     hablan ESP-NOW (de uno en uno, con progreso).
+// Los textos y teclados están en lib/core/TelegramUi (probados en PC); el cliente TLS en lib/platform/TelegramBot.
+// Funciona también en modo seguro (ctl == nullptr): estado y firmware del maestro, para recuperarlo a distancia.
 #include <ESP8266WiFi.h>
-#include <Updater.h>
+#include <LittleFS.h>
 
 #include <memory>
 
+#include "FwInfo.h"
+#include "Sha256.h"
 #include "TelegramBot.h"
 #include "TelegramText.h"
-#include "fw_update.h"
+#include "TelegramUi.h"
 #include "app.h"
+#include "fw_update.h"
 
-#if __has_include("secrets.h")
-#include "secrets.h"
-#else
-#include "secrets.example.h"
-#endif
-
-// Marca que identifica un firmware de LoadPilot para esta placa: la OTA por Telegram solo instala imágenes que
-// la contienen (así no se instala por error el de un SmartRele o el de otra placa). Se usa en el arranque para
-// que el enlazador no la elimine.
+// Marca que identifica un firmware de LoadPilot para esta placa: solo se instalan imágenes que la contienen (así no
+// se instala por error el de un SmartRele o el de otra placa). Se usa en el arranque para que el enlazador no la quite.
 const char LP_FW_MARKER[] = "LOADPILOT-FW:" LOADPILOT_BOARD ":" LOADPILOT_VERSION;
 
 namespace {
 
 TelegramBot bot(net.tgToken, "");  // el token se lee de `net` al conectar; los chats, en telegramBegin()
+constexpr char FW_PATH[] = "/fw.bin";
+constexpr size_t TEXT = 900;  // texto de un menú (en el montón, solo mientras se envía)
 
+// ---------------------------------------------------------------- firmware recibido
 
-struct PendingFw {
-  String id, name;
+struct Pending {
+  bool valid = false;
+  FwKind kind = FwKind::Unknown;
   uint32_t size = 0;
-} pending;
+  uint8_t sha[32] = {};
+  char version[16] = "";
+} fw;
 
-// ---------------------------------------------------------------- OTA
+struct Download {
+  File file;
+  FwInfo info;
+  Sha256 hash;
+  uint32_t got = 0;
+  bool headOk = true;
+};
 
-bool otaSink(const uint8_t* d, size_t n, void* ctx) { return static_cast<FwWriter*>(ctx)->write(d, n); }
+bool toFile(const uint8_t* d, size_t n, void* ctx) {
+  Download& dl = *static_cast<Download*>(ctx);
+  if (!dl.got && n && d[0] != 0xE9) dl.headOk = false;  // cabecera de imagen de ESP8266
+  dl.info.feed(d, n);
+  dl.hash.update(d, n);
+  dl.got += n;
+  return dl.file.write(d, n) == n;
+}
 
-String installPending() {
-  if (!pending.id.length()) return "Primero enviame el fichero .bin del firmware.";
-  bot.send("Descargando e instalando " + pending.name + "... (1-2 min; los reles siguen con su ultima orden)");
-  historyFlush();
-  FwWriter fw(pending.size);
-  int code = bot.download(pending.id, otaSink, &fw);
-  bool ok = fw.finish(code == 200);
-  pending = PendingFw();
-  if (!ok) {
-    LOG.printf("# OTA Telegram fallida: %s (HTTP %d, %u bytes)\n", fw.error(), code, fw.written());
-    return String("No se instalo: ") + fw.error() + ". Sigue el firmware actual.";
+void dropFw() {
+  fw = Pending();
+  LittleFS.remove(FW_PATH);
+}
+
+// OTA de relés: cola de relés pendientes y mensaje de progreso
+struct RelayJob {
+  uint8_t queue = 0;  // bit i = relé i pendiente
+  long long chat = 0;
+  int32_t msgId = 0;
+  uint8_t lastPct = 255;
+  File file;
+} job;
+
+bool readFw(uint32_t offset, uint8_t* buf, size_t n, void*) {
+  return job.file && job.file.seek(offset) && size_t(job.file.read(buf, n)) == n;
+}
+
+// ---------------------------------------------------------------- pantallas
+
+void view(const TgUpdate& u, uint8_t screen, int8_t relay = -1, bool on = false, const String& note = String()) {
+  std::unique_ptr<StatusView> v(new StatusView());  // ~400 B fuera de la pila
+  std::unique_ptr<char[]> text(new char[TEXT]);
+  std::unique_ptr<TgKeyboard> kb(new TgKeyboard());
+  if (!v || !text || !kb) return;
+  buildStatusView(*v);
+  if (!ctl) {
+    snprintf(text.get(), TEXT, "MODO SEGURO: el firmware falló al arrancar. Envíame otro .bin para instalarlo.");
+    kb->clear();
+  } else if (screen == 0) {
+    tgHome(*v, text.get(), TEXT, *kb);
+  } else if (screen == 1) {
+    tgRelay(*v, uint8_t(relay), u.role, text.get(), TEXT, *kb);
+  } else {
+    tgAskDuration(*v, uint8_t(relay), on, text.get(), TEXT, *kb);
   }
-  LOG.printf("# OTA Telegram: %u bytes instalados, reiniciando\n", fw.written());
+  String t = note.length() ? note + "\n\n" + text.get() : String(text.get());
+  if (u.msgId) bot.edit(u.chat, u.msgId, t, kb->json());
+  else bot.sendTo(u.chat, t, kb->json());
+}
+
+void offerFw(long long chat, const FwInfo& info) {
+  std::unique_ptr<char[]> text(new char[TEXT]);
+  std::unique_ptr<TgKeyboard> kb(new TgKeyboard());
+  if (!text || !kb) return;
+  TgRelayFw relays[MAX_RELAYS];
+  uint8_t n = ctl ? ctl->size() : 0;
+  for (uint8_t i = 0; i < n; i++) {
+    relays[i].name = relayCfg[i].name;
+    relays[i].espnow = espnow.known(i);
+    relays[i].fw = espnow.peer(i).fw;
+  }
+  bool ok;
+  tgFwOffer(info, fw.size, LOADPILOT_BOARD, LOADPILOT_VERSION, relays, n, text.get(), TEXT, *kb, ok);
+  if (!ok) dropFw();
+  bot.sendTo(chat, text.get(), kb->json());
+}
+
+// ---------------------------------------------------------------- firmware: recibir e instalar
+
+void onDocument(const TgUpdate& u) {
+  if (u.role != TgRole::Admin) return void(bot.sendTo(u.chat, F("Solo un administrador puede instalar firmware.")));
+  if (!u.docName.endsWith(".bin")) return void(bot.sendTo(u.chat, F("Solo acepto firmware .bin.")));
+  if (job.queue || espnow.otaState() == EspNowMaster::Ota::Running || espnow.otaState() == EspNowMaster::Ota::Rebooting)
+    return void(bot.sendTo(u.chat, F("Hay una actualización de relés en curso: espera a que termine.")));
+  dropFw();
+  FSInfo fs;
+  LittleFS.info(fs);
+  uint32_t room = fs.totalBytes > fs.usedBytes + 16384 ? fs.totalBytes - fs.usedBytes - 16384 : 0;
+  if (!u.docSize || u.docSize > 1024 * 1024UL || u.docSize > room)
+    return void(bot.sendTo(u.chat, "No cabe: " + String(u.docSize / 1024) + " KB (hay " + String(room / 1024) + " KB libres)."));
+  bot.sendTo(u.chat, "📥 Descargando " + u.docName + " (" + String(u.docSize / 1024) +
+                         " KB)… unos segundos; los relés siguen con su última orden.");
+  historyFlush();
+  std::unique_ptr<Download> dl(new Download());
+  if (!dl || !(dl->file = LittleFS.open(FW_PATH, "w"))) return void(bot.sendTo(u.chat, F("No se pudo guardar el fichero.")));
+  int code = bot.download(u.docId, toFile, dl.get());
+  dl->file.close();
+  if (code != 200 || dl->got != u.docSize) {
+    dropFw();
+    LOG.printf("# firmware por Telegram: descarga fallida (HTTP %d, %u de %u bytes)\n", code, dl->got, u.docSize);
+    return void(bot.sendTo(u.chat, F("La descarga falló. Vuelve a enviarlo.")));
+  }
+  if (!dl->headOk) {
+    dropFw();
+    return void(bot.sendTo(u.chat, F("No es un firmware de ESP8266.")));
+  }
+  fw.valid = true;
+  fw.kind = dl->info.kind();
+  fw.size = dl->got;
+  dl->hash.finish(fw.sha);
+  snprintf(fw.version, sizeof fw.version, "%s", dl->info.version());
+  LOG.printf("# firmware por Telegram: %s %s (%s), %u bytes\n", dl->info.name(), dl->info.version(), dl->info.board(), fw.size);
+  offerFw(u.chat, dl->info);
+}
+
+String installMaster() {
+  if (!fw.valid || fw.kind != FwKind::LoadPilot) return F("Primero envíame el .bin de LoadPilot.");
+  File f = LittleFS.open(FW_PATH, "r");
+  if (!f) return F("No encuentro el fichero: vuelve a enviarlo.");
+  telegramDisconnect();  // memoria para la escritura en flash; Telegram se reconecta después
+  FwWriter w(fw.size);
+  uint8_t buf[512];
+  size_t n;
+  while ((n = f.read(buf, sizeof buf)) > 0 && w.write(buf, n)) yield();
+  f.close();
+  bool ok = w.finish(w.written() == fw.size);
+  if (!ok) {
+    LOG.printf("# OTA Telegram fallida: %s\n", w.error());
+    dropFw();
+    return String(F("No se instaló: ")) + w.error() + ". Sigue el firmware actual.";
+  }
+  LOG.printf("# OTA Telegram: %u bytes instalados, reiniciando\n", w.written());
+  dropFw();
   restartAtMs = millis() + 2000;
-  return "Firmware instalado. Reinicio en 2 s; te avisare al arrancar.";
+  return F("✅ Instalado. LoadPilot se reinicia; te aviso al arrancar.");
 }
 
-String onDocument(const String& id, const String& name, uint32_t size) {
-  if (!name.endsWith(".bin")) return "Solo acepto firmware .bin.";
-  uint32_t space = ESP.getFreeSketchSpace();
-  if (!size || size > space) return "No cabe: " + String(size / 1024) + " KB (hay " + String(space / 1024) + " KB libres).";
-  pending.id = id;
-  pending.name = name;
-  pending.size = size;
-  return "Recibido " + name + " (" + String(size / 1024) + " KB). Envia /actualizar para instalarlo.";
+// Empieza la siguiente OTA de relé de la cola (o termina).
+void nextRelay() {
+  while (job.queue) {
+    uint8_t i = 0;
+    while (!(job.queue & (1 << i))) i++;
+    job.queue &= ~(1 << i);
+    if (!job.file) job.file = LittleFS.open(FW_PATH, "r");
+    if (job.file && espnow.otaStart(i, fw.size, fw.sha, readFw, nullptr)) {
+      job.lastPct = 255;
+      LOG.printf("# OTA de %s: SmartRele %s por ESP-NOW\n", relayCfg[i].name, fw.version);
+      bot.sendTo(job.chat, String(F("⬆️ ")) + relayCfg[i].name + ": enviando SmartRele " + fw.version + "…", "", &job.msgId);
+      return;
+    }
+    bot.sendTo(job.chat, String(F("❌ ")) + relayCfg[i].name + ": no se pudo empezar (¿se oye por ESP-NOW?).");
+  }
+  if (job.file) job.file.close();
+  dropFw();  // todas hechas: se libera la flash
 }
 
-// ---------------------------------------------------------------- órdenes
-
-// Dirección de la web en la red actual (vacía sin Wi-Fi).
-static String webLink() {
-  return WiFi.status() == WL_CONNECTED ? "\nWeb: http://" + WiFi.localIP().toString() : String();
+void startRelays(const TgUpdate& u, uint8_t mask) {
+  if (!fw.valid || fw.kind != FwKind::SmartRele) return void(bot.answer(u.cbId, F("Primero envíame el .bin de SmartRele")));
+  uint8_t usable = 0;
+  for (uint8_t i = 0; ctl && i < ctl->size(); i++)
+    if ((mask & (1 << i)) && espnow.known(i)) usable |= 1 << i;
+  if (!usable) return void(bot.answer(u.cbId, F("Ningún relé disponible por ESP-NOW")));
+  bot.answer(u.cbId, F("Empezando"));
+  bot.edit(u.chat, u.msgId, String(F("📦 SmartRele ")) + fw.version + ": instalando…");
+  job.queue = usable;
+  job.chat = u.chat;
+  nextRelay();
 }
 
-String handle(const String& text) {
+// Progreso y resultado de la OTA de relés (desde telegramLoop).
+void watchRelayOta() {
+  EspNowMaster::Ota st = espnow.otaState();
+  if (st == EspNowMaster::Ota::Idle) return;
+  uint8_t i = espnow.otaRelay();
+  String name = relayCfg[i].name;
+  if (st == EspNowMaster::Ota::Running && espnow.otaSize()) {
+    uint8_t pct = uint8_t(uint64_t(espnow.otaOffset()) * 100 / espnow.otaSize());
+    if (job.lastPct == 255 || pct >= job.lastPct + 20) {  // cada 20 %: pocas ediciones, pocos datos
+      job.lastPct = pct;
+      if (job.msgId) bot.edit(job.chat, job.msgId, "⬆️ " + name + ": enviando SmartRele " + fw.version + "… " + String(pct) + " %");
+    }
+    return;
+  }
+  if (st == EspNowMaster::Ota::Rebooting) {
+    if (job.lastPct != 100) {
+      job.lastPct = 100;
+      if (job.msgId) bot.edit(job.chat, job.msgId, "🔁 " + name + ": imagen verificada; reiniciando con la versión nueva…");
+    }
+    return;
+  }
+  String msg = st == EspNowMaster::Ota::Done
+                   ? "✅ " + name + ": " + espnow.otaOldFw() + " → " + espnow.peer(i).fw + ". Vuelve con su orden."
+                   : "❌ " + name + ": " + espnow.otaError() + ". Sigue con la versión anterior.";
+  LOG.printf("# OTA de %s: %s\n", name.c_str(), st == EspNowMaster::Ota::Done ? "instalada" : espnow.otaError());
+  if (job.msgId) bot.edit(job.chat, job.msgId, msg);
+  else bot.sendTo(job.chat, msg);
+  historyEvent(EventType::ConfigChange, i);
+  espnow.otaClear();
+  job.msgId = 0;
+  nextRelay();
+}
+
+// ---------------------------------------------------------------- botones y texto
+
+void onButton(const TgUpdate& u) {
+  uint8_t n = ctl ? ctl->size() : 0;
+  TgCallback c = parseCallback(u.cbData.c_str(), n);
+  if (c.act == TgAct::None) return void(bot.answer(u.cbId, F("Botón antiguo: abre el menú otra vez")));
+  if (!tgAllowed(u.role, c.act))
+    return void(bot.answer(u.cbId, u.role == TgRole::View ? "Tu usuario solo puede ver" : "Solo un administrador"));
+  switch (c.act) {
+    case TgAct::Home:
+      bot.answer(u.cbId);
+      return view(u, 0);
+    case TgAct::Relay:
+      bot.answer(u.cbId);
+      return view(u, 1, c.relay);
+    case TgAct::AskOn:
+    case TgAct::AskOff:
+      bot.answer(u.cbId);
+      return view(u, 2, c.relay, c.act == TgAct::AskOn);
+    case TgAct::Force: {
+      if (!ctl) break;
+      ctl->force(c.relay, c.on ? Action::on() : Action::off(), uint32_t(c.minutes) * 60, millis());
+      historyEvent(EventType::ConfigChange, c.relay);  // queda en el historial quién cambió qué
+      char d[24];
+      tgDuration(uint32_t(c.minutes) * 60, d, sizeof d);
+      String what = String(relayCfg[c.relay].name) + (c.on ? " encendido " : " apagado ") +
+                    (c.minutes >= TG_UNTIL_GRID_MIN ? String(F("hasta que cambie la red")) : String(d));
+      bot.answer(u.cbId, what);
+      return view(u, 1, c.relay, false, "✅ " + what + (cfg.dryRun ? " (modo observación: no llega al relé)" : ""));
+    }
+    case TgAct::Auto:
+      if (!ctl) break;
+      ctl->force(c.relay, Action::off(), 0, millis());  // libera el forzado y la anulación manual
+      bot.answer(u.cbId, F("Vuelve a sus reglas"));
+      return view(u, 1, c.relay, false, String(F("🤖 ")) + relayCfg[c.relay].name + " vuelve a sus reglas");
+    case TgAct::FwMaster:
+      bot.answer(u.cbId, F("Instalando"));
+      bot.edit(u.chat, u.msgId, "⬆️ Instalando LoadPilot " + String(fw.version) + "…");
+      return void(bot.sendTo(u.chat, installMaster()));
+    case TgAct::FwRelay:
+      return startRelays(u, uint8_t(1 << c.relay));
+    case TgAct::FwAll:
+      return startRelays(u, 0xFF);
+    case TgAct::FwCancel:
+      if (!job.queue) dropFw();
+      bot.answer(u.cbId, F("Cancelado"));
+      return void(bot.edit(u.chat, u.msgId, "Cancelado: no se instaló nada."));
+    default:
+      break;
+  }
+  bot.answer(u.cbId);
+}
+
+String onText(const TgUpdate& u) {
   const char* names[MAX_RELAYS];
   uint8_t n = ctl ? ctl->size() : 0;
   for (uint8_t i = 0; i < n; i++) names[i] = relayCfg[i].name;
-  TgRequest r = parseTelegram(text.c_str(), names, n);
-  if (r.error) return String("No entendi: ") + r.error;
+  TgRequest r = parseTelegram(u.text.c_str(), names, n);
+  if (r.error) return String(F("No entendí: ")) + r.error;
   switch (r.cmd) {
-    case TgCmd::Status: {
-      if (!ctl) return "MODO SEGURO: el firmware fallo al arrancar. Envia otro .bin y /actualizar.";
-      StatusView v;  // ~300 B en la pila: cabe
-      buildStatusView(v);
-      std::unique_ptr<char[]> buf(new char[700]);
-      if (!buf || !formatStatusText(v, buf.get(), 700)) return "Sin memoria para el estado";
-      return String(buf.get()) + webLink();
-    }
     case TgCmd::Update:
-      return installPending();
-    case TgCmd::Force: {
-      if (!ctl) break;
-      ctl->force(r.relay, r.action, r.durationS, millis());
-      historyEvent(EventType::ConfigChange, r.relay);  // queda en el historial quién cambió qué
-      return String(names[r.relay]) + (r.action.type == ActionType::On ? " forzado a ENCENDIDO" : " forzado a APAGADO") +
-             " durante " + String(r.durationS / 60) + " min." +
-             (cfg.dryRun ? " Modo observacion: no se ordena al rele." : "");
-    }
+      if (u.role != TgRole::Admin) return F("Solo un administrador puede instalar firmware.");
+      return installMaster();
+    case TgCmd::Force:
     case TgCmd::Release:
+      if (u.role == TgRole::View) return F("Tu usuario solo puede ver.");
       if (!ctl) break;
-      ctl->force(r.relay, Action::off(), 0, millis());
-      return String(names[r.relay]) + " vuelve a sus reglas.";
+      if (r.cmd == TgCmd::Release) {
+        ctl->force(r.relay, Action::off(), 0, millis());
+        return String(names[r.relay]) + " vuelve a sus reglas.";
+      }
+      ctl->force(r.relay, r.action, r.durationS, millis());
+      historyEvent(EventType::ConfigChange, r.relay);
+      return String(names[r.relay]) + (r.action.type == ActionType::On ? " forzado a ENCENDIDO" : " forzado a APAGADO") +
+             " durante " + String(r.durationS / 60) + " min." + (cfg.dryRun ? " Modo observación: no se ordena al relé." : "");
     case TgCmd::Help:
+      return String(telegramHelp()) + "\nTu rol: " + toString(u.role) + ".";
+    case TgCmd::Status:
     case TgCmd::Unknown:
       break;
   }
-  return telegramHelp();
+  view(u, 0);  // cualquier otra cosa: el menú de Inicio
+  return "";
 }
+
+void onUpdate(const TgUpdate& u) {
+  if (u.docId.length()) return onDocument(u);
+  if (u.cbId.length()) return onButton(u);
+  String reply = onText(u);
+  if (reply.length()) bot.sendTo(u.chat, reply);
+}
+
+// Dirección de la web en la red actual (vacía sin Wi-Fi).
+String webLink() { return WiFi.status() == WL_CONNECTED ? "Web: http://" + WiFi.localIP().toString() : String(); }
 
 }  // namespace
 
 bool telegramOpen() { return bot.isOpen(); }
 
-void telegramBegin() { bot.setChats(net.tgChats); }
+void telegramBegin() {
+  bot.setChats(net.tgChats);
+  LittleFS.remove(FW_PATH);  // un firmware a medias de antes del reinicio no se ofrece
+}
 
 void telegramDisconnect() { bot.disconnect(); }
 
@@ -120,18 +350,19 @@ void telegramText(const String& text) { bot.notify(text); }
 
 void telegramLoop() {
   if (!bot.enabled()) return;
-  // Al conectarse a la Wi-Fi o cambiar de IP (el hotspot del móvil la reasigna), se avisa de la dirección de la web.
+  // Al conectarse a la Wi-Fi o cambiar de IP, se avisa de la dirección de la web.
   static uint32_t sentIp = 0;
   if (WiFi.status() == WL_CONNECTED && uint32_t(WiFi.localIP()) != sentIp) {
     sentIp = WiFi.localIP();
-    bot.notify(webLink().substring(1));
+    bot.notify(webLink());
   }
   bool wasOpen = bot.isOpen();
   uint32_t before = ESP.getFreeHeap(), t0 = millis();
-  bot.loop(handle, onDocument);
+  bot.loop(onUpdate);
   if (wasOpen != bot.isOpen() || millis() - t0 > 2000)  // memoria y tiempo al abrir/cerrar la conexión TLS
     LOG.printf("# telegram: conexion %s · %lu ms · heap %u -> %u\n", bot.isOpen() ? "abierta" : "cerrada",
                (unsigned long)(millis() - t0), before, ESP.getFreeHeap());
+  watchRelayOta();
   static String shown;  // registrar cada error nuevo una sola vez
   if (bot.lastError() != shown) {
     shown = bot.lastError();

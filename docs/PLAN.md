@@ -26,8 +26,9 @@ de relés (ESP-NOW, si procede).
 - Infraestructura: Git/GitHub, CI, pruebas en PC, documentación de decisiones, versiones.
 
 ### Fuera del alcance (etapa cliente)
-- ESP32-S3 como maestro de producción, driver SPI, ESP-NOW, MQTT/panel remoto, varios clientes,
-  emparejamiento simplificado, cambios de firmware en SmartRele, RTC físico, medidor de corriente externo.
+- ESP32-S3 como maestro de producción, driver SPI, MQTT/panel remoto, varios clientes, RTC físico, medidor de
+  corriente externo. (ESP-NOW, el emparejamiento por nombre y los cambios de firmware en SmartRele se adelantaron
+  a casa: ver F7b.)
 
 ---
 
@@ -42,6 +43,7 @@ de relés (ESP-NOW, si procede).
 | D5 | Interfaces intercambiables: `InverterDriver`, `RelayLink`, `SocEstimator`, `Clock`, `Storage` | Cambiar de inversor/transporte/plataforma sin tocar la lógica |
 | D6 | El maestro envía **intenciones** (encender / apagar / rutina X/Y) y **el relé las ejecuta** con sus temporizadores | Si el maestro se cae, el relé sigue con la última orden |
 | D7 | Relés por **HTTP con la API actual de SmartRele**; ESP-NOW más adelante | Funciona hoy sin tocar el firmware del relé |
+| D7b | Relés por **ESP-NOW** con respaldo HTTP (0.3.0, ADR 0019) | El control no depende de ningún router ni punto de acceso |
 | D8 | Red: el maestro crea **su propia Wi-Fi** para los relés y se conecta **al punto de acceso del móvil** para internet | El control local no depende del móvil; internet es un extra |
 | D9 | **Todo funciona sin internet.** Internet solo añade Telegram y hora NTP | Internet en Cuba es intermitente |
 | D10 | Hora: NTP → navegador al abrir la web → reloj del inversor si existe. Sin hora válida, las reglas horarias no se cumplen | No hay RTC de momento |
@@ -366,10 +368,18 @@ una actualización enviada por Telegram desde fuera de casa se instala y arranca
 
 **Terminado cuando:** dos semanas sin intervención y la documentación permite replicar la instalación.
 
+### F7b · Relés por ESP-NOW y Telegram con botones (0.3.0 + SmartRele 1.4.0)
+- Protocolo ESP-NOW autenticado con la contraseña de los relés, descubrimiento por nombre, búsqueda de canal y
+  reconexión al router sin romper ESP-NOW (ADR 0019). Respaldo HTTP para relés sin actualizar.
+- Firmware de los relés desde Telegram, por ESP-NOW, verificado por el relé antes de instalarlo (ADR 0020).
+- Telegram con menús de botones y roles por chat (ADR 0021).
+
+**Terminado cuando:** V11–V16 de [PILOTO.md](PILOTO.md): los relés obedecen con el router apagado, un relé se
+actualiza por Telegram y la memoria del D1 Mini aguanta con Telegram conectado.
+
 ### Después · Cliente
 - Puerto a ESP32-S3 (UART hardware, dos núcleos), driver **SPI** (probablemente Voltronic/QPIGS; ver
-  modelo), ESP-NOW y mejoras de firmware en SmartRele (estado seguro sin maestro, reanudar fase de
-  rutina), MQTT si hace falta, RTC.
+  modelo), radio ESP-NOW del ESP32 (`EspNowRadio` para ESP-IDF), MQTT si hace falta, RTC.
 
 ---
 

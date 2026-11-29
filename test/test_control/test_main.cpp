@@ -140,6 +140,20 @@ void test_manual_override_is_respected_then_expires() {
   TEST_ASSERT_EQUAL(int(ActionType::Off), int(link.running[0].type));  // el maestro retoma
 }
 
+void test_relay_reboot_is_not_manual_and_intention_is_resent() {
+  SimRelay link;
+  Reconciler rec;
+  Action a[1] = {Action::on()};
+  rec.tick(link, 1, a, 0);
+  TEST_ASSERT_EQUAL_UINT32(1, link.applyCount[0]);
+  link.running[0] = Action::off();  // corte de luz en el relé: arranca apagado
+  link.rebooted[0] = true;
+  rec.tick(link, 1, a, 31 * S);
+  TEST_ASSERT_FALSE(rec.isManual(0));
+  TEST_ASSERT_EQUAL_UINT32(2, link.applyCount[0]);  // reenviado en el mismo paso
+  TEST_ASSERT_EQUAL(int(ActionType::On), int(link.running[0].type));
+}
+
 void test_expired_on_for_is_not_manual() {
   SimRelay link;
   Reconciler rec;
@@ -355,6 +369,7 @@ int main(int, char**) {
   RUN_TEST(test_retries_with_backoff_when_offline);
   RUN_TEST(test_manual_override_is_respected_then_expires);
   RUN_TEST(test_expired_on_for_is_not_manual);
+  RUN_TEST(test_relay_reboot_is_not_manual_and_intention_is_resent);
   RUN_TEST(test_scenario_night_outage);
   RUN_TEST(test_grid_return_beats_forced_off);
   RUN_TEST(test_grid_return_beats_manual_change);

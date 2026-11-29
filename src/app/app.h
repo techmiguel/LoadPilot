@@ -4,6 +4,8 @@
 
 #include "AppConfig.h"
 #include "Controller.h"
+#include "EspNowMaster.h"
+#include "RelayRouter.h"
 #include "History.h"
 #include "NetSettings.h"
 #include "LogBuffer.h"
@@ -17,6 +19,8 @@ extern AppConfig cfg;
 extern NetSettings net;  // Wi-Fi, Telegram y contraseña de relés (main.cpp, /net.json)
 extern RelayConfig relayCfg[MAX_RELAYS];
 extern Controller* ctl;
+extern EspNowMaster espnow;   // relés por ESP-NOW (ADR 0019)
+extern RelayRouter* router;   // ESP-NOW o HTTP por relé (nullptr en modo seguro)
 extern SocEstimator* soc;
 extern SystemState lastState;   // última foto del sistema (para /api/status)
 extern bool inverterFresh;      // hay datos recientes del inversor

@@ -22,6 +22,8 @@ struct RelayView {
   uint32_t nextInS = 0;
   uint32_t forcedLeftS = 0, manualLeftS = 0;
   RuleStep step = RuleStep::None;  // paso del comportamiento que manda
+  const char* link = "";  // por dónde responde: "ESP-NOW", "Wi-Fi" o "" (aún no se sabe)
+  const char* fw = "";    // versión de su firmware (si habla ESP-NOW)
 };
 
 struct StatusView {
@@ -35,6 +37,7 @@ struct StatusView {
   const SystemState* state = nullptr;
   float socVoltage = NAN;  // SOC solo por tensión (para comparar)
   uint32_t reads = 0, fails = 0, freeHeap = 0;
+  bool espnowBadKey = false;  // llegan mensajes ESP-NOW con otra clave: un relé tiene otra contraseña
   uint8_t nRelays = 0;
   RelayView relays[MAX_RELAYS];
 };

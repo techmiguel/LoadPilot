@@ -155,7 +155,10 @@ void buildStatusView(StatusView& v) {
     rv.forcedLeftS = ctl->forcedLeftS(i, now);
     rv.manualLeftS = ctl->reconciler().manualLeftS(i, now);
     if (rv.cmd.rule >= 0 && rv.cmd.rule < relayCfg[i].nRules) rv.step = relayCfg[i].rules[rv.cmd.rule].step;
+    if (router && router->link(i) != RelayRouter::Link::None) rv.link = RelayRouter::toString(router->link(i));
+    if (espnow.known(i)) rv.fw = espnow.peer(i).fw;
   }
+  v.espnowBadKey = espnow.lastInvalidMs() && millis() - espnow.lastInvalidMs() < 10 * 60000UL;
 }
 
 namespace {

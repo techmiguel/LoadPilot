@@ -1,6 +1,7 @@
-// LoadPilot · firmware del maestro (F3–F5). Ciclo de control completo en el D1 Mini:
+// LoadPilot · firmware del maestro. Ciclo de control completo en el D1 Mini:
 //   inversor -> SOC combinado -> reglas -> seguridad -> reconciliador -> SmartRele (o modo observación)
-// Con Wi-Fi propia + punto de acceso del móvil (ADR 0008), hora NTP, configuración y SOC en LittleFS,
+// Relés por ESP-NOW sin depender de ningún router, con respaldo HTTP para relés con firmware antiguo (ADR 0019).
+// Wi-Fi propia + router de casa solo para internet (ADR 0008), hora NTP, configuración y SOC en LittleFS,
 // OTA y modo seguro (ADR 0016), historial y API web (history_web.cpp). docs/PLAN.md §10.
 #include <Arduino.h>
 #include <ArduinoOTA.h>
@@ -15,13 +16,17 @@
 #include "ConfigCodec.h"
 #include "Controller.h"
 #include "DigestAuth.h"
+#include "EspNowMaster.h"
+#include "EspNowRadio.h"
 #include "LogBuffer.h"
 #include "NetSettings.h"
 #include "Persist.h"
+#include "RelayRouter.h"
 #include "SimDriver.h"
 #include "SimRelay.h"
 #include "SmartReleHttp.h"
 #include "SocEstimator.h"
+#include "StaPolicy.h"
 #include "SumryDriver.h"
 #include "app.h"
 #include "modbus_ro.h"
@@ -68,6 +73,13 @@ NetSettings net;
 RelayConfig relayCfg[MAX_RELAYS];
 const char* hosts[MAX_RELAYS];
 SmartReleHttp* httpLink = nullptr;
+const char* names[MAX_RELAYS];
+EspNowRadio radio;
+EspNowMaster espnow(radio);
+RelayRouter* router = nullptr;
+StaPolicy sta;  // reconexión al router sin romper ESP-NOW (ADR 0019)
+uint8_t staBssid[6] = {};
+bool staBssidKnown = false;
 SimRelay dryLink;  // modo observación: "recibe" las órdenes sin tocar ningún relé
 Controller* ctl = nullptr;
 SocEstimator* soc = nullptr;
@@ -110,7 +122,9 @@ void setupWifi() {
     LOG.printf("# Wi-Fi propia: %s -> %s\n", ssid.c_str(), WiFi.softAPIP().toString().c_str());
   }
   WiFi.setAutoReconnect(true);
+  WiFi.setSleepMode(WIFI_NONE_SLEEP);  // con el módem dormido no se oye a los relés por ESP-NOW
   if (net.ssid[0]) WiFi.begin(net.ssid, net.wifiPass);
+  if (!radio.begin(espnow)) LOG.println("# ESP-NOW: no se pudo iniciar (solo HTTP)");
   configTime(TZ_America_Havana, "pool.ntp.org", "time.google.com");
   MDNS.begin("loadpilot");  // loadpilot.local para OTA, y para buscar relés por nombre (.local)
 }
@@ -200,15 +214,81 @@ void setup() {
   historyBegin();
   historyEvent(EventType::Boot, 0, nullptr, uint16_t(boots));
 
-  for (uint8_t i = 0; i < cfg.nRelays; i++) hosts[i] = cfg.relays[i].host;
+  for (uint8_t i = 0; i < cfg.nRelays; i++) {
+    hosts[i] = cfg.relays[i].host;
+    names[i] = cfg.relays[i].name;
+  }
   httpLink = new SmartReleHttp(hosts, cfg.nRelays, net.relayPass);
-  ctl = new Controller(cfg.dryRun ? static_cast<RelayLink&>(dryLink) : *httpLink, cfg.safety);
+  // Cada relé por ESP-NOW en cuanto se anuncia (SmartRele 1.4+), y por HTTP mientras tanto (ADR 0019).
+  espnow.begin(net.relayPass, hosts, names, cfg.nRelays);
+  router = new RelayRouter(&espnow, httpLink);
+  ctl = new Controller(cfg.dryRun ? static_cast<RelayLink&>(dryLink) : *router, cfg.safety);
   ctl->setRelays(relayCfg, cfg.nRelays);
 
   LOG.printf("# en marcha · heap %u (bloque %u)\n", ESP.getFreeHeap(), ESP.getMaxFreeBlockSize());
 }
 
 // ---------------------------------------------------------------- bucle
+
+// Router de casa: si falta más de un minuto, se deja de buscarlo en bucle (la radio saltaría de canal y no oiría a
+// los relés); se escucha su canal una vez por minuto y se reconecta en cuanto aparece (StaPolicy, ADR 0019).
+void runStation() {
+  bool connected = WiFi.status() == WL_CONNECTED;
+  if (connected) {
+    memcpy(staBssid, WiFi.BSSID(), 6);
+    staBssidKnown = true;
+  }
+  bool busy = espnow.otaState() == EspNowMaster::Ota::Running;
+  switch (sta.tick(millis(), net.ssid[0] != 0, connected, WiFi.channel(), busy)) {
+    case StaPolicy::Do::Disconnect:
+      LOG.println("# Wi-Fi: router no disponible; se vigila su canal cada minuto (los relés siguen por ESP-NOW)");
+      WiFi.setAutoReconnect(false);
+      WiFi.disconnect();
+      break;
+    case StaPolicy::Do::ProbeChannel:
+      WiFi.scanDelete();
+      WiFi.scanNetworks(true, false, sta.knownChannel());
+      break;
+    case StaPolicy::Do::ConnectFast:
+      LOG.printf("# Wi-Fi: el router vuelve a estar (canal %u)\n", sta.knownChannel());
+      WiFi.begin(net.ssid, net.wifiPass, sta.knownChannel(), staBssidKnown ? staBssid : nullptr);
+      break;
+    case StaPolicy::Do::Connect:
+      WiFi.begin(net.ssid, net.wifiPass);
+      break;
+    case StaPolicy::Do::Restore:
+      WiFi.setAutoReconnect(true);
+      break;
+    case StaPolicy::Do::Nothing:
+      break;
+  }
+  int8_t n = WiFi.scanComplete();
+  if (n >= 0) {
+    bool found = false;
+    for (int8_t i = 0; i < n; i++) found |= WiFi.SSID(i) == net.ssid;
+    WiFi.scanDelete();
+    sta.probeResult(found);
+  }
+}
+
+// Avisos de enlace: cuándo un relé pasa a ESP-NOW (o deja de oírse) y si llegan mensajes con otra contraseña.
+void watchEspNow() {
+  static bool was[MAX_RELAYS] = {};
+  for (uint8_t i = 0; i < espnow.size(); i++) {
+    bool k = espnow.known(i);
+    if (k != was[i])
+      LOG.printf("# %s: %s\n", relayCfg[i].name,
+                 k ? ("por ESP-NOW (SmartRele " + String(espnow.peer(i).fw) + ")").c_str() : "ya no se oye por ESP-NOW");
+    was[i] = k;
+    // Se acaba de anunciar tras reiniciar (corte de luz, OTA): consultarlo ya para devolverle su orden.
+    if (ctl && !cfg.dryRun && espnow.peer(i).rebootPending) ctl->pollNow(i);
+  }
+  static uint32_t lastBad = 0;
+  if (espnow.lastInvalidMs() != lastBad) {
+    if (!lastBad) LOG.println("# ESP-NOW: llegan mensajes con otra clave: revisa la contraseña de los relés");
+    lastBad = espnow.lastInvalidMs();
+  }
+}
 
 void controlStep(uint32_t now) {
   static uint32_t lastOkMs = 0;
@@ -334,8 +414,12 @@ void loop() {
     healthy = true;
     bootguard::markHealthy();
   }
+  radio.poll();
+  runStation();
   telegramLoop();  // también en modo seguro: permite instalar otro firmware a distancia
   if (safeMode) return;
+  espnow.loop();  // Discover y OTA de relés (un trozo por vuelta)
+  watchEspNow();
 
   static uint32_t lastRead = 0, lastSave = 0, lastSummary = 0;
   static float savedSoc = NAN;

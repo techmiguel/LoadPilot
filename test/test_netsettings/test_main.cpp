@@ -32,11 +32,15 @@ void test_invalid_change_leaves_settings_untouched() {
   TEST_ASSERT_NOT_NULL(apply(s, "{\"tgToken\":\"sin-dos-puntos\"}"));
   TEST_ASSERT_NOT_NULL(apply(s, "{\"tgChats\":\"12,abc\"}"));
   TEST_ASSERT_NOT_NULL(apply(s, "{\"tgChats\":\"1,2,3,4,5\"}"));
+  TEST_ASSERT_NOT_NULL(apply(s, "{\"tgChats\":\"12:jefe\"}"));  // rol desconocido
   TEST_ASSERT_NOT_NULL(apply(s, "{\"ssid\":\"123456789012345678901234567890123\"}"));  // 33 caracteres
   TEST_ASSERT_NOT_NULL(apply(s, "{\"ssid\":5}"));
   TEST_ASSERT_NOT_NULL(apply(s, "no es json"));
   TEST_ASSERT_EQUAL_STRING("casa", s.ssid);
   TEST_ASSERT_EQUAL_STRING("111,-222", s.tgChats);
+  // Roles por chat (ADR 0021)
+  TEST_ASSERT_NULL(apply(s, "{\"tgChats\":\"12:admin, -34:ver,56:control\"}"));
+  TEST_ASSERT_EQUAL_STRING("12:admin, -34:ver,56:control", s.tgChats);
 }
 
 void test_secrets_can_be_cleared_and_open_wifi_allowed() {

@@ -24,6 +24,12 @@ Cada una se marca con la fecha y la evidencia (captura de `/estado`, línea del 
 | V8 | Anulación manual 2 h | Cambiar el relé desde su web; ver "manual" y la vuelta a las reglas | ☐ |
 | V9 | OTA por la web | Ajustes → Actualizar firmware: subir el `.bin` desde el móvil | ✅ 26/11: funciona desde la 0.2.6 (antes se atascaba por falta de memoria con Telegram conectado) |
 | V10 | Contraseña en el SmartRele | Ponerla en el relé y en Ajustes → Conexión; el maestro sigue mandando (digest) | ☐ |
+| V11 | **ESP-NOW** (0.3.0 + SmartRele 1.4.0) | La web y Telegram dicen "ESP-NOW · SmartRele 1.4.0"; `/log`: "por ESP-NOW" | ☐ |
+| V12 | Sin router | Apagar el router 10 min: el relé sigue obedeciendo (forzar desde la web del maestro por su Wi-Fi propia); al volver, el maestro se reconecta solo en ≤ 1 min | ☐ |
+| V13 | Memoria con ESP-NOW y botones | `/log` "resumen": heap mínimo con Telegram conectado tras usar los botones un rato (≥ 6 KB) | ☐ |
+| V14 | Reinicio del relé | Cortarle la luz al relé: al volver, el maestro le devuelve su orden en segundos y no lo marca "manual" | ☐ |
+| V15 | OTA de un relé por Telegram | Enviar el `.bin` de SmartRele al bot → [Nevera]: progreso, "1.4.0 → 1.4.x" y vuelve con su orden | ☐ |
+| V16 | Roles | Un chat `:ver` no puede encender (el botón responde "Tu usuario solo puede ver") | ☐ |
 
 ---
 

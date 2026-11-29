@@ -2,7 +2,26 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones [SemVer](https://semver.org/lang/es/).
 
-## [Sin publicar] · 0.2.7
+## [Sin publicar] · 0.3.0
+Requiere SmartRele 1.4.0 para ESP-NOW (los relés anteriores siguen funcionando por HTTP).
+### Añadido
+- **Relés por ESP-NOW** (ADR 0019): el control ya no depende del router ni de ningún punto de acceso. Mensajes
+  autenticados con la contraseña de los relés (HMAC-SHA256, sin repeticiones); cada relé se encuentra solo por su
+  nombre; si el router cambia de canal, el relé busca al maestro. Mientras un relé no se actualice, sigue por HTTP.
+- **Firmware de los relés desde Telegram** (ADR 0020): envía el `.bin` de SmartRele al bot y elige el relé (o
+  "Todos"); viaja por ESP-NOW con progreso, y el relé lo verifica (SHA-256, marca SMARTRELE-FW de su placa) antes
+  de instalarlo.
+- **Telegram con botones y roles** (ADR 0021): menú con el estado y un botón por relé; encender, apagar o volver a
+  automático con su duración (o "hasta que cambie la red"); roles `admin`, `control` y `ver` en la lista de chats.
+- Web: cada relé dice por dónde responde (ESP-NOW o Wi-Fi) y su versión; aviso si un relé usa otra contraseña.
+### Cambiado
+- Sin router más de un minuto, el maestro deja de buscarlo en bucle (rompería ESP-NOW): vigila su canal cada minuto
+  y se reconecta en cuanto vuelve.
+- Un relé que se reinicia (corte de luz, OTA) ya no cuenta como cambio manual: recibe su orden en cuanto se anuncia.
+- El `.bin` recibido por Telegram se guarda en LittleFS y se comprueba antes de ofrecerlo; el bot dice qué es.
+- Textos de Telegram en flash: la RAM del D1 Mini no se llena con ellos.
+
+## 0.2.7 · no publicada aparte (va en 0.3.0)
 ### Añadido
 - Racionamiento: **corte sin red** (p. ej. 20 %: se apaga hasta que vuelva la red) y **horario sin red** (p. ej. de
   19:00 a 07:00 encendido mientras el SOC no baje del 30 %, o apagado en una franja). La pantalla principal dice

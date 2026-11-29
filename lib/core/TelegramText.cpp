@@ -100,10 +100,11 @@ TgRequest parseTelegram(const char* text, const char* const* names, uint8_t n) {
 
 const char* telegramHelp() {
   return "LoadPilot\n"
-         "/estado - resumen del sistema\n"
+         "Usa los botones: envia cualquier mensaje (o /estado) para abrir el menu.\n"
+         "Tambien por texto:\n"
          "/forzar <rele> on|off [tiempo] - p. ej. /forzar 1 on 2h (30m, 2h; por defecto 2 h)\n"
          "/liberar <rele> - vuelve a sus reglas\n"
-         "Firmware: enviame el fichero .bin y luego /actualizar\n"
+         "Firmware (admin): enviame el .bin y elige donde instalarlo (LoadPilot o reles)\n"
          "La proteccion de bateria sigue activa aunque fuerces un rele.";
 }
 

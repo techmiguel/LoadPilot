@@ -1,36 +1,53 @@
-// Cliente mínimo de la API de bots de Telegram para el ESP8266 (ADR 0011).
+// Cliente mínimo de la API de bots de Telegram para el ESP8266 (ADR 0011, 0021).
 //  - TLS validando el certificado con la raíz de TelegramCa.h (necesita la hora: se espera a NTP).
 //  - Conexión persistente con reanudación de sesión; búfer de recepción de 2 KB (MFLN) para que quepa en el D1 Mini.
-//  - Consulta de mensajes cada 20 s (sin espera larga: el ESP8266 tiene un solo hilo).
-//  - Solo atiende a los chats autorizados; los demás se registran (para poder autorizarlos) y se ignoran.
+//  - Consulta cada 5 s durante 2 min tras la última interacción (los botones responden rápido) y cada 30 s el resto
+//    del tiempo (pocos datos: internet es caro).
+//  - Mensajes de texto, botones (callback_query) y ficheros adjuntos; editar un mensaje y responder a un botón.
+//  - Solo atiende a los chats autorizados, cada uno con su rol (TelegramUi); los demás se registran y se ignoran.
 //  - Avisos en cola (máx. 8) que se envían a todos los chats autorizados cuando hay conexión.
 #pragma once
 #include <Arduino.h>
 #include <WiFiClientSecure.h>
 
+#include "TelegramUi.h"
+
+struct TgUpdate {
+  long long chat = 0;
+  TgRole role = TgRole::View;
+  String text;            // mensaje de texto
+  String cbId, cbData;    // botón pulsado: id para responderle y sus datos
+  int32_t msgId = 0;      // mensaje que tenía el botón (para editarlo)
+  String docId, docName;  // fichero adjunto
+  uint32_t docSize = 0;
+};
+
 class TelegramBot {
  public:
-  // Respuesta a un mensaje de un chat autorizado ("" = no responder).
-  using Handler = String (*)(const String& text);
-  // Mensaje con fichero adjunto (p. ej. un firmware .bin). Devuelve la respuesta ("" = no responder).
-  using DocHandler = String (*)(const String& fileId, const String& fileName, uint32_t size);
+  using Handler = void (*)(const TgUpdate& u);
   // Recibe los datos de una descarga por trozos; false = abortar.
   using Sink = bool (*)(const uint8_t* data, size_t n, void* ctx);
-  static constexpr uint8_t MAX_CHATS = 4, QUEUE = 8;
+  static constexpr uint8_t MAX_CHATS = TG_MAX_CHATS, QUEUE = 8;
 
   TelegramBot(const char* token, const char* allowedChatsCsv);  // token: se guarda el puntero, no una copia
   void setChats(const char* allowedChatsCsv);
   bool enabled() const { return token_[0] && nChats_; }
-  void loop(Handler handler, DocHandler docHandler = nullptr);  // llamar en cada vuelta de loop()
+  void loop(Handler handler);  // llamar en cada vuelta de loop()
   // Descarga un fichero recibido por el bot (máx. 20 MB según Telegram) hacia `sink`. 200 = completo.
   int download(const String& fileId, Sink sink, void* ctx);
-  bool send(const String& text);        // mensaje inmediato a todos los chats autorizados
-  void notify(const String& text);      // aviso a todos los chats autorizados
+  // Mensaje a un chat, con teclado opcional (JSON de TgKeyboard). msgId: el id del mensaje enviado.
+  bool sendTo(long long chat, const String& text, const char* keyboard = "", int32_t* msgId = nullptr);
+  bool edit(long long chat, int32_t msgId, const String& text, const char* keyboard = "");
+  bool answer(const String& callbackId, const String& toast = "");  // quita el "cargando" del botón
+  bool send(const String& text);    // mensaje inmediato a todos los chats autorizados
+  void notify(const String& text);  // aviso a todos los chats autorizados (en cola)
+  void active() { fastUntilMs_ = millis() + FAST_FOR_MS; }  // hay alguien usando el bot: consultar más a menudo
   const String& lastError() const { return lastError_; }
   bool isOpen() const { return tls_ != nullptr; }  // conexión TLS reservada (diagnóstico de memoria)
   void disconnect() { release(); }  // libera la memoria TLS ya; se reconecta sola en el siguiente loop()
 
  private:
+  static constexpr uint32_t FAST_FOR_MS = 120000;
   bool ensureConnected();
   struct Response {
     size_t length = 0;
@@ -40,20 +57,18 @@ class TelegramBot {
   size_t readExact(uint8_t* buf, size_t n);
   bool readBody(const Response& r, Sink sink, void* ctx);
   int request(const char* method, const String& path, const String& body, String& resp);
-  bool sendTo(long long chat, const String& text);
-  void poll(Handler handler, DocHandler docHandler);
-  void close();    // cierra la conexión si no hubo actividad reciente
+  void poll(Handler handler);
   void release();  // destruye el cliente TLS y libera su memoria
 
   const char* token_;
-  long long chats_[MAX_CHATS] = {};
+  TgChat chats_[MAX_CHATS];
   uint8_t nChats_ = 0;
   BearSSL::WiFiClientSecure* tls_ = nullptr;
   BearSSL::X509List* ca_ = nullptr;
   BearSSL::Session session_;  // se conserva entre conexiones (reanudación TLS)
   uint16_t rxBuffer_ = 2048;
   long long offset_ = 0;
-  uint32_t nextPollMs_ = 0, nextConnectMs_ = 0, backoffS_ = 0, lastActivityMs_ = 0;
+  uint32_t nextPollMs_ = 0, nextConnectMs_ = 0, backoffS_ = 0, fastUntilMs_ = 0;
   String queue_[QUEUE];
   uint8_t qHead_ = 0, qCount_ = 0;
   String lastError_;

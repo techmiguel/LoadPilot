@@ -25,7 +25,14 @@ en cualquier placa. La CI lo garantiza: el entorno `native` ignora `lib/inverter
 | `RelayRules`, `Rule`, `Condition`, `Action` | `lib/core/Rules.*` | Motor de reglas: primera regla que se cumple, histéresis y confirmación por condición |
 | `templates::` | `lib/core/Templates.h` | Plantillas: esencial con racionamiento, excedente solar, solo con red, horario condicionado |
 | `Safety` | `lib/core/Safety.*` | Protección de batería, tiempos mínimos, arranque escalonado, límite de potencia; motivo de cada decisión |
-| `RelayLink` | `lib/core/RelayLink.h` | Interfaz de transporte a relés: `apply(intención)`, `status()` |
+| `RelayLink` | `lib/core/RelayLink.h` | Interfaz de transporte a relés: `apply(intención)`, `status()` (incluido "se reinició") |
+| `RelayProto`, `Sha256` | `lib/core/` | Protocolo ESP-NOW v1 con HMAC-SHA256 y nonces (ADR 0019); compartido con SmartRele |
+| `EspNowMaster` | `lib/core/EspNowMaster.*` | Lado maestro: descubre relés por nombre, consulta y ordena, OTA de relés por trozos |
+| `RelayEndpoint` | `lib/core/RelayEndpoint.*` | Lado relé (lo usa SmartRele): responde, busca al maestro por canales, recibe y verifica firmware |
+| `RelayRouter` | `lib/core/RelayRouter.h` | Cada relé por ESP-NOW si se anuncia, por HTTP si no (transición sin cortes) |
+| `StaPolicy` | `lib/core/StaPolicy.*` | Reconexión al router sin romper ESP-NOW: sondeo de su canal cada minuto |
+| `FwInfo` | `lib/core/FwInfo.*` | Reconoce un `.bin` por su marca LOADPILOT-FW / SMARTRELE-FW |
+| `TelegramUi` | `lib/core/TelegramUi.*` | Menús con botones, roles por chat, ofertas de firmware (ADR 0021) |
 | `Reconciler` | `lib/core/Reconciler.*` | Envía solo cambios, reintenta con espera creciente, detecta y respeta anulaciones manuales |
 | `Controller` | `lib/core/Controller.h` | Une reglas → seguridad → reconciliador en cada ciclo |
 | `validate()` | `lib/core/ConfigValidate.*` | Rechaza configuraciones inválidas enteras (fases < 5 min, SOC imposible…) |
@@ -100,8 +107,10 @@ usa la misma sesión.
 |---|---|---|
 | `parseTelegram`, textos | `lib/core/TelegramText.*` | Órdenes `/estado`, `/forzar <relé> on\|off [tiempo]`, `/liberar <relé>`, `/ayuda`; textos de estado y avisos |
 | `Controller::force` | `lib/core/Controller.h` | Fuerza un relé hasta 24 h por encima de las reglas; la protección de batería sigue mandando |
-| `TelegramBot` | `lib/platform/TelegramBot.*` | TLS validado con la raíz Go Daddy G2 (`TelegramCa.h`), conexión persistente, consulta cada 15 s, solo chats autorizados, cola de 8 avisos |
-| Integración | `src/app/telegram.cpp` | Responde órdenes; avisa de red, inversor, batería crítica, cambios manuales y arranques |
+| `TelegramBot` | `lib/platform/TelegramBot.*` | TLS validado con la raíz Go Daddy G2 (`TelegramCa.h`), conexión persistente, consulta cada 30 s (5 s tras usarlo), botones y edición de mensajes, chats con rol, cola de 8 avisos |
+| `TelegramUi` | `lib/core/TelegramUi.*` | Pantallas Inicio / Relé / Duración / Firmware y sus teclados; roles `ver`, `control`, `admin` |
+| Integración | `src/app/telegram.cpp` | Menús, órdenes, firmware a LittleFS y su instalación (maestro o relés por ESP-NOW); avisos |
+| `EspNowRadio` | `lib/relay/EspNowRadio.*` | Radio ESP-NOW del ESP8266 para `EspNowMaster` (cola de recepción fuera de la llamada del SDK) |
 
 Requiere hora válida (NTP) para validar el certificado. Sin token o sin chats autorizados (Ajustes o `secrets.h`), desactivado.
 Medido en placa: el saludo TLS tarda ~1,8 s y usa ~15 KB de RAM (`tools_net`).
@@ -115,6 +124,9 @@ Medido en placa: el saludo TLS tarda ~1,8 s y usa ~15 KB de RAM (`tools_net`).
 | `test_rules` | Escenario de la nevera, parpadeos de red, excedente solar sin oscilar, franjas horarias |
 | `test_control` | Seguridad, reconciliador, anulación manual, apagón nocturno de 8 h completo |
 | `test_config` | Validación de plantillas y configuraciones erróneas |
+| `test_espnow` | SHA-256/HMAC (vectores oficiales), paquetes, marcas de firmware, descubrimiento, canales, pérdidas, repeticiones, reinicios, OTA (y sus rechazos), enrutador |
+| `test_stapolicy` | Reconexión al router: sin búsqueda en bucle, sondeo del canal, intentos completos |
+| `test_telegram` | Órdenes de texto, roles, botones, teclados JSON válidos, pantallas y ofertas de firmware |
 
 ## Autopruebas
 Cada firmware ejecuta al arrancar `modbusSelfTest()`, `SumryDriver::selfTest()` (con una captura real),

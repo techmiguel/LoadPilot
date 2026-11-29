@@ -62,6 +62,7 @@ class Controller {
   uint8_t size() const { return n_; }
   const Command& command(uint8_t i) const { return cmd_[i]; }  // qué se quiere y por qué
   const Reconciler& reconciler() const { return rec_; }
+  void pollNow(uint8_t i) { rec_.pollNow(i); }
   const Safety& safety() const { return safety_; }
   uint32_t overridesCleared() const { return overridesCleared_; }  // para el registro
   // Estado de la red confirmado (30 s): -1 aún sin lectura, 0 sin red, 1 con red. Para avisos sin parpadeos.

@@ -3,6 +3,7 @@
 //  - Si el envío falla, reintenta con espera creciente.
 //  - Consulta el relé periódicamente: si ejecuta algo que el maestro no ordenó, es una anulación manual
 //    y se respeta durante overrideS (ADR 0012); después se vuelve a imponer la intención.
+//  - Si el relé se reinició (RelayStatus::rebooted), no es manual: se le reenvía la intención (ADR 0019).
 // C++ puro.
 #pragma once
 #include <stdint.h>
@@ -54,6 +55,10 @@ class Reconciler {
     st_[i].sentValid = false;
   }
   bool isReachable(uint8_t i) const { return st_[i].reachable; }
+  // Consultar el relé en el próximo paso (p. ej. acaba de anunciarse tras reiniciar: devolverle su orden ya).
+  void pollNow(uint8_t i) {
+    if (i < MAX_RELAYS) st_[i].pollNow = true;
+  }
   // Lo que el relé está ejecutando según lo último sabido (para el excedente FV de las reglas).
   bool isEnergized(uint8_t i) const;
   const Action& sent(uint8_t i) const { return st_[i].sent; }
@@ -69,6 +74,7 @@ class Reconciler {
     Action sent, seen;
     bool sentValid = false, seenValid = false, manual = false, reachable = true;
     bool phaseValid = false, phaseOn = false;  // fase de la rutina/temporizador en phaseAtMs
+    bool pollNow = false;
     uint32_t phaseLeftS = 0, phaseAtMs = 0;
     uint32_t nextTryMs = 0, backoffS = 0, manualUntilMs = 0, nextPollMs = 0;
   };

@@ -4,8 +4,9 @@
 [SmartRele](https://github.com/techmiguel/smartRele) según reglas configurables, para estirar la batería
 durante los apagones y aprovechar la energía solar.
 
-> Estado: **v0.2.1 · fase F7 (piloto en casa)**. Lee el inversor, estima el SOC, decide con reglas y controla
-> SmartRele; web local, historial de 7 días, Telegram con OTA. Ver [docs/PLAN.md](docs/PLAN.md) y
+> Estado: **v0.3.0 · fase F7 (piloto en casa)**. Lee el inversor, estima el SOC, decide con reglas y controla
+> SmartRele por ESP-NOW (sin depender del router; HTTP de respaldo); web local, historial de 7 días, Telegram con
+> botones, roles y OTA del maestro y de los relés. Ver [docs/PLAN.md](docs/PLAN.md) y
 > [docs/PILOTO.md](docs/PILOTO.md).
 
 ## Seguridad: solo lectura
@@ -20,14 +21,14 @@ comprueba en cada arranque.
 | Batería | WattCycle LiFePO4 24 V 100 Ah (sin BMS comunicable) |
 | Maestro | Wemos D1 Mini (ESP8266); producto: ESP32-S3 |
 | Interfaz | Módulo MAX3232 a 3,3 V |
-| Relés | SmartRele (ESP-12F, API REST) |
+| Relés | SmartRele 1.4+ (ESP-12F, ESP-NOW; API REST de respaldo) |
 
 Cableado en [docs/hardware.md](docs/hardware.md); protocolo y registros en
 [docs/inverters/sumry.md](docs/inverters/sumry.md).
 
 ## Estructura
 ```
-lib/core/       C++ puro: modelo común (InverterState), interfaz InverterDriver, SOC por tensión
+lib/core/       C++ puro: modelo, reglas, SOC, protocolo ESP-NOW (compartido con SmartRele), textos de Telegram
 lib/sim/        inversor simulado (C++ puro), para probar la lógica sin hardware
 lib/inverter/   drivers con Arduino: SumryDriver + Modbus RTU de solo lectura
 src/app/        firmware del maestro
@@ -68,6 +69,11 @@ ejecuta en cada cambio:
 ```powershell
 pio test -e native
 ```
+
+## Protocolo con SmartRele
+El protocolo ESP-NOW (`lib/core/RelayProto`, `RelayEndpoint`, `Sha256`, `FwInfo`, `StaPolicy`) se edita **solo aquí**
+y se copia a SmartRele con `python scripts/sync_lplink.py ../smartrele` (`--check` para comparar). SmartRele comprueba
+en sus pruebas que su copia no se tocó.
 
 ## Documentación
 - [Guía de instalación y uso](docs/GUIA.md) · [Piloto en casa](docs/PILOTO.md)

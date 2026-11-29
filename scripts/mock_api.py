@@ -42,8 +42,9 @@ def status():
             a, reason, rule = {"action": "cycle", "onS": 3600, "offS": 10800,
                                "phase": {"on": True, "left": 1500 - int(time.time()) % 60}}, "regla", 4
         energized = a["action"] != "off" and a.get("phase", {}).get("on", True)
+        link = {"link": "ESP-NOW", "fw": "1.4.0"} if i == 0 else {"link": "Wi-Fi"}  # uno ya actualizado, otro no
         rel.append(dict(name=r["name"], reason=reason, rule=rule, manual=False, reachable=True,
-                        energized=energized, **a))
+                        energized=energized, **a, **link))
     grid = GRID()
     return {"version": "0.2.0-sim", "uptime": 120, "time": int(time.time()), "dryRun": CONFIG.get("dryRun", True), "solar": CONFIG.get("solar", False),
             "inverterOk": True, "batteryCritical": False, "reads": 720, "fails": 0, "heap": 24000,

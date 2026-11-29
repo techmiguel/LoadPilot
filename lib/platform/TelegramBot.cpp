@@ -8,12 +8,13 @@
 
 namespace {
 constexpr char HOST[] = "api.telegram.org";
-constexpr uint32_t POLL_MS = 30000;
+constexpr uint32_t POLL_MS = 30000, POLL_FAST_MS = 5000;
 // Conexión persistente: reconectar en cada consulta tardaba 4–14 s con el bucle parado y acababa en reinicios del
 // watchdog (medido en placa). Para que quepa en el D1 Mini se reducen búferes (2 KB de TLS, ver ensureConnected).
-constexpr uint32_t KEEP_OPEN_MS = 60000;  // solo para close(), que hoy no se usa
 constexpr uint32_t IO_TIMEOUT_MS = 5000;
-constexpr size_t MAX_BODY = 3000;  // respuestas de getUpdates con limit=3; más grande = se descarta
+// getUpdates de uno en uno: la pulsación de un botón trae el mensaje entero con su teclado (~2 KB). Si aun así no
+// cabe, se salta esa actualización (ver poll) en vez de quedarse atascado en ella.
+constexpr size_t MAX_BODY = 3000;
 
 // Entero de 64 bits a texto (los ids de chat de grupos no caben en 32 bits; printf %lld no es fiable aquí).
 String i64(long long v) {
@@ -43,18 +44,8 @@ String jsonEscape(const String& s) {
 
 TelegramBot::TelegramBot(const char* token, const char* csv) : token_(token ? token : "") { setChats(csv); }
 
-void TelegramBot::setChats(const char* csv) {
-  nChats_ = 0;
-  const char* p = csv ? csv : "";
-  while (*p && nChats_ < MAX_CHATS) {
-    char* end;
-    long long id = strtoll(p, &end, 10);
-    if (end == p) break;
-    if (id) chats_[nChats_++] = id;
-    p = end;
-    while (*p == ' ' || *p == ',') p++;
-  }
-}
+// Ids con su rol ("123:admin, 456:ver"). Una lista mal escrita deja el bot sin chats (no se adivina nada).
+void TelegramBot::setChats(const char* csv) { nChats_ = parseChats(csv, chats_, MAX_CHATS); }
 
 bool TelegramBot::ensureConnected() {
   if (tls_ && tls_->connected()) return true;
@@ -89,13 +80,13 @@ bool TelegramBot::ensureConnected() {
 // Envía la petición y lee la línea de estado y las cabeceras. Devuelve el código HTTP (<0 = error de conexión).
 int TelegramBot::begin(const char* method, const String& fullPath, const String& body, Response& r) {
   if (!ensureConnected()) return -1;
-  String req;
-  req.reserve(220 + body.length());
+  String req;  // solo la cabecera: el cuerpo (hasta ~2 KB con un teclado) se escribe aparte, sin copiarlo
+  req.reserve(220);
   req = String(method) + " " + fullPath + " HTTP/1.1\r\nHost: " + HOST + "\r\nConnection: keep-alive\r\n";
   if (body.length()) req += "Content-Type: application/json\r\nContent-Length: " + String(body.length()) + "\r\n";
   req += "\r\n";
-  req += body;
-  if (tls_->write(reinterpret_cast<const uint8_t*>(req.c_str()), req.length()) != req.length()) {
+  if (tls_->write(reinterpret_cast<const uint8_t*>(req.c_str()), req.length()) != req.length() ||
+      (body.length() && tls_->write(reinterpret_cast<const uint8_t*>(body.c_str()), body.length()) != body.length())) {
     tls_->stop();
     return -2;
   }
@@ -190,10 +181,35 @@ int TelegramBot::download(const String& fileId, Sink sink, void* ctx) {
   return readBody(r, sink, ctx) ? 200 : -13;
 }
 
-bool TelegramBot::sendTo(long long chat, const String& text) {
+bool TelegramBot::sendTo(long long chat, const String& text, const char* keyboard, int32_t* msgId) {
   String resp;
-  String body = "{\"chat_id\":" + i64(chat) + ",\"text\":\"" + jsonEscape(text) + "\"}";
-  return request("POST", "/sendMessage", body, resp) == 200;
+  String body = "{\"chat_id\":" + i64(chat) + ",\"text\":\"" + jsonEscape(text) + "\"";
+  if (keyboard && *keyboard) body += String(",\"reply_markup\":") + keyboard;
+  body += "}";
+  if (request("POST", "/sendMessage", body, resp) != 200) return false;
+  if (msgId) {
+    int k = resp.indexOf("\"message_id\":");
+    *msgId = k >= 0 ? resp.substring(k + 13).toInt() : 0;
+  }
+  return true;
+}
+
+bool TelegramBot::edit(long long chat, int32_t msgId, const String& text, const char* keyboard) {
+  String resp;
+  String body = "{\"chat_id\":" + i64(chat) + ",\"message_id\":" + String(msgId) + ",\"text\":\"" + jsonEscape(text) + "\"";
+  if (keyboard && *keyboard) body += String(",\"reply_markup\":") + keyboard;
+  body += "}";
+  int code = request("POST", "/editMessageText", body, resp);
+  // 400 "message is not modified" (mismo texto y teclado) no es un fallo
+  return code == 200 || (code == 400 && resp.indexOf("not modified") >= 0);
+}
+
+bool TelegramBot::answer(const String& callbackId, const String& toast) {
+  String resp;
+  String body = "{\"callback_query_id\":\"" + jsonEscape(callbackId) + "\"";
+  if (toast.length()) body += ",\"text\":\"" + jsonEscape(toast) + "\"";
+  body += "}";
+  return request("POST", "/answerCallbackQuery", body, resp) == 200;
 }
 
 void TelegramBot::notify(const String& text) {
@@ -204,10 +220,6 @@ void TelegramBot::notify(const String& text) {
   }
   queue_[(qHead_ + qCount_) % QUEUE] = text;
   qCount_++;
-}
-
-void TelegramBot::close() {
-  if (tls_ && millis() - lastActivityMs_ > KEEP_OPEN_MS) release();
 }
 
 // stop() no devuelve los búferes de BearSSL en este núcleo (medido: la memoria libre caía a <1 KB al reconectar):
@@ -221,41 +233,75 @@ void TelegramBot::release() {
 
 bool TelegramBot::send(const String& text) {
   bool ok = true;
-  for (uint8_t i = 0; i < nChats_; i++) ok = sendTo(chats_[i], text) && ok;
+  for (uint8_t i = 0; i < nChats_; i++) ok = sendTo(chats_[i].id, text) && ok;
   return ok;
 }
 
-void TelegramBot::poll(Handler handler, DocHandler docHandler) {
+void TelegramBot::poll(Handler handler) {
   String resp;
-  if (request("GET", "/getUpdates?offset=" + i64(offset_) + "&timeout=0&limit=3", "", resp) != 200) return;
+  // Solo mensajes y botones (allowed_updates=["message","callback_query"]), de uno en uno.
+  if (request("GET", "/getUpdates?offset=" + i64(offset_) +
+                         "&timeout=0&limit=1&allowed_updates=%5B%22message%22%2C%22callback_query%22%5D",
+              "", resp) != 200)
+    return;
   JsonDocument filter;
-  filter["result"][0]["update_id"] = true;
-  filter["result"][0]["message"]["chat"]["id"] = true;
-  filter["result"][0]["message"]["text"] = true;
-  filter["result"][0]["message"]["document"]["file_id"] = true;
-  filter["result"][0]["message"]["document"]["file_name"] = true;
-  filter["result"][0]["message"]["document"]["file_size"] = true;
+  JsonObject f = filter["result"][0].to<JsonObject>();
+  f["update_id"] = true;
+  f["message"]["chat"]["id"] = true;
+  f["message"]["text"] = true;
+  f["message"]["document"]["file_id"] = true;
+  f["message"]["document"]["file_name"] = true;
+  f["message"]["document"]["file_size"] = true;
+  f["callback_query"]["id"] = true;
+  f["callback_query"]["data"] = true;
+  f["callback_query"]["message"]["message_id"] = true;
+  f["callback_query"]["message"]["chat"]["id"] = true;
   JsonDocument doc;
-  if (deserializeJson(doc, resp, DeserializationOption::Filter(filter))) return;
+  if (deserializeJson(doc, resp, DeserializationOption::Filter(filter))) {
+    // Respuesta que no cabía (cortada en MAX_BODY): se salta esa actualización para no quedarse atascado en ella.
+    int k = resp.indexOf("\"update_id\":");
+    if (k >= 0) {
+      offset_ = atoll(resp.c_str() + k + 12) + 1;
+      lastError_ = "mensaje demasiado grande: ignorado";
+    }
+    return;
+  }
   for (JsonObject u : doc["result"].as<JsonArray>()) {
     offset_ = (u["update_id"] | 0LL) + 1;  // confirmado: Telegram no lo vuelve a entregar
-    long long chat = u["message"]["chat"]["id"] | 0LL;
-    bool allowed = false;
-    for (uint8_t i = 0; i < nChats_; i++) allowed |= chats_[i] == chat;
-    if (!allowed) {
-      lastError_ = "mensaje de un chat no autorizado: " + i64(chat) + " (añádelo en Ajustes si es tuyo)";
+    TgUpdate up;
+    JsonObject cb = u["callback_query"];
+    up.chat = cb.isNull() ? (u["message"]["chat"]["id"] | 0LL) : (cb["message"]["chat"]["id"] | 0LL);
+    int8_t who = -1;
+    for (uint8_t i = 0; i < nChats_; i++)
+      if (chats_[i].id == up.chat) who = int8_t(i);
+    if (who < 0) {
+      lastError_ = "mensaje de un chat no autorizado: " + i64(up.chat) + " (añádelo en Ajustes si es tuyo)";
       continue;
     }
-    JsonObject d = u["message"]["document"];
-    String reply;
-    if (!d.isNull()) reply = docHandler ? docHandler(d["file_id"] | "", d["file_name"] | "", d["file_size"] | 0UL) : "";
-    else reply = handler(u["message"]["text"] | "");
-    lastActivityMs_ = millis();
-    if (reply.length()) sendTo(chat, reply);
+    up.role = chats_[who].role;
+    if (!cb.isNull()) {
+      up.cbId = cb["id"] | "";
+      up.cbData = cb["data"] | "";
+      up.msgId = cb["message"]["message_id"] | 0;
+    } else {
+      JsonObject d = u["message"]["document"];
+      if (!d.isNull()) {
+        up.docId = d["file_id"] | "";
+        up.docName = d["file_name"] | "";
+        up.docSize = d["file_size"] | 0UL;
+      } else {
+        up.text = u["message"]["text"] | "";
+      }
+    }
+    doc.clear();  // libera memoria (respuesta ~2 KB) antes de atender, que puede enviar mensajes
+    resp = String();
+    active();
+    handler(up);
+    break;  // limit=1
   }
 }
 
-void TelegramBot::loop(Handler handler, DocHandler docHandler) {
+void TelegramBot::loop(Handler handler) {
   if (!enabled()) return;
   while (qCount_ && ensureConnected()) {  // avisos pendientes primero
     if (!send(queue_[qHead_])) break;    // se reintenta en la próxima vuelta
@@ -264,6 +310,6 @@ void TelegramBot::loop(Handler handler, DocHandler docHandler) {
     qCount_--;
   }
   if (int32_t(millis() - nextPollMs_) < 0) return;
-  nextPollMs_ = millis() + POLL_MS;
-  poll(handler, docHandler);
+  nextPollMs_ = millis() + (int32_t(millis() - fastUntilMs_) < 0 ? POLL_FAST_MS : POLL_MS);
+  poll(handler);
 }

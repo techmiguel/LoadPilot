@@ -42,7 +42,8 @@ void Reconciler::tick(RelayLink& link, uint8_t n, const Action* desired, uint32_
       s.sentValid = false;  // fuerza a reenviar la intención actual
     }
 
-    if (due(nowMs, s.nextPollMs)) {
+    if (s.pollNow || due(nowMs, s.nextPollMs)) {
+      s.pollNow = false;
       s.nextPollMs = nowMs + cfg_.pollS * 1000UL;
       RelayStatus rs;
       s.reachable = link.status(i, rs);
@@ -55,7 +56,13 @@ void Reconciler::tick(RelayLink& link, uint8_t n, const Action* desired, uint32_
           s.phaseLeftS = rs.leftS;
           s.phaseAtMs = nowMs;
         }
-        if (s.sentValid && !s.manual && !matches(rs.running, s.sent)) {
+        if (rs.rebooted) {
+          // Reinicio del relé (corte de luz, OTA): ejecuta su estado de arranque, no un cambio manual. Se le vuelve
+          // a enviar la intención en este mismo paso (ADR 0019).
+          s.manual = false;
+          s.sentValid = false;
+          s.nextTryMs = nowMs;
+        } else if (s.sentValid && !s.manual && !matches(rs.running, s.sent)) {
           s.manual = true;
           s.manualUntilMs = nowMs + cfg_.overrideS * 1000UL;
         }

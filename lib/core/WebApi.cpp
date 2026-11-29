@@ -94,7 +94,10 @@ size_t encodeStatus(const StatusView& v, char* buf, size_t size) {
     }
     if (r.forcedLeftS) o["forcedLeft"] = r.forcedLeftS;
     if (r.manualLeftS) o["manualLeft"] = r.manualLeftS;
+    if (r.link && *r.link) o["link"] = r.link;
+    if (r.fw && *r.fw) o["fw"] = r.fw;
   }
+  if (v.espnowBadKey) doc["espnowBadKey"] = true;
   size_t n = serializeJson(doc, buf, size);
   return n < size ? n : 0;
 }
