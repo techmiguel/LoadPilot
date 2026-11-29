@@ -9,8 +9,6 @@
 #pragma GCC diagnostic ignored "-Wformat-nonliteral"
 
 namespace {
-const char* const LEVEL[8] = {"▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"};
-
 struct Out {
   char* b;
   size_t size, n = 0;
@@ -23,29 +21,13 @@ struct Out {
     int k = snprintf(b + n, size - n, fmt, args...);
     if (k > 0) n += size_t(k) < size - n ? size_t(k) : size - n - 1;
   }
-  void s(const char* t) { f("%s", t); }  // t en RAM
 };
 
-// Nombre de 8 columnas (relleno con espacios), escapado para HTML.
-void label(Out& o, const char* name) {
-  uint8_t cols = 0;
-  for (const char* p = name; *p && cols < 8; p++) {
-    unsigned char c = (unsigned char)*p;
-    if ((c & 0xC0) == 0x80) {  // continuación UTF-8: no ocupa columna
-      char t[2] = {char(c), 0};
-      o.s(t);
-      continue;
-    }
-    cols++;
-    if (c == '<') o.s("&lt;");
-    else if (c == '>') o.s("&gt;");
-    else if (c == '&') o.s("&amp;");
-    else {
-      char t[2] = {char(c), 0};
-      o.s(t);
-    }
-  }
-  while (cols++ < 9) o.s(" ");
+// "21 h 10 min", "45 min", "0 min"
+void dur(char* out, size_t size, uint32_t minutes) {
+  if (minutes < 60) snprintf(out, size, "%lu min", (unsigned long)minutes);
+  else if (minutes % 60 == 0) snprintf(out, size, "%lu h", (unsigned long)(minutes / 60));
+  else snprintf(out, size, "%lu h %lu min", (unsigned long)(minutes / 60), (unsigned long)(minutes % 60));
 }
 }  // namespace
 
@@ -55,6 +37,10 @@ void DaySummary::add(const Sample& s) {
   if (s.t & TIME_UPTIME_FLAG || s.t < from) return;
   uint32_t h = (s.t - from) / 3600;
   if (h >= H) return;
+  if (s.flags & 8) {  // inversor sin datos en ese minuto: ni luz ni corte
+    unknown++;
+    return;
+  }
   n[h]++;
   bool g = s.flags & 1;
   if (g) grid[h]++;
@@ -78,52 +64,34 @@ size_t formatDaySummary(const DaySummary& d, const char* const* names, uint8_t n
   Out o(buf, size);
   uint32_t total = 0, gridMin = 0, loadSum = 0;
   for (uint8_t h = 0; h < DaySummary::H; h++) total += d.n[h], gridMin += d.grid[h], loadSum += d.loadSum[h];
-  o.f(TXT("Últimas 24 h · de %u h a %u h · 1 carácter = 1 hora\n"), unsigned(first), unsigned((first + 23) % 24));
+  o.f(TXT("📈 Últimas 24 h (de %u h a %u h)\n"), unsigned(first), unsigned((first + 23) % 24));
   if (!total) {
-    o.f(TXT("Aún no hay datos con hora (hace falta internet o la hora del navegador)."));
+    o.f(TXT("Aún no hay datos del inversor en estas 24 h."));
     return o.n;
   }
-  label(o, "Red");
-  for (uint8_t h = 0; h < DaySummary::H; h++) o.s(!d.n[h] ? "·" : d.grid[h] * 2 >= d.n[h] ? "█" : "▁");
-  o.f(TXT(" %u h con red · %u %s\n"), unsigned((gridMin + 30) / 60), unsigned(d.outages), d.outages == 1 ? "corte" : "cortes");
-
-  label(o, "SOC");
-  for (uint8_t h = 0; h < DaySummary::H; h++) {
-    if (!d.socN[h]) {
-      o.s("·");
-      continue;
-    }
-    uint32_t pct = d.socSum[h] / d.socN[h] / 2;  // 0..100
-    o.s(LEVEL[pct >= 100 ? 7 : pct * 8 / 100]);
-  }
-  if (d.socMinHalf != 255) o.f(TXT(" mín %u %% · ahora %u %%"), unsigned(d.socMinHalf / 2), unsigned(d.socLastHalf / 2));
-  o.s("\n");
-
-  label(o, "Consumo");
-  for (uint8_t h = 0; h < DaySummary::H; h++) {
-    if (!d.n[h] || !d.loadMax) {
-      o.s(d.n[h] ? "▁" : "·");
-      continue;
-    }
-    uint32_t avg = d.loadSum[h] / d.n[h];
-    uint32_t lv = avg * 8 / (uint32_t(d.loadMax) + 1);
-    o.s(LEVEL[lv > 7 ? 7 : lv]);
-  }
-  o.f(TXT(" máx %u W · media %u W\n"), unsigned(d.loadMax), unsigned(loadSum / total));
-
+  char a[24], b[24];
+  dur(a, sizeof a, gridMin);
+  o.f(TXT("⚡ Con luz: %s\n"), a);
+  dur(a, sizeof a, total - gridMin);
+  o.f(TXT("🔌 Sin luz (afectación): %s · %u %s\n"), a, unsigned(d.outages), d.outages == 1 ? "corte" : "cortes");
+  o.f(TXT("🏠 Consumo: promedio %u W · máximo %u W\n"), unsigned(loadSum / total), unsigned(d.loadMax));
+  if (d.socMinHalf != 255)
+    o.f(TXT("🔋 Batería: mínimo %u %% · ahora %u %%\n"), unsigned(d.socMinHalf / 2), unsigned(d.socLastHalf / 2));
   for (uint8_t r = 0; r < nRelays && r < MAX_RELAYS; r++) {
-    label(o, names[r] ? names[r] : "?");
     uint32_t on = 0;
-    for (uint8_t h = 0; h < DaySummary::H; h++) {
-      on += d.relayOn[r][h];
-      if (!d.n[h]) {
-        o.s("·");
-        continue;
-      }
-      uint32_t pct = d.relayOn[r][h] * 100U / d.n[h];
-      o.s(pct >= 75 ? "█" : pct >= 25 ? "▄" : pct > 0 ? "▂" : "░");
-    }
-    o.f(TXT(" encendido %u h\n"), unsigned((on + 30) / 60));
+    for (uint8_t h = 0; h < DaySummary::H; h++) on += d.relayOn[r][h];
+    dur(a, sizeof a, on);
+    dur(b, sizeof b, total - on);
+    o.f(TXT("%s: encendido %s · apagado %s\n"), names[r] ? names[r] : "?", a, b);
+  }
+  if (d.unknown) {
+    dur(a, sizeof a, d.unknown);
+    o.f(TXT("❔ Sin datos del inversor: %s\n"), a);
+  }
+  uint32_t covered = total + d.unknown;
+  if (covered + 60 < 24 * 60UL) {  // el maestro estuvo apagado o sin hora parte del tiempo
+    dur(a, sizeof a, covered);
+    o.f(TXT("(datos de %s de las últimas 24 h)\n"), a);
   }
   return o.n;
 }

@@ -2,7 +2,13 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones [SemVer](https://semver.org/lang/es/).
 
-## [Sin publicar] · 0.3.4
+## [Sin publicar] · 0.3.5
+### Cambiado
+- **Estado** deja solo **📈 Últimas 24 h** y Actualizar (fuera los CSV). El resumen da números claros: horas con
+  luz, horas sin luz (afectación) y cortes, consumo promedio y máximo, batería mínima y actual, y horas encendido y
+  apagado de cada relé. Los minutos sin datos del inversor van aparte (no cuentan como luz ni como corte).
+
+## 0.3.4 · 29/11/2026
 ### Corregido
 - **"Datos 24 h" colgaba el maestro** (sin web ni Telegram): el CSV se escribía línea a línea en la conexión
   cifrada, un paquete por línea esperando la confirmación del anterior (Nagle), y tardaba muchos minutos; si la

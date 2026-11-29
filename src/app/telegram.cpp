@@ -148,7 +148,7 @@ void view(const TgUpdate& u, Screen screen, int8_t relay = -1, const String& not
   bot.sendTo(u.chat, t, kb->json(), &last);
 }
 
-// Resumen de 24 h con minigráficas (en <pre>: así las columnas se alinean).
+// Resumen de 24 h: horas con y sin luz, consumo, batería y horas de cada relé.
 void summary(const TgUpdate& u) {
   std::unique_ptr<DaySummary> d(new DaySummary());
   std::unique_ptr<char[]> text(new char[900]);
@@ -157,15 +157,13 @@ void summary(const TgUpdate& u) {
   const char* names[MAX_RELAYS];
   uint8_t n = ctl ? ctl->size() : 0;
   for (uint8_t k = 0; k < n; k++) names[k] = relayCfg[k].name;
-  size_t used = snprintf_P(text.get(), 900, PSTR("<pre>"));
-  if (historyDay(*d, first)) used += formatDaySummary(*d, names, n, first, text.get() + used, 900 - used - 7);
-  else used += snprintf_P(text.get() + used, 900 - used, PSTR("Aún no hay hora: sin internet no se puede situar el historial."));
-  snprintf_P(text.get() + used, 900 - used, PSTR("</pre>"));
+  if (historyDay(*d, first)) formatDaySummary(*d, names, n, first, text.get(), 900);
+  else snprintf_P(text.get(), 900, PSTR("Aún no hay hora: sin internet no se puede situar el historial."));
   d.reset();
   TgKeyboard kb;
   kb.buttonF(PSTR("⬅️ Volver"), "s");
   kb.buttonF(PSTR("🔄 Actualizar"), "g");
-  bot.edit(u.chat, u.msgId, text.get(), kb.json(), true);
+  bot.edit(u.chat, u.msgId, text.get(), kb.json());
 }
 
 void csvTo(Print& out, void* ctx) { historyCsv(out, *static_cast<uint8_t*>(ctx)); }

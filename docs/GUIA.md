@@ -140,9 +140,9 @@ una configuración.
 aviso de arranque; si no lo ves, envía `/start`). Al tocar uno, el bot borra tu mensaje y el menú anterior, así en el
 chat queda un solo menú:
 
-- **📊 Estado:** red, batería, consumo y cada relé. Debajo: **📈 Últimas 24 h** (una minigráfica por hora de la red,
-  el SOC, el consumo y cada relé) y los ficheros **CSV** de la web: *Datos 24 h*, *Datos 7 días* (~550 KB, hasta un
-  minuto) y *Eventos*.
+- **📊 Estado:** red, batería, consumo y cada relé. Debajo, **📈 Últimas 24 h**: horas con luz y sin luz (con los
+  cortes), consumo promedio y máximo, batería mínima y actual, y horas encendido y apagado de cada relé. Los CSV
+  completos siguen en la web (Ajustes → Eventos / Historial).
 - **Nombre del relé:** cómo está, con **Estado** (todo el detalle), **Manual**, **Automático** y **Actualizar**.
   - **Manual → Encender / Apagar.** Con el automático activo, dura hasta que cambie la red (máx. 24 h).
   - **Automático → Desactivar / Activar.** Desactivado, el relé se queda como está y solo obedece a Manual, también

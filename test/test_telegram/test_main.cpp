@@ -279,7 +279,8 @@ void test_status_relay_manual_and_auto_screens() {
   TEST_ASSERT_NOT_NULL(strstr(text, "Apagado por ti 1 h 30 min más"));
   TEST_ASSERT_TRUE(validKeyboard(kb, doc));
   auto d = buttonData(doc);
-  TEST_ASSERT_TRUE(has(d, "g") && has(d, "c1") && has(d, "c7") && has(d, "ce") && has(d, "s"));
+  TEST_ASSERT_TRUE(has(d, "g") && has(d, "s"));
+  TEST_ASSERT_FALSE(has(d, "c1") || has(d, "c7") || has(d, "ce"));  // los CSV se quitaron del Estado
 
   tgRelayMenu(v, 0, TgRole::Control, text, sizeof text, kb);
   TEST_ASSERT_TRUE(validKeyboard(kb, doc));

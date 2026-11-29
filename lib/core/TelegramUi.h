@@ -1,7 +1,7 @@
 // Panel y menús del bot de Telegram (ADR 0021). C++ puro, probado en PC (test_telegram).
 //
 // Panel fijo (donde va el teclado): [📊 Estado] y un botón con el nombre de cada relé.
-//   Estado       red, batería, consumo y relés + [Últimas 24 h] [Datos 24 h] [Datos 7 días] [Eventos] [Actualizar]
+//   Estado       red, batería, consumo y relés + [Últimas 24 h] (horas con y sin luz, consumo, relés) [Actualizar]
 //   <Relé>       cómo está + [Estado] [Manual] [Automático] [Actualizar]
 //     Estado       qué hace, por qué, qué viene, enlace y versión
 //     Manual       [Encender] [Apagar] (si un tiempo mínimo lo retiene, dice cuánto falta)

@@ -404,11 +404,6 @@ size_t tgStatus(const StatusView& v, char* text, size_t size, TgKeyboard& kb) {
   tgDuration(v.uptimeS, d, sizeof d);
   o.f(TXT("\nLoadPilot %s · encendido hace %s"), v.version, d);
   kb.buttonF(TXT("📈 Últimas 24 h"), "g");
-  kb.row();
-  kb.buttonF(TXT("📄 Datos 24 h"), "c1");
-  kb.buttonF(TXT("📄 Datos 7 días"), "c7");
-  kb.row();
-  kb.buttonF(TXT("📄 Eventos"), "ce");
   kb.buttonF(TXT("🔄 Actualizar"), "s");
   return o.n;
 }
