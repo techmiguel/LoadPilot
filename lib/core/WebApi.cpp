@@ -95,6 +95,7 @@ size_t encodeStatus(const StatusView& v, char* buf, size_t size) {
     if (r.forcedLeftS) o["forcedLeft"] = r.forcedLeftS;
     if (r.manualLeftS) o["manualLeft"] = r.manualLeftS;
     if (r.holdLeftS) o["holdLeft"] = r.holdLeftS;
+    if (!r.autoMode) o["auto"] = false;
     if (r.link && *r.link) o["link"] = r.link;
     if (r.fw && *r.fw) o["fw"] = r.fw;
   }

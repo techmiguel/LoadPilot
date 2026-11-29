@@ -221,96 +221,118 @@ void test_roles_limit_actions() {
 }
 
 void test_callbacks() {
-  TgCallback c = parseCallback("F1,1,120", 2);
+  TgCallback c = parseCallback("F1,1,1440", 2);
   TEST_ASSERT_EQUAL(int(TgAct::Force), int(c.act));
   TEST_ASSERT_EQUAL(1, c.relay);
   TEST_ASSERT_TRUE(c.on);
-  TEST_ASSERT_EQUAL(120, c.minutes);
+  TEST_ASSERT_EQUAL(1440, c.minutes);
   TEST_ASSERT_EQUAL(int(TgAct::None), int(parseCallback("F5,1,120", 2).act));   // relé que no existe
   TEST_ASSERT_EQUAL(int(TgAct::None), int(parseCallback("F1,1,99999", 2).act));  // más de 24 h
-  TEST_ASSERT_EQUAL(int(TgAct::AskOff), int(parseCallback("f0", 2).act));
+  c = parseCallback("A0,0", 2);
+  TEST_ASSERT_EQUAL(int(TgAct::SetAuto), int(c.act));
+  TEST_ASSERT_FALSE(c.on);
+  TEST_ASSERT_EQUAL(int(TgAct::Manual), int(parseCallback("m1", 2).act));
+  TEST_ASSERT_EQUAL(int(TgAct::AutoMenu), int(parseCallback("o0", 2).act));
+  TEST_ASSERT_EQUAL(int(TgAct::RelayInfo), int(parseCallback("i0", 2).act));
+  TEST_ASSERT_EQUAL(int(TgAct::Release), int(parseCallback("a0", 2).act));
+  c = parseCallback("c7", 2);
+  TEST_ASSERT_EQUAL(int(TgAct::Csv), int(c.act));
+  TEST_ASSERT_EQUAL(7, c.days);
+  TEST_ASSERT_EQUAL(0, parseCallback("ce", 2).days);
+  TEST_ASSERT_EQUAL(int(TgAct::Summary), int(parseCallback("g", 2).act));
+  TEST_ASSERT_EQUAL(int(TgAct::Status), int(parseCallback("h", 2).act));  // Inicio de versiones anteriores
   TEST_ASSERT_EQUAL(int(TgAct::FwRelay), int(parseCallback("ur1", 2).act));
-  TEST_ASSERT_EQUAL(int(TgAct::FwCancel), int(parseCallback("ux", 2).act));
-  TEST_ASSERT_EQUAL(int(TgAct::Home), int(parseCallback("h", 2).act));
+  TEST_ASSERT_EQUAL(int(TgAct::None), int(parseCallback("n0", 2).act));  // "por un tiempo": ya no existe
   TEST_ASSERT_EQUAL(int(TgAct::None), int(parseCallback("zz", 2).act));
 }
 
-void test_home_and_relay_screens() {
+void test_panel_keyboard_and_picks() {
+  const char* names[] = {"Refrigerador", "Bomba \"grande\""};
+  char buf[200];
+  TEST_ASSERT_TRUE(tgPanel(names, 2, buf, sizeof buf) > 0);
+  JsonDocument doc;
+  TEST_ASSERT_FALSE(deserializeJson(doc, buf));
+  TEST_ASSERT_TRUE(doc["is_persistent"].as<bool>());
+  TEST_ASSERT_EQUAL_STRING("📊 Estado", doc["keyboard"][0][0]["text"]);
+  TEST_ASSERT_EQUAL_STRING("Refrigerador", doc["keyboard"][1][0]["text"]);
+  TEST_ASSERT_EQUAL_STRING("Bomba \"grande\"", doc["keyboard"][1][1]["text"]);
+  TEST_ASSERT_EQUAL(TG_PICK_STATUS, tgPanelPick("📊 Estado", names, 2));
+  TEST_ASSERT_EQUAL(0, tgPanelPick(" refrigerador ", names, 2));
+  TEST_ASSERT_EQUAL(TG_PICK_NONE, tgPanelPick("encender", names, 2));
+  tgPanel(names, 0, buf, sizeof buf);  // modo seguro: solo Estado
+  TEST_ASSERT_FALSE(deserializeJson(doc, buf));
+  TEST_ASSERT_EQUAL(1, doc["keyboard"].size());
+}
+
+void test_status_relay_manual_and_auto_screens() {
   SystemState s;
   StatusView v = twoRelays(s);
+  v.version = "0.3.3";
   char text[900];
   TgKeyboard kb;
   JsonDocument doc;
-  TEST_ASSERT_TRUE(tgHome(v, TgRole::Control, text, sizeof text, kb) > 0);
+  TEST_ASSERT_TRUE(tgStatus(v, text, sizeof text, kb) > 0);
   TEST_ASSERT_NOT_NULL(strstr(text, "SIN RED"));
   TEST_ASSERT_NOT_NULL(strstr(text, "62 %"));
   TEST_ASSERT_NOT_NULL(strstr(text, "🟢 Nevera · ENCENDIDO"));
   TEST_ASSERT_NOT_NULL(strstr(text, "🤖 Automático: rutina 60/180 min"));
-  TEST_ASSERT_NOT_NULL(strstr(text, "✋ Apagado por ti: 1 h 30 min más"));
+  TEST_ASSERT_NOT_NULL(strstr(text, "Apagado por ti 1 h 30 min más"));
   TEST_ASSERT_TRUE(validKeyboard(kb, doc));
   auto d = buttonData(doc);
-  // Un toque: lo contrario de lo que se ve, hasta que cambie la red; "Auto" solo si está forzado; "Más" para el resto
-  TEST_ASSERT_TRUE(has(d, "F0,0,1440,h") && has(d, "F1,1,1440,h") && has(d, "a1,h") && has(d, "r0") && has(d, "r1"));
-  TEST_ASSERT_FALSE(has(d, "a0,h"));
-  for (auto& x : d) TEST_ASSERT_TRUE(parseCallback(x.c_str(), 2).act != TgAct::None);
-  TEST_ASSERT_TRUE(parseCallback("F1,1,1440,h", 2).fromHome);
-  TEST_ASSERT_FALSE(parseCallback("F1,1,1440", 2).fromHome);
+  TEST_ASSERT_TRUE(has(d, "g") && has(d, "c1") && has(d, "c7") && has(d, "ce") && has(d, "s"));
 
-  TEST_ASSERT_TRUE(tgHome(v, TgRole::View, text, sizeof text, kb) > 0);  // solo ver: sin órdenes
+  tgRelayMenu(v, 0, TgRole::Control, text, sizeof text, kb);
   TEST_ASSERT_TRUE(validKeyboard(kb, doc));
   d = buttonData(doc);
-  TEST_ASSERT_TRUE(has(d, "r0") && has(d, "r1"));
-  TEST_ASSERT_FALSE(has(d, "F0,0,1440,h") || has(d, "a1,h"));
-
-  v.relays[0].cmd = {Action::off(), 3, Reason::MinOffTime};  // pidió encender, pero lo retiene su mínimo apagado
-  v.relays[0].phaseKnown = false;
-  v.relays[0].holdLeftS = 160;
-  v.relays[0].forcedLeftS = 23 * 3600;
-  v.relays[0].forcedOn = true;
-  tgHome(v, TgRole::Control, text, sizeof text, kb);
-  TEST_ASSERT_NOT_NULL(strstr(text, "⏳ Se enciende en 3 min"));
-  TEST_ASSERT_NOT_NULL(strstr(text, "Encendido por ti hasta que cambie la red"));
+  TEST_ASSERT_TRUE(has(d, "i0") && has(d, "m0") && has(d, "o0") && has(d, "r0"));
+  tgRelayMenu(v, 0, TgRole::View, text, sizeof text, kb);  // solo ver: Estado y Actualizar
   TEST_ASSERT_TRUE(validKeyboard(kb, doc));
-  TEST_ASSERT_TRUE(has(buttonData(doc), "F0,0,1440,h"));  // ya pedido encender: el botón ofrece apagar
-  v = twoRelays(s);
+  d = buttonData(doc);
+  TEST_ASSERT_TRUE(has(d, "i0") && has(d, "r0"));
+  TEST_ASSERT_FALSE(has(d, "m0") || has(d, "o0"));
 
-  TEST_ASSERT_TRUE(tgRelay(v, 0, TgRole::Control, text, sizeof text, kb) > 0);
+  tgRelayInfo(v, 0, text, sizeof text, kb);
   TEST_ASSERT_NOT_NULL(strstr(text, "fase encendida, cambia en 22 min"));
   TEST_ASSERT_NOT_NULL(strstr(text, "regla 4"));
   TEST_ASSERT_NOT_NULL(strstr(text, "ESP-NOW · SmartRele 1.4.0"));
+
+  tgManual(v, 0, text, sizeof text, kb);
+  TEST_ASSERT_NOT_NULL(strstr(text, "hasta que cambie la red"));
   TEST_ASSERT_TRUE(validKeyboard(kb, doc));
   d = buttonData(doc);
-  TEST_ASSERT_TRUE(has(d, "F0,1,1440") && has(d, "F0,0,1440") && has(d, "n0") && has(d, "f0"));
-  TEST_ASSERT_FALSE(has(d, "a0"));  // ni forzado ni manual: no hay "automático"
+  TEST_ASSERT_TRUE(has(d, "F0,1,1440") && has(d, "F0,0,1440") && has(d, "r0"));
 
-  TEST_ASSERT_TRUE(tgRelay(v, 1, TgRole::Control, text, sizeof text, kb) > 0);
-  TEST_ASSERT_NOT_NULL(strstr(text, "Apagado por ti: 1 h 30 min más"));
+  tgAutoMenu(v, 0, text, sizeof text, kb);  // automático y sin forzar: solo Desactivar
+  TEST_ASSERT_NOT_NULL(strstr(text, "ACTIVO"));
+  TEST_ASSERT_TRUE(validKeyboard(kb, doc));
+  d = buttonData(doc);
+  TEST_ASSERT_TRUE(has(d, "A0,0") && has(d, "r0"));
+  TEST_ASSERT_FALSE(has(d, "a0"));
+  tgAutoMenu(v, 1, text, sizeof text, kb);  // forzado: también "Volver a las reglas ya"
   TEST_ASSERT_TRUE(validKeyboard(kb, doc));
   TEST_ASSERT_TRUE(has(buttonData(doc), "a1"));
 
-  TEST_ASSERT_TRUE(tgRelay(v, 1, TgRole::View, text, sizeof text, kb) > 0);  // solo ver: sin órdenes
+  v.relays[0].autoMode = false;  // automático desactivado
+  v.relays[0].forcedOn = true;
+  v.relays[0].forcedLeftS = 86000;
+  tgAutoMenu(v, 0, text, sizeof text, kb);
+  TEST_ASSERT_NOT_NULL(strstr(text, "DESACTIVADO"));
   TEST_ASSERT_TRUE(validKeyboard(kb, doc));
-  d = buttonData(doc);
-  TEST_ASSERT_FALSE(has(d, "n1") || has(d, "f1") || has(d, "a1"));
-  TEST_ASSERT_TRUE(has(d, "h"));
+  TEST_ASSERT_TRUE(has(buttonData(doc), "A0,1"));
+  tgRelayMenu(v, 0, TgRole::Control, text, sizeof text, kb);
+  TEST_ASSERT_NOT_NULL(strstr(text, "Manual: encendido hasta que lo cambies"));
+  tgManual(v, 0, text, sizeof text, kb);
+  TEST_ASSERT_NOT_NULL(strstr(text, "se queda así hasta que lo cambies"));
 
-  TEST_ASSERT_TRUE(tgHome(v, TgRole::Admin, text, sizeof text, kb) > 0);  // nombre con comillas: JSON válido
+  v.relays[0].autoMode = true;
+  v.relays[0].cmd = {Action::off(), 3, Reason::MinOffTime};  // retenido por su mínimo apagado
+  v.relays[0].phaseKnown = false;
+  v.relays[0].holdLeftS = 160;
+  tgRelayMenu(v, 0, TgRole::Control, text, sizeof text, kb);
+  TEST_ASSERT_NOT_NULL(strstr(text, "⏳ Se enciende en 3 min"));
+  TEST_ASSERT_TRUE(tgStatus(v, text, sizeof text, kb) > 0);  // nombre con comillas en el relé 2: JSON válido
   TEST_ASSERT_TRUE(validKeyboard(kb, doc));
-}
-
-void test_duration_screen_buttons_force_until_grid_change() {
-  SystemState s;
-  StatusView v = twoRelays(s);
-  char text[600];
-  TgKeyboard kb;
-  JsonDocument doc;
-  tgAskDuration(v, 0, true, text, sizeof text, kb);
-  TEST_ASSERT_NOT_NULL(strstr(text, "Nevera: ¿cuánto tiempo ENCENDIDO?"));
-  TEST_ASSERT_TRUE(validKeyboard(kb, doc));
-  auto d = buttonData(doc);
-  TEST_ASSERT_TRUE(has(d, "F0,1,30") && has(d, "F0,1,480") && has(d, "F0,1,1440") && has(d, "r0"));
-  for (auto& x : d)  // todo lo que ofrece se entiende al pulsarlo
-    TEST_ASSERT_TRUE(parseCallback(x.c_str(), 2).act != TgAct::None);
+  TEST_ASSERT_NOT_NULL(strstr(text, "LoadPilot 0.3.3"));
 }
 
 void test_keyboard_never_overflows_and_stays_valid() {
@@ -438,6 +460,43 @@ void test_turn_on_right_after_off_waits_min_off_and_says_how_long() {
   TEST_ASSERT_EQUAL_UINT32(0, ctl.delayToS(0, false, 191000));
 }
 
+
+// Automático desactivado: el relé se queda como estaba, obedece solo a Manual, no caduca y no lo anula el cambio de
+// red (con el automático activo, sí: ADR 0018). Al activarlo vuelve a sus reglas.
+void test_automatic_off_keeps_manual_through_grid_changes() {
+  SimRelay link;
+  RelayConfig cfg;
+  cfg.defaultAction = Action::on();  // las reglas quieren encendido
+  cfg.essential = true;
+  Controller ctl(link);
+  ctl.setRelays(&cfg, 1);
+  SystemState grid;
+  grid.inv.gridVoltageV = 120;
+  grid.socPct = 60;
+  SystemState outage = grid;
+  outage.inv.gridVoltageV = 0;
+  ctl.tick(grid, 0);
+  TEST_ASSERT_EQUAL(int(ActionType::On), int(link.running[0].type));
+  ctl.setAuto(0, false, 1000);  // desactivar: se queda encendido
+  TEST_ASSERT_FALSE(ctl.isAuto(0));
+  ctl.tick(grid, 2000);
+  TEST_ASSERT_EQUAL(int(ActionType::On), int(link.running[0].type));
+  ctl.force(0, Action::off(), TG_UNTIL_GRID_S, 3000);  // Manual → Apagar
+  ctl.tick(grid, 4000);
+  TEST_ASSERT_EQUAL(int(ActionType::Off), int(link.running[0].type));
+  for (uint32_t t = 5000; t < 120000; t += 5000) ctl.tick(outage, t);  // se va la red (confirmado a los 30 s)
+  for (uint32_t t = 120000; t < 240000; t += 5000) ctl.tick(grid, t);  // y vuelve
+  TEST_ASSERT_EQUAL(int(ActionType::Off), int(link.running[0].type));  // sigue como lo dejó el usuario
+  ctl.tick(grid, 30UL * 3600 * 1000);  // ni caduca a las 24 h
+  TEST_ASSERT_EQUAL(int(ActionType::Off), int(link.running[0].type));
+  ctl.force(0, Action::off(), 0, 30UL * 3600 * 1000);  // "liberar" en manual no hace nada
+  TEST_ASSERT_TRUE(ctl.isForced(0));
+  ctl.setAuto(0, true, 30UL * 3600 * 1000 + 1000);  // activar: vuelve a sus reglas ya
+  ctl.tick(grid, 30UL * 3600 * 1000 + 2000);
+  TEST_ASSERT_TRUE(ctl.isAuto(0));
+  TEST_ASSERT_EQUAL(int(ActionType::On), int(link.running[0].type));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_parse_force_with_number_name_and_duration);
@@ -450,12 +509,13 @@ int main(int, char**) {
   RUN_TEST(test_chats_with_roles);
   RUN_TEST(test_roles_limit_actions);
   RUN_TEST(test_callbacks);
-  RUN_TEST(test_home_and_relay_screens);
-  RUN_TEST(test_duration_screen_buttons_force_until_grid_change);
+  RUN_TEST(test_panel_keyboard_and_picks);
+  RUN_TEST(test_status_relay_manual_and_auto_screens);
   RUN_TEST(test_keyboard_never_overflows_and_stays_valid);
   RUN_TEST(test_firmware_offers);
   RUN_TEST(test_durations);
   RUN_TEST(test_plain_words_on_off_auto);
   RUN_TEST(test_turn_on_right_after_off_waits_min_off_and_says_how_long);
+  RUN_TEST(test_automatic_off_keeps_manual_through_grid_changes);
   return UNITY_END();
 }

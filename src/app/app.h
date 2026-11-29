@@ -39,6 +39,9 @@ void historyBegin();
 void historyTick(const SystemState& s, bool inverterOk, uint8_t relaysOn);
 void historyEvent(EventType type, uint8_t relay = 0, const Command* cmd = nullptr, uint16_t value = 0);
 void historyFlush();
+void historyCsv(Print& out, uint8_t kind);  // 1 = muestras 24 h, 7 = todas, 0 = eventos (para Telegram)
+struct DaySummary;
+bool historyDay(DaySummary& d, uint8_t& firstLocalHour);  // últimas 24 h; false sin hora real
 
 // Foto del estado para la web y Telegram.
 void buildStatusView(StatusView& v);

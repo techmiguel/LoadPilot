@@ -120,18 +120,27 @@ bool TelegramBot::ensureConnected() {
 }
 
 // Envía la petición y lee la línea de estado y las cabeceras. Devuelve el código HTTP (<0 = error de conexión).
+bool TelegramBot::writeHead(const char* method, const String& fullPath, const char* type, size_t length) {
+  String req;
+  req.reserve(240);
+  req = String(method) + " " + fullPath + " HTTP/1.1\r\nHost: " + HOST + "\r\nConnection: keep-alive\r\n";
+  if (length) req += String("Content-Type: ") + type + "\r\nContent-Length: " + String(length) + "\r\n";
+  req += "\r\n";
+  return tls_->write(reinterpret_cast<const uint8_t*>(req.c_str()), req.length()) == req.length();
+}
+
 int TelegramBot::begin(const char* method, const String& fullPath, const String& body, Response& r) {
   if (!ensureConnected()) return -1;
-  String req;  // solo la cabecera: el cuerpo (hasta ~2 KB con un teclado) se escribe aparte, sin copiarlo
-  req.reserve(220);
-  req = String(method) + " " + fullPath + " HTTP/1.1\r\nHost: " + HOST + "\r\nConnection: keep-alive\r\n";
-  if (body.length()) req += "Content-Type: application/json\r\nContent-Length: " + String(body.length()) + "\r\n";
-  req += "\r\n";
-  if (tls_->write(reinterpret_cast<const uint8_t*>(req.c_str()), req.length()) != req.length() ||
+  // La cabecera y el cuerpo (hasta ~2 KB con un teclado) por separado, sin copiar el cuerpo.
+  if (!writeHead(method, fullPath, "application/json", body.length()) ||
       (body.length() && tls_->write(reinterpret_cast<const uint8_t*>(body.c_str()), body.length()) != body.length())) {
     tls_->stop();
     return -2;
   }
+  return readHead(r);
+}
+
+int TelegramBot::readHead(Response& r) {
   String status = tls_->readStringUntil('\n');  // "HTTP/1.1 200 OK"
   int code = status.substring(9, 12).toInt();
   r = Response();
@@ -245,13 +254,14 @@ int TelegramBot::download(const String& fileId, Sink sink, void* ctx) {
   return readBody(r, sink, ctx) ? 200 : -13;
 }
 
-bool TelegramBot::sendTo(long long chat, const String& text, const char* keyboard, int32_t* msgId) {
+bool TelegramBot::sendTo(long long chat, const String& text, const char* keyboard, int32_t* msgId, bool html) {
   String resp;
   String body;
   body.reserve(text.length() + (keyboard ? strlen(keyboard) : 0) + 64);
   body = "{\"chat_id\":" + i64(chat) + ",\"text\":\"";
   appendEscaped(body, text);
   body += '"';
+  if (html) body += ",\"parse_mode\":\"HTML\"";
   if (keyboard && *keyboard) body += ",\"reply_markup\":", body += keyboard;
   body += "}";
   if (request("POST", "/sendMessage", body, resp) != 200) return false;
@@ -262,13 +272,14 @@ bool TelegramBot::sendTo(long long chat, const String& text, const char* keyboar
   return true;
 }
 
-bool TelegramBot::edit(long long chat, int32_t msgId, const String& text, const char* keyboard) {
+bool TelegramBot::edit(long long chat, int32_t msgId, const String& text, const char* keyboard, bool html) {
   String resp;
   String body;
   body.reserve(text.length() + (keyboard ? strlen(keyboard) : 0) + 80);
   body = "{\"chat_id\":" + i64(chat) + ",\"message_id\":" + String(msgId) + ",\"text\":\"";
   appendEscaped(body, text);
   body += '"';
+  if (html) body += ",\"parse_mode\":\"HTML\"";
   if (keyboard && *keyboard) body += ",\"reply_markup\":", body += keyboard;
   body += "}";
   int code = request("POST", "/editMessageText", body, resp);
@@ -290,14 +301,60 @@ bool TelegramBot::answer(const String& callbackId, const String& toast) {
   return request("POST", "/answerCallbackQuery", body, resp) == 200;
 }
 
-void TelegramBot::notify(const String& text) {
+void TelegramBot::notify(const String& text, bool withPanel) {
   if (!enabled()) return;
   if (qCount_ == QUEUE) {  // llena: se pierde el aviso más antiguo
     qHead_ = (qHead_ + 1) % QUEUE;
     qCount_--;
   }
-  queue_[(qHead_ + qCount_) % QUEUE] = text;
+  uint8_t k = (qHead_ + qCount_) % QUEUE;
+  queue_[k] = text;
+  qPanel_[k] = withPanel;
   qCount_++;
+}
+
+bool TelegramBot::deleteMessage(long long chat, int32_t msgId) {
+  if (!msgId) return true;
+  String resp;
+  String body = "{\"chat_id\":" + i64(chat) + ",\"message_id\":" + String(msgId) + "}";
+  int code = request("POST", "/deleteMessage", body, resp);
+  return code == 200 || code == 400;  // 400: ya no existe o es de hace más de 48 h
+}
+
+namespace {
+struct Counter : Print {  // cuenta bytes sin enviarlos (primera pasada de sendDocument)
+  size_t n = 0;
+  size_t write(uint8_t) override { return ++n, 1; }
+  size_t write(const uint8_t*, size_t k) override { return n += k, k; }
+};
+}  // namespace
+
+bool TelegramBot::sendDocument(long long chat, const char* fileName, const String& caption, Producer produce, void* ctx) {
+  Counter count;
+  produce(count, ctx);  // tamaño exacto: el fichero se genera dos veces, pero nunca entero en memoria
+  static const char B[] = "LoadPilotB0undary";
+  String head = String("--") + B + "\r\nContent-Disposition: form-data; name=\"chat_id\"\r\n\r\n" + i64(chat) +
+                "\r\n--" + B + "\r\nContent-Disposition: form-data; name=\"caption\"\r\n\r\n" + caption + "\r\n--" + B +
+                "\r\nContent-Disposition: form-data; name=\"document\"; filename=\"" + fileName +
+                "\"\r\nContent-Type: text/csv\r\n\r\n";
+  String tail = String("\r\n--") + B + "--\r\n";
+  if (!ensureConnected()) return false;
+  String type = String("multipart/form-data; boundary=") + B;
+  if (!writeHead("POST", String("/bot") + token_ + "/sendDocument", type.c_str(), head.length() + count.n + tail.length()) ||
+      tls_->write(reinterpret_cast<const uint8_t*>(head.c_str()), head.length()) != head.length()) {
+    tls_->stop();
+    return false;
+  }
+  head = String();
+  produce(*tls_, ctx);
+  if (tls_->write(reinterpret_cast<const uint8_t*>(tail.c_str()), tail.length()) != tail.length()) {
+    tls_->stop();
+    return false;
+  }
+  Response r;
+  int code = readHead(r);
+  if (code > 0) readBody(r, [](const uint8_t*, size_t, void*) { return true; }, nullptr);
+  return code == 200;
 }
 
 // stop() no devuelve los búferes de BearSSL en este núcleo (medido: la memoria libre caía a <1 KB al reconectar):
@@ -309,9 +366,9 @@ void TelegramBot::release() {
   tls_ = nullptr;
 }
 
-bool TelegramBot::send(const String& text) {
+bool TelegramBot::send(const String& text, const char* keyboard) {
   bool ok = true;
-  for (uint8_t i = 0; i < nChats_; i++) ok = sendTo(chats_[i].id, text) && ok;
+  for (uint8_t i = 0; i < nChats_; i++) ok = sendTo(chats_[i].id, text, keyboard) && ok;
   return ok;
 }
 
@@ -320,6 +377,7 @@ void TelegramBot::poll(Handler handler) {
   JsonObject f = filter["result"][0].to<JsonObject>();
   f["update_id"] = true;
   f["message"]["chat"]["id"] = true;
+  f["message"]["message_id"] = true;
   f["message"]["text"] = true;
   f["message"]["document"]["file_id"] = true;
   f["message"]["document"]["file_name"] = true;
@@ -367,6 +425,7 @@ void TelegramBot::poll(Handler handler) {
       } else {
         up.text = u["message"]["text"] | "";
       }
+      up.userMsgId = u["message"]["message_id"] | 0;
     }
     doc.clear();  // libera memoria antes de atender, que puede enviar mensajes
     active();
@@ -378,7 +437,7 @@ void TelegramBot::poll(Handler handler) {
 void TelegramBot::loop(Handler handler) {
   if (!enabled()) return;
   while (qCount_ && ensureConnected()) {  // avisos pendientes primero
-    if (!send(queue_[qHead_])) break;    // se reintenta en la próxima vuelta
+    if (!send(queue_[qHead_], qPanel_[qHead_] ? panel_.c_str() : "")) break;  // se reintenta en la próxima vuelta
     queue_[qHead_] = String();
     qHead_ = (qHead_ + 1) % QUEUE;
     qCount_--;

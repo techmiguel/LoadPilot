@@ -2,7 +2,22 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones [SemVer](https://semver.org/lang/es/).
 
-## [Sin publicar] · 0.3.2
+## [Sin publicar] · 0.3.3
+### Cambiado
+- **Panel fijo de Telegram**, donde va el teclado: **📊 Estado** y un botón con el nombre de cada relé. Al tocarlo,
+  el bot borra tu mensaje y el menú anterior: en el chat queda un solo menú.
+- **Estado:** red, batería, consumo y cada relé, con **📈 Últimas 24 h** (minigráficas por hora de red, SOC,
+  consumo y relés) y los **CSV** de la web por Telegram: muestras de 24 h, de 7 días y eventos.
+- **Menú de cada relé:** Estado · Manual · Automático · Actualizar. **Manual:** Encender / Apagar (con la cuenta
+  atrás del tiempo mínimo). **Automático:** activar o desactivar sus reglas de racionamiento; desactivado, el relé
+  se queda como está y solo obedece a Manual, también al cambiar la red (tras un reinicio vuelve el automático).
+- Fuera los tiempos de "encender durante…" de los botones (siguen por texto: `encender 2h`).
+### Corregido
+- **Avisos falsos "El inversor cambió de modo 4 → 0 → 4":** una lectura fallida suelta del inversor (pasa unas
+  veces al día) dejaba ese ciclo un estado vacío (modo 0, red "nan"). Ahora se sigue con la última lectura buena, y
+  los cambios de modo ya no van a Telegram (validados; los cortes reales se avisan con "Se fue / Volvió la red").
+
+## 0.3.2 · 29/11/2026
 ### Cambiado
 - **Telegram más simple:** el Inicio tiene un botón de un toque por relé, "🟢 Encender …" o "⚫ Apagar …" (lo
   contrario de lo que se ve), que queda así hasta que cambie la red (máx. 24 h); al lado, "🤖 Auto" si está forzado y

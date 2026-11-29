@@ -1,11 +1,14 @@
-// Menús con botones del bot de Telegram (ADR 0021). C++ puro, probado en PC (test_telegram).
+// Panel y menús del bot de Telegram (ADR 0021). C++ puro, probado en PC (test_telegram).
 //
-//   Inicio      estado del sistema + un botón por relé + [Actualizar]
-//   Relé        qué hace, por qué, qué viene, enlace y versión + [Encender] [Apagar] [Automático] [Volver]
-//   Duración    ¿cuánto tiempo? 30 min … 8 h, o "hasta que cambie la red" (máx. 24 h, ADR 0018)
-//   Firmware    al enviar un .bin: para qué es y dónde instalarlo (maestro o relés)
-// Siempre se edita el mismo mensaje: el chat no se llena. Cada chat autorizado tiene un rol:
-//   ver      estado y avisos          control  + encender/apagar/automático          admin  + firmware
+// Panel fijo (donde va el teclado): [📊 Estado] y un botón con el nombre de cada relé.
+//   Estado       red, batería, consumo y relés + [Últimas 24 h] [Datos 24 h] [Datos 7 días] [Eventos] [Actualizar]
+//   <Relé>       cómo está + [Estado] [Manual] [Automático] [Actualizar]
+//     Estado       qué hace, por qué, qué viene, enlace y versión
+//     Manual       [Encender] [Apagar] (si un tiempo mínimo lo retiene, dice cuánto falta)
+//     Automático   activar / desactivar las reglas de racionamiento
+//   Firmware     al enviar un .bin: para qué es y dónde instalarlo (maestro o relés)
+// Los botones de un menú editan ese mismo mensaje. Cada chat autorizado tiene un rol:
+//   ver      estado y avisos          control  + manual y automático          admin  + firmware
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
@@ -47,25 +50,35 @@ class TgKeyboard {
 };
 
 enum class TgAct : uint8_t {
-  None, Home, Relay, AskOn, AskOff, Force, Auto, FwMaster, FwRelay, FwAll, FwCancel
+  None, Status, Summary, Csv, Relay, RelayInfo, Manual, AutoMenu, Force, Release, SetAuto,
+  FwMaster, FwRelay, FwAll, FwCancel
 };
 struct TgCallback {
   TgAct act = TgAct::None;
   int8_t relay = -1;
-  bool on = false;
+  bool on = false;        // Force: encender · SetAuto: activar
   uint16_t minutes = 0;
-  bool fromHome = false;  // botón del Inicio: se vuelve a mostrar el Inicio (si no, el relé)
+  uint8_t days = 0;       // Csv: 1 = muestras de 24 h, 7 = de 7 días, 0 = eventos
 };
-// Datos de un botón ("h", "r1", "n1", "f1", "F1,1,120", "a1", "um", "ur1", "ua", "ux"). act = None si no se entiende.
+// Datos de un botón: "s" estado, "g" 24 h, "c1"/"c7"/"ce" CSV, "r1" relé, "i1" su estado, "m1" manual,
+// "o1" automático, "F1,1,1440" forzar, "a1" volver a las reglas, "A1,0|1" automático, "um" "ur1" "ua" "ux"
+// firmware. act = None si no se entiende (botón de una versión anterior).
 TgCallback parseCallback(const char* data, uint8_t nRelays);
 bool tgAllowed(TgRole role, TgAct act);
 
 constexpr uint16_t TG_UNTIL_GRID_MIN = 24 * 60;  // "hasta que cambie la red": el forzado caduca al cambiar la red
 
-// role: con `ver` solo hay botones para mirar; con control/admin, Encender/Apagar de un toque por relé.
-size_t tgHome(const StatusView& v, TgRole role, char* text, size_t size, TgKeyboard& kb);
-size_t tgRelay(const StatusView& v, uint8_t i, TgRole role, char* text, size_t size, TgKeyboard& kb);
-size_t tgAskDuration(const StatusView& v, uint8_t i, bool on, char* text, size_t size, TgKeyboard& kb);
+// Panel fijo (teclado de respuesta persistente) y qué botón suyo es un texto recibido.
+extern const char TG_STATUS_BUTTON[];  // "📊 Estado"
+size_t tgPanel(const char* const* names, uint8_t n, char* buf, size_t size);
+constexpr int8_t TG_PICK_NONE = -1, TG_PICK_STATUS = -2;
+int8_t tgPanelPick(const char* text, const char* const* names, uint8_t n);  // índice del relé, o TG_PICK_*
+
+size_t tgStatus(const StatusView& v, char* text, size_t size, TgKeyboard& kb);
+size_t tgRelayMenu(const StatusView& v, uint8_t i, TgRole role, char* text, size_t size, TgKeyboard& kb);
+size_t tgRelayInfo(const StatusView& v, uint8_t i, char* text, size_t size, TgKeyboard& kb);
+size_t tgManual(const StatusView& v, uint8_t i, char* text, size_t size, TgKeyboard& kb);
+size_t tgAutoMenu(const StatusView& v, uint8_t i, char* text, size_t size, TgKeyboard& kb);
 
 // Firmware recibido: qué es y dónde se puede instalar.
 struct TgRelayFw {

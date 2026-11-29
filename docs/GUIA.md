@@ -132,37 +132,27 @@ una configuración.
 
 | Rol | Puede |
 |---|---|
-| `ver` | Ver el estado y recibir los avisos |
-| `control` | Lo anterior + encender, apagar y devolver a automático |
+| `ver` | Ver el estado, las gráficas y los CSV, y recibir los avisos |
+| `control` | Lo anterior + Manual y Automático |
 | `admin` | Lo anterior + instalar firmware en LoadPilot y en los relés |
 
-**Menú con botones.** Escribe cualquier cosa (o `/estado`) y el bot responde con el estado y un botón por relé. Los
-botones cambian el mismo mensaje, así el chat no se llena:
+**Panel fijo.** Donde va el teclado aparecen **📊 Estado** y un botón con el nombre de cada relé (llega con el
+aviso de arranque; si no lo ves, envía `/start`). Al tocar uno, el bot borra tu mensaje y el menú anterior, así en el
+chat queda un solo menú:
 
-```
-🔌 SIN RED · BATERIA
-🔋 62 % · 26.1 V · -4 A
-🏠 410 W
-
-🟢 Nevera · rutina 60/180 min
-⚫ Bomba · apagado · forzado
-[🟢 Nevera] [⚫ Bomba]
-[🔄 Actualizar]
-```
-
-Debajo de cada relé hay un botón de **un toque**: **⚫ Apagar Rele 1** si está encendido, **🟢 Encender Rele 1** si
-está apagado. Queda así **hasta que cambie la red** (máx. 24 h): al cambiar la red mandan otra vez las reglas
-(ADR 0018). **🤖 Auto** lo devuelve a sus reglas antes. **⋯ Más** muestra qué hace, por qué, cuándo cambia, por dónde
-responde (ESP-NOW o Wi-Fi) y su versión, con *Encender ya / Apagar ya* y *por un tiempo* (30 min … 8 h).
+- **📊 Estado:** red, batería, consumo y cada relé. Debajo: **📈 Últimas 24 h** (una minigráfica por hora de la red,
+  el SOC, el consumo y cada relé) y los ficheros **CSV** de la web: *Datos 24 h*, *Datos 7 días* (~700 KB, tarda un
+  minuto) y *Eventos*.
+- **Nombre del relé:** cómo está, con **Estado** (todo el detalle), **Manual**, **Automático** y **Actualizar**.
+  - **Manual → Encender / Apagar.** Con el automático activo, dura hasta que cambie la red (máx. 24 h).
+  - **Automático → Desactivar / Activar.** Desactivado, el relé se queda como está y solo obedece a Manual, también
+    al cambiar la red. Tras un reinicio del maestro vuelve el automático.
 
 Si lo apagas y lo vuelves a encender enseguida, verás **"⏳ Se enciende en 2 min 50 s"**: la plantilla esencial lo
 deja apagado un mínimo de 3 min para proteger el compresor, y se enciende solo al cumplirse. La protección de batería
 también sigue activa aunque fuerces un relé.
 
-También puedes escribir, sin barra: `encender`, `apagar`, `auto` (con varios relés, `encender 1` o
-`apagar nevera`; con tiempo, `encender 2h`).
-
-Siguen valiendo las órdenes de texto:
+También puedes escribir (sin barra):
 
 | Orden | Qué hace |
 |---|---|
@@ -173,7 +163,8 @@ Siguen valiendo las órdenes de texto:
 | Enviar un `.bin` | Firmware: el bot dice qué es y ofrece dónde instalarlo (sección 8) |
 
 Avisos automáticos: se fue / volvió la red (y cómo se detectó), inversor sin datos, batería crítica, cambios
-manuales, relé sin respuesta, cambios de modo del inversor y cada arranque (con la versión).
+manuales, relé sin respuesta y cada arranque (con la versión, el motivo del reinicio y la memoria libre). Los
+cambios de modo del inversor solo quedan en `/log`.
 
 ---
 

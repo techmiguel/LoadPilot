@@ -124,7 +124,7 @@ TgRequest parseTelegram(const char* text, const char* const* names, uint8_t n) {
 
 const char* telegramHelp() {
   return "LoadPilot\n"
-         "Usa los botones: envia cualquier mensaje para abrir el menu.\n"
+         "Usa el panel de abajo: Estado y un boton por rele (si no lo ves, envia /start).\n"
          "O escribe:\n"
          "encender / apagar - el rele (si hay varios: encender 1, apagar nevera), hasta que cambie la red\n"
          "encender 2h / apagar 30m - durante un tiempo\n"

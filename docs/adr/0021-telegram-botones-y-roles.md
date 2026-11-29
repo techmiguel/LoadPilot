@@ -22,3 +22,10 @@ alguna no cabe, se salta en vez de quedarse atascado. Cada edición es una petic
 relé (lo contrario de lo que se ve, hasta que cambie la red) y órdenes en palabras (`encender`, `apagar`, `auto`).
 Cuando un tiempo mínimo retiene la orden, el bot dice cuánto falta en vez de callar.
 
+**Actualización (2026-11-30, 0.3.3):** panel fijo de Telegram (teclado de respuesta persistente) con **Estado** y un
+botón por relé; cada relé con Estado · Manual · Automático · Actualizar. "Automático desactivado" (`Controller::setAuto`)
+deja el relé en manual: lo ordenado no caduca ni lo anula el cambio de red (es una decisión explícita del usuario
+frente a ADR 0018); no se guarda, y tras un reinicio vuelve el automático. Resumen de 24 h con minigráficas de texto
+(`DaySummary`, sin servicios externos ni imágenes) y CSV enviados como documento, generados al vuelo dos veces
+(medir y enviar) para no tenerlos nunca enteros en memoria.
+

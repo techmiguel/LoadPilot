@@ -23,6 +23,7 @@ struct RelayView {
   uint32_t forcedLeftS = 0, manualLeftS = 0;
   uint32_t holdLeftS = 0;  // retenido por su tiempo mínimo (encendido/apagado): cuánto falta
   bool forcedOn = false;   // con forcedLeftS: forzado a encender (si no, a apagar)
+  bool autoMode = true;    // false = automático desactivado: solo obedece a Manual (ADR 0021)
   RuleStep step = RuleStep::None;  // paso del comportamiento que manda
   const char* link = "";  // por dónde responde: "ESP-NOW", "Wi-Fi" o "" (aún no se sabe)
   const char* fw = "";    // versión de su firmware (si habla ESP-NOW)

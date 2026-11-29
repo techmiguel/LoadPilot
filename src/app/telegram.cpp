@@ -12,6 +12,7 @@
 
 #include <memory>
 
+#include "DaySummary.h"
 #include "FwInfo.h"
 #include "Sha256.h"
 #include "TelegramBot.h"
@@ -93,25 +94,88 @@ bool readFw(uint32_t offset, uint8_t* buf, size_t n, void*) {
 
 // ---------------------------------------------------------------- pantallas
 
-void view(const TgUpdate& u, uint8_t screen, int8_t relay = -1, bool on = false, const String& note = String()) {
+enum class Screen : uint8_t { Status, Relay, Info, Manual, Auto };
+
+// Último menú enviado a cada chat: al abrir otro desde el panel se borra, y el chat queda con uno solo.
+struct LastMenu {
+  long long chat = 0;
+  int32_t msg = 0;
+} lastMenu[TG_MAX_CHATS];
+
+int32_t& lastMenuOf(long long chat) {
+  for (LastMenu& m : lastMenu)
+    if (m.chat == chat) return m.msg;
+  for (LastMenu& m : lastMenu)
+    if (!m.chat) return m.chat = chat, m.msg = 0, m.msg;
+  return lastMenu[0].chat = chat, lastMenu[0].msg = 0, lastMenu[0].msg;
+}
+
+// Muestra una pantalla: editando el menú del botón pulsado o, si vino del panel o de un texto, como menú nuevo
+// (borrando el mensaje del usuario y el menú anterior).
+void view(const TgUpdate& u, Screen screen, int8_t relay = -1, const String& note = String()) {
   std::unique_ptr<StatusView> v(new StatusView());  // ~400 B fuera de la pila
   std::unique_ptr<char[]> text(new char[TEXT]);
   std::unique_ptr<TgKeyboard> kb(new TgKeyboard());
   if (!v || !text || !kb) return;
   buildStatusView(*v);
+  uint8_t i = relay < 0 ? 0 : uint8_t(relay);
   if (!ctl) {
-    snprintf(text.get(), TEXT, "MODO SEGURO: el firmware falló al arrancar. Envíame otro .bin para instalarlo.");
+    snprintf_P(text.get(), TEXT, PSTR("MODO SEGURO: el firmware falló al arrancar. Envíame otro .bin para instalarlo."));
     kb->clear();
-  } else if (screen == 0) {
-    tgHome(*v, u.role, text.get(), TEXT, *kb);
-  } else if (screen == 1) {
-    tgRelay(*v, uint8_t(relay), u.role, text.get(), TEXT, *kb);
+  } else if (screen == Screen::Status) {
+    tgStatus(*v, text.get(), TEXT, *kb);
+  } else if (screen == Screen::Relay) {
+    tgRelayMenu(*v, i, u.role, text.get(), TEXT, *kb);
+  } else if (screen == Screen::Info) {
+    tgRelayInfo(*v, i, text.get(), TEXT, *kb);
+  } else if (screen == Screen::Manual) {
+    tgManual(*v, i, text.get(), TEXT, *kb);
   } else {
-    tgAskDuration(*v, uint8_t(relay), on, text.get(), TEXT, *kb);
+    tgAutoMenu(*v, i, text.get(), TEXT, *kb);
   }
+  v.reset();
   String t = note.length() ? note + "\n\n" + text.get() : String(text.get());
-  if (u.msgId) bot.edit(u.chat, u.msgId, t, kb->json());
-  else bot.sendTo(u.chat, t, kb->json());
+  text.reset();
+  int32_t& last = lastMenuOf(u.chat);
+  if (u.msgId) {
+    bot.edit(u.chat, u.msgId, t, kb->json());
+    last = u.msgId;
+    return;
+  }
+  bot.deleteMessage(u.chat, u.userMsgId);  // lo que tocó en el panel (no hace falta verlo dos veces)
+  bot.deleteMessage(u.chat, last);         // el menú anterior
+  last = 0;
+  bot.sendTo(u.chat, t, kb->json(), &last);
+}
+
+// Resumen de 24 h con minigráficas (en <pre>: así las columnas se alinean).
+void summary(const TgUpdate& u) {
+  std::unique_ptr<DaySummary> d(new DaySummary());
+  std::unique_ptr<char[]> text(new char[900]);
+  if (!d || !text) return;
+  uint8_t first = 0;
+  const char* names[MAX_RELAYS];
+  uint8_t n = ctl ? ctl->size() : 0;
+  for (uint8_t k = 0; k < n; k++) names[k] = relayCfg[k].name;
+  size_t used = snprintf_P(text.get(), 900, PSTR("<pre>"));
+  if (historyDay(*d, first)) used += formatDaySummary(*d, names, n, first, text.get() + used, 900 - used - 7);
+  else used += snprintf_P(text.get() + used, 900 - used, PSTR("Aún no hay hora: sin internet no se puede situar el historial."));
+  snprintf_P(text.get() + used, 900 - used, PSTR("</pre>"));
+  d.reset();
+  TgKeyboard kb;
+  kb.buttonF(PSTR("⬅️ Volver"), "s");
+  kb.buttonF(PSTR("🔄 Actualizar"), "g");
+  bot.edit(u.chat, u.msgId, text.get(), kb.json(), true);
+}
+
+void csvTo(Print& out, void* ctx) { historyCsv(out, *static_cast<uint8_t*>(ctx)); }
+
+void sendCsv(const TgUpdate& u, uint8_t kind) {
+  bot.answer(u.cbId, kind == 7 ? F("Preparando 7 días (~700 KB): tarda un minuto") : F("Preparando el fichero…"));
+  const char* file = kind == 1 ? "loadpilot-24h.csv" : kind == 7 ? "loadpilot-7dias.csv" : "loadpilot-eventos.csv";
+  String caption = kind == 1 ? F("Muestras por minuto, últimas 24 h (como en la web)")
+                 : kind == 7 ? F("Muestras por minuto, 7 días") : F("Eventos con su motivo");
+  if (!bot.sendDocument(u.chat, file, caption, csvTo, &kind)) bot.sendTo(u.chat, F("No se pudo enviar el fichero; prueba otra vez."));
 }
 
 void offerFw(long long chat, const FwInfo& info) {
@@ -265,7 +329,8 @@ String forceRelay(uint8_t i, bool on, uint32_t seconds) {
   String name = relayCfg[i].name;
   char d[24];
   tgDuration(seconds, d, sizeof d);
-  String until = seconds >= TG_UNTIL_GRID_S ? String(F("hasta que cambie la red")) : String(F("durante ")) + d;
+  String until = !ctl->isAuto(i) ? String(F("hasta que lo cambies"))
+               : seconds >= TG_UNTIL_GRID_S ? String(F("hasta que cambie la red")) : String(F("durante ")) + d;
   if (cfg.dryRun) return "👀 " + name + (on ? ": encender " : ": apagar ") + until + F(" (modo observación: no llega al relé)");
   uint32_t wait = ctl->delayToS(i, on, millis());
   if (wait) {
@@ -279,31 +344,48 @@ String forceRelay(uint8_t i, bool on, uint32_t seconds) {
 void onButton(const TgUpdate& u) {
   uint8_t n = ctl ? ctl->size() : 0;
   TgCallback c = parseCallback(u.cbData.c_str(), n);
-  if (c.act == TgAct::None) return void(bot.answer(u.cbId, F("Botón antiguo: abre el menú otra vez")));
+  if (c.act == TgAct::None) return void(bot.answer(u.cbId, F("Botón de una versión anterior: usa el panel de abajo")));
   if (!tgAllowed(u.role, c.act))
-    return void(bot.answer(u.cbId, u.role == TgRole::View ? "Tu usuario solo puede ver" : "Solo un administrador"));
+    return void(bot.answer(u.cbId, u.role == TgRole::View ? F("Tu usuario solo puede ver") : F("Solo un administrador")));
+  bool safe = !ctl;
   switch (c.act) {
-    case TgAct::Home:
+    case TgAct::Status:
       bot.answer(u.cbId);
-      return view(u, 0);
+      return view(u, Screen::Status);
+    case TgAct::Summary:
+      bot.answer(u.cbId);
+      return summary(u);
+    case TgAct::Csv:
+      return sendCsv(u, c.days);
     case TgAct::Relay:
+    case TgAct::RelayInfo:
+    case TgAct::Manual:
+    case TgAct::AutoMenu:
+      if (safe) break;
       bot.answer(u.cbId);
-      return view(u, 1, c.relay);
-    case TgAct::AskOn:
-    case TgAct::AskOff:
-      bot.answer(u.cbId);
-      return view(u, 2, c.relay, c.act == TgAct::AskOn);
+      return view(u, c.act == TgAct::Relay ? Screen::Relay : c.act == TgAct::RelayInfo ? Screen::Info
+                   : c.act == TgAct::Manual ? Screen::Manual : Screen::Auto, c.relay);
     case TgAct::Force: {
-      if (!ctl) break;
+      if (safe) break;
       String what = forceRelay(c.relay, c.on, uint32_t(c.minutes) * 60);
       bot.answer(u.cbId, what);
-      return view(u, c.fromHome ? 0 : 1, c.relay, false, what);
+      return view(u, Screen::Relay, c.relay, what);
     }
-    case TgAct::Auto:
-      if (!ctl) break;
-      ctl->force(c.relay, Action::off(), 0, millis());  // libera el forzado y la anulación manual
+    case TgAct::Release:
+      if (safe) break;
+      ctl->force(c.relay, Action::off(), 0, millis());  // libera lo forzado y el cambio manual
       bot.answer(u.cbId, F("Vuelve a sus reglas"));
-      return view(u, c.fromHome ? 0 : 1, c.relay, false, String(F("🤖 ")) + relayCfg[c.relay].name + " vuelve a sus reglas");
+      return view(u, Screen::Relay, c.relay, String(F("🤖 ")) + relayCfg[c.relay].name + F(" vuelve a sus reglas"));
+    case TgAct::SetAuto: {
+      if (safe) break;
+      ctl->setAuto(c.relay, c.on, millis());
+      historyEvent(EventType::ConfigChange, c.relay);
+      String what = c.on ? String(F("✅ Automático activado: ")) + relayCfg[c.relay].name + F(" vuelve a sus reglas")
+                         : String(F("⛔ Automático desactivado: ")) + relayCfg[c.relay].name +
+                               F(" se queda como está y solo obedece a Manual");
+      bot.answer(u.cbId, c.on ? F("Automático activado") : F("Automático desactivado"));
+      return view(u, Screen::Relay, c.relay, what);
+    }
     case TgAct::FwMaster:
       bot.answer(u.cbId, F("Instalando"));
       bot.edit(u.chat, u.msgId, "⬆️ Instalando LoadPilot " + String(fw.version) + "…");
@@ -315,7 +397,7 @@ void onButton(const TgUpdate& u) {
     case TgAct::FwCancel:
       if (!job.queue) dropFw();
       bot.answer(u.cbId, F("Cancelado"));
-      return void(bot.edit(u.chat, u.msgId, "Cancelado: no se instaló nada."));
+      return void(bot.edit(u.chat, u.msgId, F("Cancelado: no se instaló nada.")));
     default:
       break;
   }
@@ -326,6 +408,10 @@ String onText(const TgUpdate& u) {
   const char* names[MAX_RELAYS];
   uint8_t n = ctl ? ctl->size() : 0;
   for (uint8_t i = 0; i < n; i++) names[i] = relayCfg[i].name;
+  // Botones del panel fijo: "📊 Estado" o el nombre de un relé.
+  int8_t pick = tgPanelPick(u.text.c_str(), names, n);
+  if (pick == TG_PICK_STATUS) return view(u, Screen::Status), "";
+  if (pick >= 0) return view(u, Screen::Relay, pick), "";
   TgRequest r = parseTelegram(u.text.c_str(), names, n);
   if (r.error) return String(F("No entendí: ")) + r.error;
   switch (r.cmd) {
@@ -336,20 +422,23 @@ String onText(const TgUpdate& u) {
     case TgCmd::Release:
       if (u.role == TgRole::View) return F("Tu usuario solo puede ver.");
       if (!ctl) break;
-      if (r.cmd == TgCmd::Release) {
+      if (r.cmd == TgCmd::Release) {  // "auto": vuelve a sus reglas (y si estaba en manual, activa el automático)
+        ctl->setAuto(r.relay, true, millis());
         ctl->force(r.relay, Action::off(), 0, millis());
-        view(u, 0, -1, false, String(F("🤖 ")) + names[r.relay] + " vuelve a sus reglas");
+        view(u, Screen::Relay, r.relay, String(F("🤖 ")) + names[r.relay] + F(" vuelve a sus reglas"));
         return "";
       }
-      view(u, 0, -1, false, forceRelay(r.relay, r.action.type != ActionType::Off, r.durationS));
+      view(u, Screen::Relay, r.relay, forceRelay(r.relay, r.action.type != ActionType::Off, r.durationS));
       return "";
     case TgCmd::Help:
-      return String(telegramHelp()) + "\nTu rol: " + toString(u.role) + ".";
+      return String(telegramHelp()) + F("\nTu rol: ") + toString(u.role) + ".";
     case TgCmd::Status:
+      if (u.text.startsWith("/start")) bot.sendTo(u.chat, F("👇 Panel listo: Estado y tus relés, abajo."), bot.panel().c_str());
+      break;
     case TgCmd::Unknown:
       break;
   }
-  view(u, 0);  // cualquier otra cosa: el menú de Inicio
+  view(u, Screen::Status);  // cualquier otra cosa: el Estado
   return "";
 }
 
@@ -378,6 +467,16 @@ void telegramText(const String& text) { bot.notify(text); }
 
 void telegramLoop() {
   if (!bot.enabled()) return;
+  static bool panel = false;  // panel fijo con los nombres de los relés (tras cargar la configuración)
+  if (!panel) {
+    panel = true;
+    const char* names[MAX_RELAYS];
+    uint8_t n = ctl ? ctl->size() : 0;
+    for (uint8_t i = 0; i < n; i++) names[i] = relayCfg[i].name;
+    char buf[200];
+    tgPanel(names, n, buf, sizeof buf);
+    bot.setPanel(buf);
+  }
   // Al conectarse a la Wi-Fi o cambiar de IP, se avisa de la dirección de la web.
   static uint32_t sentIp = 0;
   if (WiFi.status() == WL_CONNECTED && uint32_t(WiFi.localIP()) != sentIp) {
@@ -406,6 +505,8 @@ void telegramNotify(const Event& e) {
   // Al arrancar, la versión: confirma qué firmware quedó instalado tras una OTA.
   // y el motivo del reinicio: si fue un fallo (watchdog, excepción), se ve sin entrar a la web.
   if (e.type != EventType::Boot) return bot.notify(String(buf));
+  // Con el panel fijo: así aparece (o se actualiza con los nombres de los relés) en cada arranque.
   bot.notify(String(buf) + F(" Version " LOADPILOT_VERSION ". Reinicio: ") + ESP.getResetReason() + resetDetail() +
-             F(" · memoria libre ") + String(ESP.getFreeHeap()) + F(" B."));
+                 F(" · memoria libre ") + String(ESP.getFreeHeap()) + F(" B."),
+             true);
 }

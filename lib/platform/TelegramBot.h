@@ -19,6 +19,7 @@ struct TgUpdate {
   String text;            // mensaje de texto
   String cbId, cbData;    // botón pulsado: id para responderle y sus datos
   int32_t msgId = 0;      // mensaje que tenía el botón (para editarlo)
+  int32_t userMsgId = 0;  // mensaje de texto del usuario (para borrarlo y dejar el chat limpio)
   String docId, docName;  // fichero adjunto
   uint32_t docSize = 0;
 };
@@ -28,6 +29,8 @@ class TelegramBot {
   using Handler = void (*)(const TgUpdate& u);
   // Recibe los datos de una descarga por trozos; false = abortar.
   using Sink = bool (*)(const uint8_t* data, size_t n, void* ctx);
+  // Escribe el contenido de un fichero en `out` (se llama dos veces: para medirlo y para enviarlo).
+  using Producer = void (*)(Print& out, void* ctx);
   static constexpr uint8_t MAX_CHATS = TG_MAX_CHATS, QUEUE = 8;
 
   TelegramBot(const char* token, const char* allowedChatsCsv);  // token: se guarda el puntero, no una copia
@@ -37,11 +40,16 @@ class TelegramBot {
   // Descarga un fichero recibido por el bot (máx. 20 MB según Telegram) hacia `sink`. 200 = completo.
   int download(const String& fileId, Sink sink, void* ctx);
   // Mensaje a un chat, con teclado opcional (JSON de TgKeyboard). msgId: el id del mensaje enviado.
-  bool sendTo(long long chat, const String& text, const char* keyboard = "", int32_t* msgId = nullptr);
-  bool edit(long long chat, int32_t msgId, const String& text, const char* keyboard = "");
+  bool sendTo(long long chat, const String& text, const char* keyboard = "", int32_t* msgId = nullptr, bool html = false);
+  bool edit(long long chat, int32_t msgId, const String& text, const char* keyboard = "", bool html = false);
+  bool deleteMessage(long long chat, int32_t msgId);
+  // Fichero (CSV) generado al vuelo: nunca entero en memoria.
+  bool sendDocument(long long chat, const char* fileName, const String& caption, Producer produce, void* ctx);
+  void setPanel(const String& keyboardJson) { panel_ = keyboardJson; }  // teclado fijo (TelegramUi::tgPanel)
+  const String& panel() const { return panel_; }
   bool answer(const String& callbackId, const String& toast = "");  // quita el "cargando" del botón
-  bool send(const String& text);    // mensaje inmediato a todos los chats autorizados
-  void notify(const String& text);  // aviso a todos los chats autorizados (en cola)
+  bool send(const String& text, const char* keyboard = "");  // mensaje inmediato a todos los chats autorizados
+  void notify(const String& text, bool withPanel = false);   // aviso a todos (en cola); con el panel fijo
   void active() { fastUntilMs_ = millis() + FAST_FOR_MS; }  // hay alguien usando el bot: consultar más a menudo
   const String& lastError() const { return lastError_; }
   uint32_t lowMemory() const { return lowMemory_; }  // veces que no se conectó por falta de memoria
@@ -58,6 +66,8 @@ class TelegramBot {
     bool chunked = false, close = false;
   };
   int begin(const char* method, const String& fullPath, const String& body, Response& r);
+  bool writeHead(const char* method, const String& fullPath, const char* type, size_t length);
+  int readHead(Response& r);
   size_t readExact(uint8_t* buf, size_t n);
   bool readBody(const Response& r, Sink sink, void* ctx);
   int request(const char* method, const String& path, const String& body, String& resp);
@@ -77,6 +87,8 @@ class TelegramBot {
   uint8_t badReads_ = 0;
   bool connectedOnce_ = false;
   String queue_[QUEUE];
+  bool qPanel_[QUEUE] = {};
+  String panel_;
   uint8_t qHead_ = 0, qCount_ = 0;
   String lastError_;
 };

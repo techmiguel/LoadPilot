@@ -318,11 +318,18 @@ void controlStep(uint32_t now) {
 #endif
   SystemState s;
   statReads++;
+  static InverterState lastInv;  // última lectura buena
+  static bool haveInv = false;
   if (inverter.read(s.inv)) {
     soc->update(s.inv, now);
     lastOkMs = now;
+    lastInv = s.inv;
+    haveInv = true;
   } else {
     statFails++;
+    // Una lectura fallida suelta (pasa unas veces al día) no es "modo 0, red nan": se sigue con la última buena
+    // mientras no pasen STALE_MS. Antes las reglas y los avisos veían un estado vacío durante ese ciclo.
+    if (haveInv) s.inv = lastInv;
   }
   s.socPct = soc->soc();
   s.minuteOfDay = minuteOfDay();
@@ -349,10 +356,8 @@ void controlStep(uint32_t now) {
   if (s.inv.vendorMode != lastMode || s.inv.vendorStatus[0] != lastSt0 || s.inv.vendorStatus[1] != lastSt1) {
     LOG.printf("# inversor: modo %u · estado 0x%04X 0x%04X · red %.0f V · bit red %d · bat %+.0f A\n", s.inv.vendorMode,
                s.inv.vendorStatus[0], s.inv.vendorStatus[1], s.inv.gridVoltageV, s.inv.gridFlag, s.inv.batteryCurrentA);
-    if (lastMode != 0xFFFF && s.inv.vendorMode != lastMode)
-      telegramText("El inversor cambio de modo " + String(lastMode) + " -> " + String(s.inv.vendorMode) + " (red " +
-                   String(s.inv.gridVoltageV, 0) + " V, estado 0x" + String(s.inv.vendorStatus[0], HEX) + "/0x" +
-                   String(s.inv.vendorStatus[1], HEX) + "). Dato para validar la deteccion de red.");
+    // Los cambios de modo ya no van a Telegram: se validaron (3 = batería, 4 = con red, docs/PILOTO.md V4). Los
+    // cortes reales se avisan con "Se fue la red / Volvió la red", confirmados 30 s. Quedan en /log.
     lastMode = s.inv.vendorMode;
     lastSt0 = s.inv.vendorStatus[0];
     lastSt1 = s.inv.vendorStatus[1];

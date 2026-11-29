@@ -202,16 +202,27 @@ TgCallback parseCallback(const char* d, uint8_t nRelays) {
     return (end != p && v >= 0 && v < nRelays) ? int8_t(v) : -1;
   };
   switch (d[0]) {
-    case 'h':
-      c.act = TgAct::Home;
+    case 's':
+    case 'h':  // "h": el Inicio de la 0.3.0–0.3.2, ahora el Estado
+      if (!d[1]) c.act = TgAct::Status;
+      break;
+    case 'g':
+      if (!d[1]) c.act = TgAct::Summary;
+      break;
+    case 'c':
+      if (!strcmp(d, "c1") || !strcmp(d, "c7") || !strcmp(d, "ce")) {
+        c.act = TgAct::Csv;
+        c.days = d[1] == '1' ? 1 : d[1] == '7' ? 7 : 0;
+      }
       break;
     case 'r':
-    case 'n':
-    case 'f':
+    case 'i':
+    case 'm':
+    case 'o':
     case 'a':
       if ((c.relay = relayAt(d + 1)) < 0) return TgCallback();
-      c.act = d[0] == 'r' ? TgAct::Relay : d[0] == 'n' ? TgAct::AskOn : d[0] == 'f' ? TgAct::AskOff : TgAct::Auto;
-      c.fromHome = strstr(d, ",h") != nullptr;
+      c.act = d[0] == 'r' ? TgAct::Relay : d[0] == 'i' ? TgAct::RelayInfo : d[0] == 'm' ? TgAct::Manual
+            : d[0] == 'o' ? TgAct::AutoMenu : TgAct::Release;
       break;
     case 'F': {  // F<relé>,<1|0>,<minutos>
       int r, on, m;
@@ -222,7 +233,14 @@ TgCallback parseCallback(const char* d, uint8_t nRelays) {
       c.relay = int8_t(r);
       c.on = on == 1;
       c.minutes = uint16_t(m);
-      c.fromHome = strstr(d, ",h") != nullptr;
+      break;
+    }
+    case 'A': {  // A<relé>,<1|0>
+      int r, on;
+      if (sscanf(d + 1, "%d,%d", &r, &on) != 2 || r < 0 || r >= nRelays || (on != 0 && on != 1)) return TgCallback();
+      c.act = TgAct::SetAuto;
+      c.relay = int8_t(r);
+      c.on = on == 1;
       break;
     }
     case 'u':
@@ -240,13 +258,17 @@ TgCallback parseCallback(const char* d, uint8_t nRelays) {
 
 bool tgAllowed(TgRole role, TgAct act) {
   switch (act) {
-    case TgAct::Home:
+    case TgAct::Status:
+    case TgAct::Summary:
+    case TgAct::Csv:
     case TgAct::Relay:
+    case TgAct::RelayInfo:
       return true;
-    case TgAct::AskOn:
-    case TgAct::AskOff:
+    case TgAct::Manual:
+    case TgAct::AutoMenu:
     case TgAct::Force:
-    case TgAct::Auto:
+    case TgAct::Release:
+    case TgAct::SetAuto:
       return role != TgRole::View;
     case TgAct::FwMaster:
     case TgAct::FwRelay:
@@ -270,9 +292,6 @@ size_t tgDuration(uint32_t s, char* buf, size_t size) {
 }
 
 namespace {
-// Lo que el usuario ve como "está encendido": lo forzado manda (aunque espere su tiempo mínimo), si no, el relé.
-bool lookOn(const RelayView& r) { return r.forcedLeftS ? r.forcedOn : energized(r); }
-
 // Línea de espera por el tiempo mínimo: "⏳ Se enciende en 2 min 40 s (…)".
 void holdLine(Out& o, const RelayView& r) {
   if (!r.holdLeftS) return;
@@ -284,34 +303,86 @@ void holdLine(Out& o, const RelayView& r) {
     o.f(TXT("⏳ Se apaga en %s: debe estar encendido un tiempo mínimo\n"), d);
 }
 
-void forcedLine(Out& o, const RelayView& r) {
-  char d[24];
-  if (r.forcedLeftS > 8 * 3600UL + 60) {  // el directo: "hasta que cambie la red" (máx. 24 h)
-    o.f(TXT("✋ %s por ti hasta que cambie la red\n"), r.forcedOn ? "Encendido" : "Apagado");
+// Quién manda: el automático, el usuario (hasta que cambie la red) o el manual.
+void modeLine(Out& o, const RelayView& r) {
+  char d[24], a[40];
+  if (!r.autoMode) {
+    o.f(TXT("✋ Manual: %s hasta que lo cambies (automático desactivado)\n"), r.forcedOn ? "encendido" : "apagado");
+  } else if (r.forcedLeftS > 8 * 3600UL + 60) {
+    o.f(TXT("✋ %s por ti hasta que cambie la red; luego, automático\n"), r.forcedOn ? "Encendido" : "Apagado");
   } else if (r.forcedLeftS) {
     tgDuration(r.forcedLeftS, d, sizeof d);
-    o.f(TXT("✋ %s por ti: %s más\n"), r.forcedOn ? "Encendido" : "Apagado", d);
-  }
-  if (r.manualLeftS) {
+    o.f(TXT("✋ %s por ti %s más; luego, automático\n"), r.forcedOn ? "Encendido" : "Apagado", d);
+  } else if (r.manualLeftS) {
     tgDuration(r.manualLeftS, d, sizeof d);
     o.f(TXT("✋ Cambiado en el propio relé: se respeta %s más\n"), d);
+  } else {
+    o.f(TXT("🤖 Automático: %s\n"), actionWord(r.cmd.action, a, sizeof a));
   }
 }
 
-// Botón de un toque: lo contrario de lo que se ve, hasta que cambie la red.
-void toggleButton(TgKeyboard& kb, const RelayView& r, uint8_t i, bool withName) {
-  bool on = lookOn(r);
-  char label[48], data[16];
-  if (withName) snprintf(label, sizeof label, on ? "⚫ Apagar %s" : "🟢 Encender %s", r.name);
-  else snprintf(label, sizeof label, "%s", on ? "⚫ Apagar ya" : "🟢 Encender ya");
-  snprintf(data, sizeof data, "F%u,%u,%u,h", unsigned(i), on ? 0u : 1u, unsigned(TG_UNTIL_GRID_MIN));
-  kb.button(label, data);
+void header(Out& o, const RelayView& r) {
+  bool on = energized(r);
+  o.f(TXT("%s %s · %s\n"), !r.reachable ? "⚠️" : on ? "🟢" : "⚫", r.name, on ? "ENCENDIDO" : "APAGADO");
+  modeLine(o, r);
+  holdLine(o, r);
+  if (!r.reachable) o.f(TXT("⚠️ No responde: no puede recibir órdenes\n"));
+}
+
+bool badRelay(const StatusView& v, uint8_t i, Out& o, TgKeyboard& kb) {
+  if (i < v.nRelays) return false;
+  o.f(TXT("Ese relé ya no existe."));
+  kb.buttonF(TXT("📊 Estado"), "s");
+  return true;
+}
+
+void back(TgKeyboard& kb, uint8_t i) {
+  char data[8];
+  snprintf(data, sizeof data, "r%u", unsigned(i));
+  kb.buttonF(TXT("⬅️ Volver"), data);
 }
 }  // namespace
 
-size_t tgHome(const StatusView& v, TgRole role, char* text, size_t size, TgKeyboard& kb) {
+const char TG_STATUS_BUTTON[] = "📊 Estado";
+
+size_t tgPanel(const char* const* names, uint8_t n, char* buf, size_t size) {
+  Out o(buf, size);
+  o.f(TXT("{\"keyboard\":[[{\"text\":\"%s\"}]"), TG_STATUS_BUTTON);
+  for (uint8_t i = 0; i < n; i++) {
+    o.f(TXT("%s{\"text\":\""), i == 0 ? ",[" : ",");
+    for (const char* c = names[i]; c && *c; c++) {  // nombre puesto por el usuario: escapar comillas
+      char e[3] = {*c, 0, 0};
+      if (*c == '"' || *c == '\\') e[0] = '\\', e[1] = *c;
+      o.s(e);
+    }
+    o.f(TXT("\"}"));
+  }
+  if (n) o.f(TXT("]"));
+  o.f(TXT("],\"resize_keyboard\":true,\"is_persistent\":true}"));
+  return o.n;
+}
+
+int8_t tgPanelPick(const char* text, const char* const* names, uint8_t n) {
+  if (!text) return TG_PICK_NONE;
+  while (*text == ' ') text++;
+  size_t len = strlen(text);
+  while (len && text[len - 1] == ' ') len--;
+  auto same = [&](const char* name) {
+    if (!name || strlen(name) != len) return false;
+    for (size_t k = 0; k < len; k++)
+      if (tolower((unsigned char)name[k]) != tolower((unsigned char)text[k])) return false;
+    return true;
+  };
+  if (same(TG_STATUS_BUTTON)) return TG_PICK_STATUS;
+  for (uint8_t i = 0; i < n; i++)
+    if (same(names[i])) return int8_t(i);
+  return TG_PICK_NONE;
+}
+
+size_t tgStatus(const StatusView& v, char* text, size_t size, TgKeyboard& kb) {
   Out o(text, size);
   kb.clear();
+  o.f(TXT("📊 Estado\n"));
   if (v.state) {
     const InverterState& s = v.state->inv;
     o.f(TXT("%s · %s\n"), v.state->gridPresent() ? "⚡ Hay red" : "🔌 SIN RED", toString(s.mode));
@@ -325,48 +396,50 @@ size_t tgHome(const StatusView& v, TgRole role, char* text, size_t size, TgKeybo
   if (v.batteryCritical) o.f(TXT("🪫 BATERÍA CRÍTICA: cargas no esenciales apagadas\n"));
   if (v.dryRun) o.f(TXT("👀 Modo observación: no se ordena nada a los relés\n"));
   if (v.espnowBadKey) o.f(TXT("⚠️ Un relé usa otra contraseña: revisa Ajustes → Conexión\n"));
-  char a[40], label[40], data[8];
   for (uint8_t i = 0; i < v.nRelays && i < MAX_RELAYS; i++) {
-    const RelayView& r = v.relays[i];
-    const char* icon = !r.reachable ? "⚠️" : energized(r) ? "🟢" : "⚫";
-    o.f(TXT("\n%s %s · %s\n"), icon, r.name, energized(r) ? "ENCENDIDO" : "APAGADO");
-    if (r.forcedLeftS || r.manualLeftS) forcedLine(o, r);
-    else o.f(TXT("🤖 Automático: %s\n"), actionWord(r.cmd.action, a, sizeof a));
-    holdLine(o, r);
-    if (!r.reachable) o.f(TXT("⚠️ No responde\n"));
-    if (role == TgRole::View) {
-      snprintf(label, sizeof label, "%s %s", icon, r.name);
-      snprintf(data, sizeof data, "r%u", unsigned(i));
-      kb.button(label, data);
-    } else {
-      toggleButton(kb, r, i, true);
-      if (r.forcedLeftS || r.manual) {
-        snprintf(data, sizeof data, "a%u,h", unsigned(i));
-        kb.buttonF(TXT("🤖 Auto"), data);
-      }
-      snprintf(data, sizeof data, "r%u", unsigned(i));
-      kb.buttonF(TXT("⋯ Más"), data);
-    }
-    kb.row();
+    o.f(TXT("\n"));
+    header(o, v.relays[i]);
   }
-  kb.buttonF(TXT("🔄 Actualizar"), "h");
+  char d[24];
+  tgDuration(v.uptimeS, d, sizeof d);
+  o.f(TXT("\nLoadPilot %s · encendido hace %s"), v.version, d);
+  kb.buttonF(TXT("📈 Últimas 24 h"), "g");
+  kb.row();
+  kb.buttonF(TXT("📄 Datos 24 h"), "c1");
+  kb.buttonF(TXT("📄 Datos 7 días"), "c7");
+  kb.row();
+  kb.buttonF(TXT("📄 Eventos"), "ce");
+  kb.buttonF(TXT("🔄 Actualizar"), "s");
   return o.n;
 }
 
-size_t tgRelay(const StatusView& v, uint8_t i, TgRole role, char* text, size_t size, TgKeyboard& kb) {
+size_t tgRelayMenu(const StatusView& v, uint8_t i, TgRole role, char* text, size_t size, TgKeyboard& kb) {
   Out o(text, size);
   kb.clear();
-  if (i >= v.nRelays) {
-    o.f(TXT("Ese relé ya no existe."));
-    kb.buttonF(TXT("⬅️ Volver"), "h");
-    return o.n;
+  if (badRelay(v, i, o, kb)) return o.n;
+  header(o, v.relays[i]);
+  char data[8];
+  snprintf(data, sizeof data, "i%u", unsigned(i));
+  kb.buttonF(TXT("ℹ️ Estado"), data);
+  if (role != TgRole::View) {
+    snprintf(data, sizeof data, "m%u", unsigned(i));
+    kb.buttonF(TXT("✋ Manual"), data);
+    kb.row();
+    snprintf(data, sizeof data, "o%u", unsigned(i));
+    kb.buttonF(TXT("🤖 Automático"), data);
   }
+  snprintf(data, sizeof data, "r%u", unsigned(i));
+  kb.buttonF(TXT("🔄 Actualizar"), data);
+  return o.n;
+}
+
+size_t tgRelayInfo(const StatusView& v, uint8_t i, char* text, size_t size, TgKeyboard& kb) {
+  Out o(text, size);
+  kb.clear();
+  if (badRelay(v, i, o, kb)) return o.n;
   const RelayView& r = v.relays[i];
   char a[40], d[24];
-  bool on = energized(r);
-  o.f(TXT("%s %s · %s\n"), !r.reachable ? "⚠️" : on ? "🟢" : "⚫", r.name, on ? "ENCENDIDO" : "APAGADO");
-  forcedLine(o, r);
-  holdLine(o, r);
+  header(o, r);
   o.f(TXT("Orden: %s"), actionWord(r.cmd.action, a, sizeof a));
   if (r.phaseKnown && r.cmd.action.type == ActionType::Cycle) {
     tgDuration(r.phaseLeftS, d, sizeof d);
@@ -378,61 +451,71 @@ size_t tgRelay(const StatusView& v, uint8_t i, TgRole role, char* text, size_t s
   o.f(TXT("\nPor qué: "));
   reasonText(o, r);
   o.f(TXT("\n"));
-  if (r.nextRule >= 0) {
+  if (r.nextRule >= 0 && r.autoMode) {
     tgDuration(r.nextInS, d, sizeof d);
     o.f(TXT("Próximo: regla %d → %s en %s\n"), r.nextRule + 1, actionWord(r.nextAction, a, sizeof a), d);
   }
-  if (!r.reachable) o.f(TXT("⚠️ No responde: no puede recibir órdenes\n"));
   if (r.link && *r.link) {
     o.f(TXT("Enlace: %s"), r.link);
     if (r.fw && *r.fw) o.f(TXT(" · SmartRele %s"), r.fw);
     o.f(TXT("\n"));
   }
   if (v.dryRun) o.f(TXT("👀 Modo observación: las órdenes no llegan al relé\n"));
-  char data[16];
-  if (role != TgRole::View) {
-    snprintf(data, sizeof data, "F%u,1,%u", unsigned(i), unsigned(TG_UNTIL_GRID_MIN));
-    kb.buttonF(TXT("🟢 Encender ya"), data);
-    snprintf(data, sizeof data, "F%u,0,%u", unsigned(i), unsigned(TG_UNTIL_GRID_MIN));
-    kb.buttonF(TXT("⚫ Apagar ya"), data);
-    kb.row();
-    snprintf(data, sizeof data, "n%u", unsigned(i));
-    kb.buttonF(TXT("⏱ Encender un tiempo"), data);
-    snprintf(data, sizeof data, "f%u", unsigned(i));
-    kb.buttonF(TXT("⏱ Apagar un tiempo"), data);
-    kb.row();
-    if (r.forcedLeftS || r.manual) {
-      snprintf(data, sizeof data, "a%u", unsigned(i));
-      kb.buttonF(TXT("🤖 Volver a automático"), data);
-      kb.row();
-    }
-  }
-  kb.buttonF(TXT("⬅️ Volver"), "h");
-  snprintf(data, sizeof data, "r%u", unsigned(i));
+  back(kb, i);
+  char data[8];
+  snprintf(data, sizeof data, "i%u", unsigned(i));
   kb.buttonF(TXT("🔄 Actualizar"), data);
   return o.n;
 }
 
-size_t tgAskDuration(const StatusView& v, uint8_t i, bool on, char* text, size_t size, TgKeyboard& kb) {
+size_t tgManual(const StatusView& v, uint8_t i, char* text, size_t size, TgKeyboard& kb) {
   Out o(text, size);
   kb.clear();
-  if (i >= v.nRelays) return tgRelay(v, i, TgRole::View, text, size, kb);
-  o.f(TXT("%s: ¿cuánto tiempo %s?\nLuego vuelve a sus reglas. La protección de batería sigue activa."), v.relays[i].name,
-      on ? "ENCENDIDO" : "APAGADO");
-  static const uint16_t MIN[] = {30, 60, 120, 240, 480};
-  static const char* const LABEL[] = {"30 min", "1 h", "2 h", "4 h", "8 h"};
+  if (badRelay(v, i, o, kb)) return o.n;
+  const RelayView& r = v.relays[i];
+  o.f(TXT("✋ Manual\n"));
+  header(o, r);
+  if (r.autoMode)
+    o.f(TXT("\nLo que ordenes dura hasta que cambie la red (máx. 24 h); luego vuelve el automático. "
+            "Para que dure siempre, desactiva el automático."));
+  else
+    o.f(TXT("\nAutomático desactivado: lo que ordenes se queda así hasta que lo cambies."));
+  if (r.cmd.reason == Reason::BatteryProtection) o.f(TXT("\n🪫 Ahora lo apaga la protección de batería."));
   char data[16];
-  for (uint8_t k = 0; k < 5; k++) {
-    snprintf(data, sizeof data, "F%u,%u,%u", unsigned(i), on ? 1u : 0u, unsigned(MIN[k]));
-    kb.button(LABEL[k], data);
-    if (k == 2) kb.row();
+  snprintf(data, sizeof data, "F%u,1,%u", unsigned(i), unsigned(TG_UNTIL_GRID_MIN));
+  kb.buttonF(TXT("🟢 Encender"), data);
+  snprintf(data, sizeof data, "F%u,0,%u", unsigned(i), unsigned(TG_UNTIL_GRID_MIN));
+  kb.buttonF(TXT("⚫ Apagar"), data);
+  kb.row();
+  back(kb, i);
+  return o.n;
+}
+
+size_t tgAutoMenu(const StatusView& v, uint8_t i, char* text, size_t size, TgKeyboard& kb) {
+  Out o(text, size);
+  kb.clear();
+  if (badRelay(v, i, o, kb)) return o.n;
+  const RelayView& r = v.relays[i];
+  char a[40], data[8];
+  o.f(TXT("🤖 Automático · %s\n"), r.name);
+  if (!r.autoMode) {
+    o.f(TXT("⛔ DESACTIVADO: el relé solo obedece a Manual.\nAl activarlo vuelve ya a sus reglas de racionamiento."));
+    snprintf(data, sizeof data, "A%u,1", unsigned(i));
+    kb.buttonF(TXT("✅ Activar"), data);
+  } else {
+    o.f(TXT("✅ ACTIVO: sigue sus reglas de racionamiento (ahora: %s).\n"), actionWord(r.cmd.action, a, sizeof a));
+    if (r.forcedLeftS || r.manual) {
+      o.f(TXT("Ahora lo has cambiado tú: vuelve solo a las reglas al cambiar la red, o ya con el botón."));
+      snprintf(data, sizeof data, "a%u", unsigned(i));
+      kb.buttonF(TXT("✅ Volver a las reglas ya"), data);
+      kb.row();
+    }
+    o.f(TXT("\nDesactivarlo deja el relé como está y solo obedece a Manual (también al cambiar la red)."));
+    snprintf(data, sizeof data, "A%u,0", unsigned(i));
+    kb.buttonF(TXT("⛔ Desactivar"), data);
   }
   kb.row();
-  snprintf(data, sizeof data, "F%u,%u,%u", unsigned(i), on ? 1u : 0u, unsigned(TG_UNTIL_GRID_MIN));
-  kb.buttonF(TXT("Hasta que cambie la red"), data);
-  kb.row();
-  snprintf(data, sizeof data, "r%u", unsigned(i));
-  kb.buttonF(TXT("⬅️ Volver"), data);
+  back(kb, i);
   return o.n;
 }
 
