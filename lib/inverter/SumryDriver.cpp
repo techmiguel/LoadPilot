@@ -4,8 +4,8 @@
 bool SumryDriver::read(InverterState& state) {
   uint16_t r[COUNT];
   // Dos peticiones, igual que el dongle WiFi de PowMr (45 + 16 registros).
-  if (readRegs(link_, slave_, 0x03, FIRST, 45, r) != 0) return false;
-  if (readRegs(link_, slave_, 0x03, FIRST + 45, COUNT - 45, r + 45) != 0) return false;
+  if (readRegs(link_, slave_, 0x03, FIRST, 45, r, 2, &lastRx_) != 0) return false;
+  if (readRegs(link_, slave_, 0x03, FIRST + 45, COUNT - 45, r + 45, 2, &lastRx_) != 0) return false;
   for (uint16_t& w : r) w = swapBytes(w);  // el bloque 45xx llega con el byte bajo primero
   InverterState s;
   decode(r, s);

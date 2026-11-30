@@ -2,7 +2,14 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones [SemVer](https://semver.org/lang/es/).
 
-## [Sin publicar] · 0.3.5
+## [Sin publicar] · 0.3.6
+### Añadido
+- Diagnóstico del enlace con el inversor: mientras no hay datos, cada minuto `/log` dice si la última lectura fue
+  **silencio** (0 bytes: cable, MAX3232 sin alimentación o inversor callado) o **basura** (ruido o velocidad) y si la
+  UART marca errores de trama o desbordamiento. Para el caso visto en placa: inversor sin responder y reinicios por
+  el watchdog con la dirección del fallo en la ROM.
+
+## 0.3.5 · 29/11/2026
 ### Cambiado
 - **Estado** deja solo **📈 Últimas 24 h** y Actualizar (fuera los CSV). El resumen da números claros: horas con
   luz, horas sin luz (afectación) y cortes, consumo promedio y máximo, batería mínima y actual, y horas encendido y

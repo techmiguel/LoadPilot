@@ -457,6 +457,15 @@ void loop() {
   if (heap < minHeap) minHeap = heap;
   if (now - lastSummary >= SUMMARY_MS) {
     lastSummary = now;
+#ifndef USE_SIM
+    // Si el inversor no contesta: ¿silencio (cable, MAX3232 sin alimentación) o basura (ruido)? ¿errores de UART?
+    if (!inverterFresh) {
+      bool frame = Serial.hasRxError(), over = Serial.hasOverrun();  // leerlos los borra: una vez
+      LOG.printf_P(PSTR("# inversor sin datos: última lectura %u bytes (%s) · UART: %s%s%s\n"), unsigned(sumry.lastRxBytes()),
+                   sumry.lastRxBytes() ? "basura: ruido o velocidad" : "silencio: cable, MAX3232 o inversor",
+                   frame ? "errores de trama " : "", over ? "desbordamiento" : "", !frame && !over ? "sin errores" : "");
+    }
+#endif
     LOG.printf("# resumen: lecturas %u, fallidas %u (%.1f%%), heap %u (mín %u, bloque %u), pila libre %u, Wi-Fi %s %s\n",
                   statReads, statFails, statReads ? 100.0f * statFails / statReads : 0.0f, heap,
                   minHeap, ESP.getMaxFreeBlockSize(), ESP.getFreeContStack(), WiFi.status() == WL_CONNECTED ? "OK" : "sin conexión",
