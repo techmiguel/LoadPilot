@@ -5,6 +5,7 @@
 #include <memory>
 
 #include "ConfigCodec.h"
+#include "DaySummary.h"
 #include "LittleFsBlockFile.h"
 #include "WebApi.h"
 #include <ArduinoJson.h>
@@ -95,6 +96,53 @@ void historyEvent(EventType type, uint8_t relay, const Command* cmd, uint16_t va
   telegramNotify(e);
 }
 
+// ---------------------------------------------------------------- Telegram (ADR 0021)
+
+// CSV en `out`, como los de la web: kind 1 = muestras de las últimas 24 h, 7 = todas (7 días), 0 = eventos.
+void historyCsv(Print& out, uint8_t kind) {
+  historyFlush();
+  RecordRing& ring = kind ? samples : events;
+  uint32_t count = ring.count(), last = kind == 1 ? 1440 : count;
+  uint32_t from = last < count ? count - last : 0;
+  char buf[192];
+  size_t n = kind ? sampleCsvHeader(buf, sizeof buf) : eventCsvHeader(buf, sizeof buf);
+  out.write(reinterpret_cast<const uint8_t*>(buf), n);
+  for (uint32_t i = from; i < count; i++) {
+    if (kind) {
+      Sample s;
+      if (!ring.read(i, &s)) break;
+      n = sampleCsv(s, buf, sizeof buf);
+    } else {
+      Event e;
+      if (!ring.read(i, &e)) break;
+      n = eventCsv(e, buf, sizeof buf);
+    }
+    out.write(reinterpret_cast<const uint8_t*>(buf), n);
+    if ((i & 31) == 0) yield();
+  }
+}
+
+// Resumen de las últimas 24 h. false si aún no hay hora real.
+bool historyDay(DaySummary& d, uint8_t& firstLocalHour) {
+  bool wall;
+  uint32_t now = recordTime(&wall);
+  if (!wall) return false;
+  historyFlush();
+  d.begin(now);
+  time_t first = time_t(d.from);
+  struct tm t;
+  localtime_r(&first, &t);
+  firstLocalHour = uint8_t(t.tm_hour);
+  uint32_t count = samples.count(), from = count > 1440 ? count - 1440 : 0;
+  Sample s;
+  for (uint32_t i = from; i < count; i++) {
+    if (!samples.read(i, &s)) break;
+    d.add(s);
+    if ((i & 31) == 0) yield();
+  }
+  return true;
+}
+
 // ---------------------------------------------------------------- web
 
 namespace {
@@ -153,9 +201,16 @@ void buildStatusView(StatusView& v) {
     rv.phaseKnown = ctl->reconciler().phase(i, now, rv.phaseOn, rv.phaseLeftS);
     if (!ctl->nextChange(i, now, rv.nextRule, rv.nextAction, rv.nextInS)) rv.nextRule = -1;
     rv.forcedLeftS = ctl->forcedLeftS(i, now);
+    rv.forcedOn = ctl->forcedOn(i);
+    rv.autoMode = ctl->isAuto(i);
     rv.manualLeftS = ctl->reconciler().manualLeftS(i, now);
+    if (rv.cmd.reason == Reason::MinOffTime || rv.cmd.reason == Reason::MinOnTime)
+      rv.holdLeftS = ctl->safety().lockLeftS(i, relayCfg[i], now);
     if (rv.cmd.rule >= 0 && rv.cmd.rule < relayCfg[i].nRules) rv.step = relayCfg[i].rules[rv.cmd.rule].step;
+    if (router && router->link(i) != RelayRouter::Link::None) rv.link = RelayRouter::toString(router->link(i));
+    if (espnow.known(i)) rv.fw = espnow.peer(i).fw;
   }
+  v.espnowBadKey = espnow.lastInvalidMs() && millis() - espnow.lastInvalidMs() < 10 * 60000UL;
 }
 
 namespace {

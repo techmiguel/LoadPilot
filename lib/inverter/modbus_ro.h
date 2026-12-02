@@ -62,8 +62,9 @@ inline int parseRead(const uint8_t* rx, size_t n, uint8_t slave, uint8_t fc, uin
 }
 
 // Petición + respuesta con reintentos. Mismos códigos de retorno que parseRead.
+// rxBytes (opcional): bytes recibidos en el último intento (0 = silencio total; >0 sin respuesta válida = basura).
 inline int readRegs(Stream& s, uint8_t slave, uint8_t fc, uint16_t reg, uint16_t qty, uint16_t* out,
-                    uint8_t tries = 2) {
+                    uint8_t tries = 2, size_t* rxBytes = nullptr) {
   uint8_t req[8], rx[5 + 2 * MODBUS_MAX_QTY];
   if (qty == 0 || qty > MODBUS_MAX_QTY || !buildRead(req, slave, fc, reg, qty)) return -1;
   int r = -1;
@@ -72,6 +73,7 @@ inline int readRegs(Stream& s, uint8_t slave, uint8_t fc, uint16_t reg, uint16_t
     for (int k = 0; k < 512 && s.available() > 0; k++) s.read();  // vaciar restos, con límite
     s.write(req, sizeof req);
     size_t n = readFrame(s, rx, sizeof rx, 300);
+    if (rxBytes) *rxBytes = n;
     r = n <= sizeof rx ? parseRead(rx, n, slave, fc, qty, out) : -1;
   }
   return r;

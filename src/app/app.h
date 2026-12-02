@@ -4,6 +4,8 @@
 
 #include "AppConfig.h"
 #include "Controller.h"
+#include "EspNowMaster.h"
+#include "RelayRouter.h"
 #include "History.h"
 #include "NetSettings.h"
 #include "LogBuffer.h"
@@ -17,6 +19,8 @@ extern AppConfig cfg;
 extern NetSettings net;  // Wi-Fi, Telegram y contraseña de relés (main.cpp, /net.json)
 extern RelayConfig relayCfg[MAX_RELAYS];
 extern Controller* ctl;
+extern EspNowMaster espnow;   // relés por ESP-NOW (ADR 0019)
+extern RelayRouter* router;   // ESP-NOW o HTTP por relé (nullptr en modo seguro)
 extern SocEstimator* soc;
 extern SystemState lastState;   // última foto del sistema (para /api/status)
 extern bool inverterFresh;      // hay datos recientes del inversor
@@ -35,6 +39,9 @@ void historyBegin();
 void historyTick(const SystemState& s, bool inverterOk, uint8_t relaysOn);
 void historyEvent(EventType type, uint8_t relay = 0, const Command* cmd = nullptr, uint16_t value = 0);
 void historyFlush();
+void historyCsv(Print& out, uint8_t kind);  // 1 = muestras 24 h, 7 = todas, 0 = eventos (para Telegram)
+struct DaySummary;
+bool historyDay(DaySummary& d, uint8_t& firstLocalHour);  // últimas 24 h; false sin hora real
 
 // Foto del estado para la web y Telegram.
 void buildStatusView(StatusView& v);
@@ -47,6 +54,7 @@ bool telegramOpen();
 void telegramText(const String& text);  // aviso libre a los chats autorizados (en cola)
 extern const char LP_FW_MARKER[];  // "LOADPILOT-FW:<placa>:<versión>" (telegram.cpp)
 void telegramNotify(const Event& e);
+String resetDetail();  // " (exc N, epc 0x…)" si el último reinicio fue un fallo (main.cpp)
 
 // Rutas web: / registro, /api/status, /api/history, /api/events, /api/config (solo lectura por ahora).
 void webRoutesBegin();

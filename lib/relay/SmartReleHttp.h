@@ -3,7 +3,8 @@
 //   Apagar / Encender      -> POST /api/relay {"action":"off|on"} (detiene la rutina) + DELETE /api/timer
 //   Rutina on/off          -> POST /api/cycle {"on":s,"off":s} (cancela el temporizador)
 //   Encender durante T     -> POST /api/relay on + POST /api/timer {"seconds":T,"action":"off"}
-// Estado: GET /api/status -> rutina activa / temporizador de apagado / relé encendido o apagado.
+// Estado: GET /api/status -> rutina activa / temporizador de apagado / relé encendido o apagado, y su uptime
+// (si baja, el relé se reinició: no es un cambio manual, ADR 0019).
 #pragma once
 #include <Arduino.h>
 #include <IPAddress.h>
@@ -33,5 +34,6 @@ class SmartReleHttp : public RelayLink {
   DigestAuth auth_[MAX_RELAYS];
   IPAddress ip_[MAX_RELAYS];          // caché de nombres .local
   uint32_t resolvedMs_[MAX_RELAYS] = {};
+  uint32_t uptime_[MAX_RELAYS] = {};  // último uptime del relé: si baja, se reinició (RelayStatus::rebooted)
   int lastCode_ = 0;
 };

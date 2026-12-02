@@ -4,6 +4,7 @@
 
 #include <vector>
 
+#include "DaySummary.h"
 #include "History.h"
 
 void setUp() {}
@@ -165,6 +166,49 @@ void test_wall_time_arrival_closes_minute() {
   TEST_ASSERT_TRUE(out.t & TIME_UPTIME_FLAG);
 }
 
+
+// Resumen de 24 h para Telegram: un corte de 2 h, 30 min sin datos del inversor, relé encendido solo con luz.
+void test_day_summary_totals() {
+  const uint32_t now = 1764400000 - 1764400000 % 3600 + 3599;  // final de la hora en curso: 24 h completas
+  DaySummary d;
+  d.begin(now);
+  for (uint32_t m = 0; m < 24 * 60; m++) {
+    Sample s{};
+    s.t = d.from + m * 60;
+    uint32_t h = m / 60;
+    bool grid = !(h == 5 || h == 6);  // corte de 2 h
+    s.flags = grid ? 1 : 2;
+    if (h == 10 && m % 60 < 30) s.flags = 8;  // inversor sin datos 30 min
+    s.socHalf = uint8_t(grid ? 160 : 80 - (m % 60));
+    s.loadW = int16_t(h == 12 ? 900 : 300);
+    s.relaysOn = grid ? 1 : 0;
+    d.add(s);
+  }
+  Sample old{};
+  old.t = d.from - 60;  // de hace más de 24 h: no cuenta
+  old.flags = 1;
+  d.add(old);
+  const char* names[] = {"Refrigerador"};
+  char buf[700];
+  size_t n = formatDaySummary(d, names, 1, 14, buf, sizeof buf);
+  TEST_ASSERT_TRUE(n > 0 && n < sizeof buf - 1);
+  TEST_ASSERT_NOT_NULL(strstr(buf, "de 14 h a 13 h"));
+  TEST_ASSERT_NOT_NULL(strstr(buf, "Con luz: 21 h 30 min"));
+  TEST_ASSERT_NOT_NULL(strstr(buf, "Sin luz (afectación): 2 h · 1 corte"));
+  TEST_ASSERT_NOT_NULL(strstr(buf, "máximo 900 W"));
+  TEST_ASSERT_NOT_NULL(strstr(buf, "promedio 325 W"));  // 1410 min: 60 a 900 W y 1350 a 300 W (325,5)
+  TEST_ASSERT_NOT_NULL(strstr(buf, "mínimo 10 %"));
+  TEST_ASSERT_NOT_NULL(strstr(buf, "Refrigerador: encendido 21 h 30 min · apagado 2 h"));
+  TEST_ASSERT_NOT_NULL(strstr(buf, "Sin datos del inversor: 30 min"));
+  TEST_ASSERT_NULL(strstr(buf, "(datos de"));  // 24 h completas
+  DaySummary empty;
+  empty.begin(now);
+  formatDaySummary(empty, names, 1, 0, buf, sizeof buf);
+  TEST_ASSERT_NOT_NULL(strstr(buf, "Aún no hay datos"));
+  char tiny[30];
+  TEST_ASSERT_TRUE(formatDaySummary(d, names, 1, 14, tiny, sizeof tiny) < sizeof tiny);
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_ring_wraps_and_keeps_newest);
@@ -176,5 +220,6 @@ int main(int, char**) {
   RUN_TEST(test_minute_marks_inverter_loss_and_grid);
   RUN_TEST(test_uptime_records_get_wall_time);
   RUN_TEST(test_wall_time_arrival_closes_minute);
+  RUN_TEST(test_day_summary_totals);
   return UNITY_END();
 }

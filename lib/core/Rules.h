@@ -6,7 +6,7 @@
 
 #include "InverterDriver.h"
 
-// Por placa: el D1 Mini compila con LP_MAX_RELAYS=4 (RAM, ADR 0015); el resto, 8.
+// Por placa: el D1 Mini compila con LP_MAX_RELAYS=2 (RAM, ADR 0015); el resto, 8.
 #ifndef LP_MAX_RELAYS
 #define LP_MAX_RELAYS 8
 #endif

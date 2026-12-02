@@ -21,3 +21,6 @@ una nota nueva que la sustituye; las antiguas no se borran.
 - [0016 · Actualización OTA con modo seguro](0016-ota.md)
 - [0017 · Inversor por UART hardware y registro por web](0017-uart-hardware.md)
 - [0018 · Garantía de encendido al volver la red](0018-garantia-vuelta-red.md)
+- [0019 · Relés por ESP-NOW, sin depender del router](0019-reles-por-espnow.md)
+- [0020 · Firmware de los relés desde Telegram, por ESP-NOW](0020-firmware-reles-por-telegram.md)
+- [0021 · Telegram con botones y roles por chat](0021-telegram-botones-y-roles.md)

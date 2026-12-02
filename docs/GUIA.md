@@ -127,25 +127,68 @@ una configuración.
 2. Flashea, escribe cualquier cosa a tu bot y busca tu número de chat en el registro de la web
    ("chat no autorizado: …"). Ponlo en **Ajustes → Conexión → chats autorizados** (o en `LP_TG_CHATS` y vuelve a
    flashear).
+3. **Roles** (opcional): detrás de cada id, `:admin`, `:control` o `:ver`, separados por comas. Por ejemplo
+   `123456789, 987654321:ver`. Sin rol es admin. Máximo 4 chats.
+
+| Rol | Puede |
+|---|---|
+| `ver` | Ver el estado, las gráficas y los CSV, y recibir los avisos |
+| `control` | Lo anterior + Manual y Automático |
+| `admin` | Lo anterior + instalar firmware en LoadPilot y en los relés |
+
+**Panel fijo.** Donde va el teclado aparecen **📊 Estado** y un botón con el nombre de cada relé (llega con el
+aviso de arranque; si no lo ves, envía `/start`). Al tocar uno, el bot borra tu mensaje y el menú anterior, así en el
+chat queda un solo menú:
+
+- **📊 Estado:** red, batería, consumo y cada relé. Debajo, **📈 Últimas 24 h**: horas con luz y sin luz (con los
+  cortes), consumo promedio y máximo, batería mínima y actual, y horas encendido y apagado de cada relé. Los CSV
+  completos siguen en la web (Ajustes → Eventos / Historial).
+- **Nombre del relé:** cómo está, con **Estado** (todo el detalle), **Manual**, **Automático** y **Actualizar**.
+  - **Manual → Encender / Apagar.** Con el automático activo, dura hasta que cambie la red (máx. 24 h).
+  - **Automático → Desactivar / Activar.** Desactivado, el relé se queda como está y solo obedece a Manual, también
+    al cambiar la red. Tras un reinicio del maestro vuelve el automático.
+
+Si lo apagas y lo vuelves a encender enseguida, verás **"⏳ Se enciende en 2 min 50 s"**: la plantilla esencial lo
+deja apagado un mínimo de 3 min para proteger el compresor, y se enciende solo al cumplirse. La protección de batería
+también sigue activa aunque fuerces un relé.
+
+También puedes escribir (sin barra):
 
 | Orden | Qué hace |
 |---|---|
-| `/estado` | Resumen: red, batería, consumo, cada relé |
+| `encender` / `apagar` / `auto` | Lo mismo que los botones (con varios relés: `encender 1`, `apagar nevera 30m`) |
 | `/forzar 1 on 2h` | Fuerza el relé 1 (o por nombre: `/forzar nevera off 30m`); máximo 24 h |
 | `/liberar 1` | Devuelve el relé a sus reglas |
-| `/ayuda` | Lista de órdenes |
-| Enviar un `.bin` + `/actualizar` | Actualiza el firmware a distancia |
+| `/ayuda` | Lista de órdenes y tu rol |
+| Enviar un `.bin` | Firmware: el bot dice qué es y ofrece dónde instalarlo (sección 8) |
 
 Avisos automáticos: se fue / volvió la red (y cómo se detectó), inversor sin datos, batería crítica, cambios
-manuales, relé sin respuesta, cambios de modo del inversor y cada arranque (con la versión).
+manuales, relé sin respuesta y cada arranque (con la versión, el motivo del reinicio y la memoria libre). Los
+cambios de modo del inversor solo quedan en `/log`.
 
 ---
 
 ## 8. Actualizar el firmware
 
+### Por Telegram (LoadPilot y relés)
+Envía el `.bin` al bot desde un chat **admin**. El maestro lo descarga, comprueba qué es y ofrece:
+
+- **Firmware de LoadPilot** para su placa → **[Instalar en LoadPilot]**. El maestro se reinicia (~10 s); los relés
+  siguen con su última orden.
+- **Firmware de SmartRele** → un botón por relé que habla ESP-NOW (con su versión) y **[Todos]**. Se envía por
+  ESP-NOW, sin router, de uno en uno, con el progreso en el mensaje. El relé comprueba la imagen (tamaño, SHA-256,
+  que sea de SmartRele para su placa) antes de instalarla; luego se reinicia (su carga se corta unos segundos) y
+  LoadPilot le devuelve su orden. El bot termina con "Nevera: 1.3.0 → 1.4.0" o con el motivo del fallo (sigue la
+  versión anterior).
+
+Los relés con SmartRele anterior a 1.4 no hablan ESP-NOW: la primera vez se actualizan desde su propia web
+(Ajustes → Actualizar firmware). Desde ahí, ya por Telegram.
+
+### Otras formas
+
 | Desde | Cómo |
 |---|---|
-| Telegram | Envía el `.bin` al bot y escribe `/actualizar` |
+| Telegram | Envía el `.bin` al bot (arriba); `/actualizar` instala el último de LoadPilot recibido |
 | Navegador | Web → Mantenimiento → **Actualizar firmware** (usuario `admin`) |
 | PC en la misma red | `pio run -e d1mini_ota -t upload` con `LOADPILOT_OTA_PASS` en el entorno |
 | PC por USB | `pio run -e d1mini -t upload` |
@@ -161,7 +204,10 @@ el maestro entra en **modo seguro** (sin reglas ni relés; web, OTA y Telegram a
 |---|---|---|
 | La web no abre por la IP | El móvil cambió de red o de IP | Mira la IP de `loadpilot` en el punto de acceso, o entra por `LoadPilot-xxxxxx` → `192.168.4.1` |
 | "Inversor sin datos" | Cable RJ45 o MAX3232 | Revisa D7/D8 y GND; los relés siguen con su última orden |
-| Un relé "no responde" | Relé sin Wi-Fi o apagado | Comprueba que está en la misma red; el maestro lo busca por su nombre `.local` |
+| Un relé "no responde" | Relé apagado, lejos, o con otra contraseña | Con SmartRele 1.4 no necesita Wi-Fi (ESP-NOW): mira su LED azul (fijo = lo controla el maestro) y que su contraseña sea la de Ajustes → Conexión |
+| "Un relé usa otra contraseña" | La contraseña del relé no es la de Ajustes → Conexión | Ponla igual en los dos sitios |
+| Telegram no responde y `/log` dice "poca memoria para conectar con Telegram" | El D1 Mini no tiene RAM para la conexión cifrada | El control sigue funcionando; mira el `heap` en la línea "resumen" y avisa: hay que recortar algo más |
+| El relé va por "Wi-Fi" y no por "ESP-NOW" | Firmware del relé anterior a 1.4, o no se le oye | Actualízalo desde su web; con 1.4 cambia solo a ESP-NOW en unos segundos |
 | No responde Telegram | Sin internet o sin hora | Los avisos se guardan hasta que vuelva internet |
 | El SOC salta | Es el SOC por tensión | Usa el combinado: se corrige solo en reposo y al llenarse la batería |
 | El relé no hace lo esperado | Modo observación, forzado o cambio manual | Mira el motivo en la web o en `/estado` |

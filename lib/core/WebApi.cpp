@@ -94,7 +94,13 @@ size_t encodeStatus(const StatusView& v, char* buf, size_t size) {
     }
     if (r.forcedLeftS) o["forcedLeft"] = r.forcedLeftS;
     if (r.manualLeftS) o["manualLeft"] = r.manualLeftS;
+    if (r.holdLeftS) o["holdLeft"] = r.holdLeftS;
+    if (!r.autoMode) o["auto"] = false;
+    if (r.link && *r.link) o["link"] = r.link;
+    if (r.fw && *r.fw) o["fw"] = r.fw;
   }
+  if (v.espnowBadKey) doc["espnowBadKey"] = true;
+  doc["maxRelays"] = MAX_RELAYS;  // la web no deja añadir más de los que caben en esta placa
   size_t n = serializeJson(doc, buf, size);
   return n < size ? n : 0;
 }

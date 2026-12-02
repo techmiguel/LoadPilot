@@ -1,5 +1,5 @@
-// Transporte hacia los relés (ADR 0005/0007). Implementaciones: SmartReleHttp (F2), SimRelay (pruebas),
-// ESP-NOW (etapa cliente). C++ puro.
+// Transporte hacia los relés (ADR 0005/0007/0019). Implementaciones: SmartReleHttp (HTTP), EspNowMaster (ESP-NOW),
+// RelayRouter (ESP-NOW con respaldo HTTP), SimRelay (pruebas). C++ puro.
 #pragma once
 #include <stdint.h>
 
@@ -9,6 +9,9 @@ struct RelayStatus {
   Action running;  // lo que el relé está ejecutando ahora (encendido, rutina, temporizador…)
   bool on = false;     // con energía en este momento (en una rutina: la fase)
   uint32_t leftS = 0;  // rutina o temporizador: segundos hasta su próximo cambio (0 = no lo dice)
+  // El relé se reinició desde la última consulta (corte de luz, OTA): lo que ejecuta ahora es su estado de arranque,
+  // no un cambio manual. El reconciliador reenvía la intención en vez de tomarlo como anulación (ADR 0019).
+  bool rebooted = false;
 };
 
 class RelayLink {

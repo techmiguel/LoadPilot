@@ -23,6 +23,7 @@ struct TgRequest {
 };
 
 constexpr uint32_t TG_DEFAULT_FORCE_S = 2 * 3600UL;
+constexpr uint32_t TG_UNTIL_GRID_S = 24 * 3600UL;  // "hasta que cambie la red": el forzado caduca al cambiar (ADR 0018)
 
 TgRequest parseTelegram(const char* text, const char* const* relayNames, uint8_t nRelays);
 

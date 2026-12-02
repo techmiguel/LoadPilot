@@ -40,6 +40,14 @@ class Safety {
   void apply(const RelayConfig* cfgs, uint8_t n, const Decision* in, const SystemState& s, uint32_t nowMs,
              Command* out);
   bool batteryCritical() const { return critical_; }
+  // Cuánto falta para que el relé pueda salir de su estado actual por sus tiempos mínimos (minOffS si está apagado,
+  // minOnS si está encendido). 0 = puede cambiar ya. Para decirle al usuario "se enciende en 2 min 40 s".
+  uint32_t lockLeftS(uint8_t i, const RelayConfig& c, uint32_t nowMs) const {
+    if (i >= MAX_RELAYS || !known_[i]) return 0;
+    uint32_t since = (nowMs - changedMs_[i]) / 1000, lock = energized(approved_[i]) ? c.minOnS : c.minOffS;
+    return since < lock ? lock - since : 0;
+  }
+  bool approvedOn(uint8_t i) const { return i < MAX_RELAYS && known_[i] && energized(approved_[i]); }
 
  private:
   SafetyConfig cfg_;

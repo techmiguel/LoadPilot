@@ -216,7 +216,7 @@ async function status(){
  $('gridl').textContent=i.grid?'Con red':'Sin red';$('grid').textContent=i.grid?n(i.gridV)+' V':'–';
  $('load').textContent=n(i.loadW)+' W';
  $('pvb').hidden=!s.solar;$('pv').textContent=n(i.pvW)+' W';
- const al=[];if(s.dryRun)al.push('Modo observación: no ordena a los relés');if(!s.inverterOk)al.push('El inversor no responde: los relés siguen con su última orden');if(s.batteryCritical)al.push('Batería crítica: cargas no esenciales apagadas');
+ const al=[];if(s.dryRun)al.push('Modo observación: no ordena a los relés');if(!s.inverterOk)al.push('El inversor no responde: los relés siguen con su última orden');if(s.batteryCritical)al.push('Batería crítica: cargas no esenciales apagadas');if(s.espnowBadKey)al.push('Un relé responde por ESP-NOW con otra contraseña: revisa la de los relés en Ajustes → Conexión');
  $('alert').style.display=al.length?'block':'none';$('alert').textContent=al.join(' · ');
  $('relays').innerHTML=(s.relays||[]).map((r,k)=>{const g=stage(r,i.grid);  // en una rutina, el icono sigue la fase
   return `<button class="rl" onclick="openRelay(${k})"><i class="${g.on?'on':''}"><svg class="ic"><use href="#i-pw"/></svg></i>
@@ -226,7 +226,7 @@ async function status(){
  if(sel>=0)fillRelay();
 }
 function openRelay(k){sel=k;fillRelay();openSheet('rl')}
-function fillRelay(){const r=st&&st.relays[sel];if(!r)return;$('rlname').textContent=r.name;const g=stage(r,st.inverter&&st.inverter.grid);$('rlsub').textContent=g.now+' · '+g.proto}
+function fillRelay(){const r=st&&st.relays[sel];if(!r)return;$('rlname').textContent=r.name;const g=stage(r,st.inverter&&st.inverter.grid);$('rlsub').textContent=g.now+' · '+g.proto+(r.holdLeft?' · espera '+Math.ceil(r.holdLeft/60)+' min (tiempo mínimo)':'')+(r.link?' · '+r.link:'')+(r.fw?' · SmartRele '+r.fw:'')}
 async function force(a){if(await post('api/force',{relay:sel,action:a,minutes:120})){closeSheet();status()}}
 function openSheet(k){closeSheet();$('ov').classList.add('open');$('sh-'+k).classList.add('open');
  if(k==='up')$('upsub').textContent='Versión instalada: '+(st?st.version:'…');
@@ -378,7 +378,7 @@ $('n-save').onclick=async()=>{if(!net)return;
  if(w&&w.length<8)return toast('La contraseña de la Wi-Fi necesita 8 caracteres o más');
  if((b.ssid!=null||b.wifiPass)&&!confirm('El maestro se reiniciará y se conectará a «'+(ssid||'ninguna red')+'».'+(net.ap?' Si no lo consigue, entra a su Wi-Fi propia «'+net.ap+'» y abre http://192.168.4.1':'')))return;
  if(await post('api/net',b)){closeSheet();toast('Guardado. Reiniciando…');setTimeout(()=>location.reload(),15000)}};
-$('c-add').onclick=()=>{cfg=readForm();if(cfg.relays.length>=8)return toast('Máximo 8 relés');cfg.relays.push(defaults('gridOnly',{name:'Rele '+(cfg.relays.length+1),host:''}));renderCfg()};
+$('c-add').onclick=()=>{cfg=readForm();const mx=st&&st.maxRelays||8;if(cfg.relays.length>=mx)return toast('Máximo '+mx+' relés en esta placa');cfg.relays.push(defaults('gridOnly',{name:'Rele '+(cfg.relays.length+1),host:''}));renderCfg()};
 $('c-save').onclick=async()=>{const c=readForm();if(await post('api/config',c)){closeSheet();toast('Guardado. Reiniciando…');setTimeout(()=>location.reload(),12000)}};
 $('settime').querySelector('button').onclick=()=>post('api/time',{epoch:Math.floor(Date.now()/1000)}).then(status);
 $('login').onsubmit=async e=>{e.preventDefault();if(await post('api/login',{pass:$('pw').value},true)){closeSheet();$('pw').value='';status()}};

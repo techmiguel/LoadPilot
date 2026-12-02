@@ -1,5 +1,7 @@
 #include "NetSettings.h"
 
+#include "TelegramUi.h"
+
 #include <ArduinoJson.h>
 #include <ctype.h>
 #include <stdio.h>
@@ -31,28 +33,20 @@ bool tokenOk(const char* t) {
   return n >= 30;
 }
 
-// Lista de ids de chat: enteros (los de grupos son negativos) separados por comas, como mucho 4.
-bool chatsOk(const char* s) {
-  int n = 0;
-  while (*s) {
-    while (*s == ' ') s++;
-    char* end;
-    long long id = strtoll(s, &end, 10);
-    if (end == s || id == 0) return false;
-    if (++n > 4) return false;
-    s = end;
-    while (*s == ' ') s++;
-    if (*s == ',') s++;
-    else if (*s) return false;
-  }
-  return true;
+// Lista de chats: ids (los de grupos son negativos) separados por comas, como mucho 4, cada uno con su rol
+// opcional (":admin", ":control", ":ver"; sin rol = admin). Devuelve el error o nullptr.
+const char* chatsError(const char* s) {
+  TgChat tmp[TG_MAX_CHATS];
+  const char* err = nullptr;
+  parseChats(s, tmp, TG_MAX_CHATS, &err);
+  return err;
 }
 
 const char* validate(const NetSettings& s) {
   if (!printable(s.ssid) || !printable(s.wifiPass) || !printable(s.relayPass)) return "caracteres no válidos";
   if (s.wifiPass[0] && strlen(s.wifiPass) < 8) return "la contraseña de la Wi-Fi necesita 8 caracteres o más";
   if (s.tgToken[0] && !tokenOk(s.tgToken)) return "el token de Telegram no tiene el formato 123456:ABC…";
-  if (!chatsOk(s.tgChats)) return "chats: números separados por comas (máximo 4)";
+  if (const char* e = chatsError(s.tgChats)) return e;
   return nullptr;
 }
 

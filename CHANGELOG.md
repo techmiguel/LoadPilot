@@ -2,7 +2,92 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones [SemVer](https://semver.org/lang/es/).
 
-## [Sin publicar] · 0.2.7
+## [Sin publicar] · 0.3.6
+### Añadido
+- Diagnóstico del enlace con el inversor: mientras no hay datos, cada minuto `/log` dice si la última lectura fue
+  **silencio** (0 bytes: cable, MAX3232 sin alimentación o inversor callado) o **basura** (ruido o velocidad) y si la
+  UART marca errores de trama o desbordamiento. Para el caso visto en placa: inversor sin responder y reinicios por
+  el watchdog con la dirección del fallo en la ROM.
+
+## 0.3.5 · 29/11/2026
+### Cambiado
+- **Estado** deja solo **📈 Últimas 24 h** y Actualizar (fuera los CSV). El resumen da números claros: horas con
+  luz, horas sin luz (afectación) y cortes, consumo promedio y máximo, batería mínima y actual, y horas encendido y
+  apagado de cada relé. Los minutos sin datos del inversor van aparte (no cuentan como luz ni como corte).
+
+## 0.3.4 · 29/11/2026
+### Corregido
+- **"Datos 24 h" colgaba el maestro** (sin web ni Telegram): el CSV se escribía línea a línea en la conexión
+  cifrada, un paquete por línea esperando la confirmación del anterior (Nagle), y tardaba muchos minutos; si la
+  conexión se caía, seguía esperando en cada línea. Ahora va por bloques de 1 KB, sin Nagle, se cancela a la primera
+  escritura fallida y como mucho en 90 s. `/log` dice cuánto tardó cada fichero (24 h ≈ 79 KB, 7 días ≈ 550 KB).
+- Todas las peticiones a Telegram salen sin la espera de Nagle (cabecera y cuerpo iban en dos paquetes).
+- **Tras un reinicio sin datos del inversor, las reglas podían apagar un relé** (visto en placa: "Refrigerador:
+  APAGADO · regla 7" con el inversor sin responder): durante los primeros 30 s se decidía con un estado vacío (sin
+  red, batería nan). Ahora no se decide nada hasta la primera lectura buena; los relés siguen con su última orden.
+
+## 0.3.3 · 29/11/2026
+### Cambiado
+- **Panel fijo de Telegram**, donde va el teclado: **📊 Estado** y un botón con el nombre de cada relé. Al tocarlo,
+  el bot borra tu mensaje y el menú anterior: en el chat queda un solo menú.
+- **Estado:** red, batería, consumo y cada relé, con **📈 Últimas 24 h** (minigráficas por hora de red, SOC,
+  consumo y relés) y los **CSV** de la web por Telegram: muestras de 24 h, de 7 días y eventos.
+- **Menú de cada relé:** Estado · Manual · Automático · Actualizar. **Manual:** Encender / Apagar (con la cuenta
+  atrás del tiempo mínimo). **Automático:** activar o desactivar sus reglas de racionamiento; desactivado, el relé
+  se queda como está y solo obedece a Manual, también al cambiar la red (tras un reinicio vuelve el automático).
+- Fuera los tiempos de "encender durante…" de los botones (siguen por texto: `encender 2h`).
+### Corregido
+- **Avisos falsos "El inversor cambió de modo 4 → 0 → 4":** una lectura fallida suelta del inversor (pasa unas
+  veces al día) dejaba ese ciclo un estado vacío (modo 0, red "nan"). Ahora se sigue con la última lectura buena, y
+  los cambios de modo ya no van a Telegram (validados; los cortes reales se avisan con "Se fue / Volvió la red").
+
+## 0.3.2 · 29/11/2026
+### Cambiado
+- **Telegram más simple:** el Inicio tiene un botón de un toque por relé, "🟢 Encender …" o "⚫ Apagar …" (lo
+  contrario de lo que se ve), que queda así hasta que cambie la red (máx. 24 h); al lado, "🤖 Auto" si está forzado y
+  "⋯ Más" para los tiempos. En "Más": Encender ya / Apagar ya y, aparte, por un tiempo.
+- Órdenes en palabras, sin barra: `encender`, `apagar`, `auto` (con varios relés: `encender 1`, `apagar nevera`;
+  con tiempo: `encender 2h`). `/start` abre el menú.
+### Corregido
+- Encender justo después de apagar "no hacía nada": lo retenía el tiempo mínimo apagado de la plantilla (3 min,
+  protege el compresor) sin decirlo. Ahora el bot responde "⏳ Rele 1 se encenderá en 2 min 50 s…", el Inicio lo
+  muestra con su cuenta atrás y la web también; se enciende solo al cumplirse.
+
+## 0.3.1 · 29/11/2026
+### Corregido
+- **La 0.3.0 se reiniciaba por el watchdog en el D1 Mini y acababa en modo seguro** (medido en placa: tras abrir la
+  conexión con Telegram quedaban ~4,5 KB libres incluso en modo seguro). Se recupera memoria: ~3,2 KB de RAM fija
+  (máximo **2 relés** en el D1 Mini, textos y tablas en flash, cola ESP-NOW más corta) y los picos de Telegram (las
+  respuestas se leen sin copiarlas enteras; los envíos no duplican el texto).
+- Telegram **no abre la conexión cifrada si no hay memoria suficiente** (23 KB la primera vez, 10 KB al reconectar):
+  lo dice en `/log` y reintenta cada minuto, en vez de colgar el maestro. El control de los relés sigue igual.
+- En modo seguro la web decía "un relé usa otra contraseña" sin motivo.
+- Una respuesta de Telegram ilegible dos veces seguidas se salta (antes podía quedarse atascado en ella).
+### Añadido
+- Diagnóstico de arranque: el registro y el mensaje de Telegram al arrancar dicen el motivo del reinicio (con
+  `exc` y `epc` si fue un fallo, para localizar la línea con `addr2line`) y la memoria libre; `/log` dice cuánta RAM
+  usa ESP-NOW.
+
+## 0.3.0 · 29/11/2026 (retirada: no cabía en el D1 Mini)
+Requiere SmartRele 1.4.0 para ESP-NOW (los relés anteriores siguen funcionando por HTTP).
+### Añadido
+- **Relés por ESP-NOW** (ADR 0019): el control ya no depende del router ni de ningún punto de acceso. Mensajes
+  autenticados con la contraseña de los relés (HMAC-SHA256, sin repeticiones); cada relé se encuentra solo por su
+  nombre; si el router cambia de canal, el relé busca al maestro. Mientras un relé no se actualice, sigue por HTTP.
+- **Firmware de los relés desde Telegram** (ADR 0020): envía el `.bin` de SmartRele al bot y elige el relé (o
+  "Todos"); viaja por ESP-NOW con progreso, y el relé lo verifica (SHA-256, marca SMARTRELE-FW de su placa) antes
+  de instalarlo.
+- **Telegram con botones y roles** (ADR 0021): menú con el estado y un botón por relé; encender, apagar o volver a
+  automático con su duración (o "hasta que cambie la red"); roles `admin`, `control` y `ver` en la lista de chats.
+- Web: cada relé dice por dónde responde (ESP-NOW o Wi-Fi) y su versión; aviso si un relé usa otra contraseña.
+### Cambiado
+- Sin router más de un minuto, el maestro deja de buscarlo en bucle (rompería ESP-NOW): vigila su canal cada minuto
+  y se reconecta en cuanto vuelve.
+- Un relé que se reinicia (corte de luz, OTA) ya no cuenta como cambio manual: recibe su orden en cuanto se anuncia.
+- El `.bin` recibido por Telegram se guarda en LittleFS y se comprueba antes de ofrecerlo; el bot dice qué es.
+- Textos de Telegram en flash: la RAM del D1 Mini no se llena con ellos.
+
+## 0.2.7 · no publicada aparte (va en 0.3.0)
 ### Añadido
 - Racionamiento: **corte sin red** (p. ej. 20 %: se apaga hasta que vuelva la red) y **horario sin red** (p. ej. de
   19:00 a 07:00 encendido mientras el SOC no baje del 30 %, o apagado en una franja). La pantalla principal dice

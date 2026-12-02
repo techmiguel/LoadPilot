@@ -1,6 +1,7 @@
-// LoadPilot · firmware del maestro (F3–F5). Ciclo de control completo en el D1 Mini:
+// LoadPilot · firmware del maestro. Ciclo de control completo en el D1 Mini:
 //   inversor -> SOC combinado -> reglas -> seguridad -> reconciliador -> SmartRele (o modo observación)
-// Con Wi-Fi propia + punto de acceso del móvil (ADR 0008), hora NTP, configuración y SOC en LittleFS,
+// Relés por ESP-NOW sin depender de ningún router, con respaldo HTTP para relés con firmware antiguo (ADR 0019).
+// Wi-Fi propia + router de casa solo para internet (ADR 0008), hora NTP, configuración y SOC en LittleFS,
 // OTA y modo seguro (ADR 0016), historial y API web (history_web.cpp). docs/PLAN.md §10.
 #include <Arduino.h>
 #include <ArduinoOTA.h>
@@ -15,13 +16,17 @@
 #include "ConfigCodec.h"
 #include "Controller.h"
 #include "DigestAuth.h"
+#include "EspNowMaster.h"
+#include "EspNowRadio.h"
 #include "LogBuffer.h"
 #include "NetSettings.h"
 #include "Persist.h"
+#include "RelayRouter.h"
 #include "SimDriver.h"
 #include "SimRelay.h"
 #include "SmartReleHttp.h"
 #include "SocEstimator.h"
+#include "StaPolicy.h"
 #include "SumryDriver.h"
 #include "app.h"
 #include "modbus_ro.h"
@@ -68,6 +73,13 @@ NetSettings net;
 RelayConfig relayCfg[MAX_RELAYS];
 const char* hosts[MAX_RELAYS];
 SmartReleHttp* httpLink = nullptr;
+const char* names[MAX_RELAYS];
+EspNowRadio radio;
+EspNowMaster espnow(radio);
+RelayRouter* router = nullptr;
+StaPolicy sta;  // reconexión al router sin romper ESP-NOW (ADR 0019)
+uint8_t staBssid[6] = {};
+bool staBssidKnown = false;
 SimRelay dryLink;  // modo observación: "recibe" las órdenes sin tocar ningún relé
 Controller* ctl = nullptr;
 SocEstimator* soc = nullptr;
@@ -80,6 +92,17 @@ uint32_t restartAtMs = 0;
 uint32_t minHeap = UINT32_MAX;
 
 // ---------------------------------------------------------------- utilidades
+
+// Dónde se quedó el programa si el último reinicio fue un fallo (excepción o watchdog): con el firmware.elf de esa
+// compilación, `xtensa-lx106-elf-addr2line -e firmware.elf <epc>` dice la línea.
+String resetDetail() {
+  const rst_info* r = ESP.getResetInfoPtr();
+  if (!r || (r->reason != REASON_EXCEPTION_RST && r->reason != REASON_SOFT_WDT_RST && r->reason != REASON_WDT_RST))
+    return String();
+  char b[48];
+  snprintf_P(b, sizeof b, PSTR(" (exc %u, epc 0x%08x)"), unsigned(r->exccause), unsigned(r->epc1));
+  return b;
+}
 
 String describe(const Action& a) {
   switch (a.type) {
@@ -110,7 +133,11 @@ void setupWifi() {
     LOG.printf("# Wi-Fi propia: %s -> %s\n", ssid.c_str(), WiFi.softAPIP().toString().c_str());
   }
   WiFi.setAutoReconnect(true);
+  WiFi.setSleepMode(WIFI_NONE_SLEEP);  // con el módem dormido no se oye a los relés por ESP-NOW
   if (net.ssid[0]) WiFi.begin(net.ssid, net.wifiPass);
+  uint32_t before = ESP.getFreeHeap();
+  if (!radio.begin(espnow)) LOG.println(F("# ESP-NOW: no se pudo iniciar (solo HTTP)"));
+  LOG.printf_P(PSTR("# ESP-NOW: %d B de RAM · heap %u\n"), int(before) - int(ESP.getFreeHeap()), ESP.getFreeHeap());
   configTime(TZ_America_Havana, "pool.ntp.org", "time.google.com");
   MDNS.begin("loadpilot");  // loadpilot.local para OTA, y para buscar relés por nombre (.local)
 }
@@ -170,8 +197,9 @@ void setup() {
 #endif
   delay(500);
   uint32_t boots = bootguard::begin();
-  LOG.printf("\n%s · %s · reinicio: %s · arranques seguidos: %u\n", LP_FW_MARKER, inverter.name(),
-                ESP.getResetReason().c_str(), boots);
+  LOG.printf("\n%s · %s · reinicio: %s%s · arranques seguidos: %u\n", LP_FW_MARKER, inverter.name(),
+                ESP.getResetReason().c_str(), resetDetail().c_str(), boots);
+  LOG.printf_P(PSTR("# heap al arrancar: %u\n"), ESP.getFreeHeap());
   bool fsOk = persist::begin();  // antes de la Wi-Fi: sus ajustes pueden estar en /net.json
   loadNet();
   telegramBegin();
@@ -200,15 +228,81 @@ void setup() {
   historyBegin();
   historyEvent(EventType::Boot, 0, nullptr, uint16_t(boots));
 
-  for (uint8_t i = 0; i < cfg.nRelays; i++) hosts[i] = cfg.relays[i].host;
+  for (uint8_t i = 0; i < cfg.nRelays; i++) {
+    hosts[i] = cfg.relays[i].host;
+    names[i] = cfg.relays[i].name;
+  }
   httpLink = new SmartReleHttp(hosts, cfg.nRelays, net.relayPass);
-  ctl = new Controller(cfg.dryRun ? static_cast<RelayLink&>(dryLink) : *httpLink, cfg.safety);
+  // Cada relé por ESP-NOW en cuanto se anuncia (SmartRele 1.4+), y por HTTP mientras tanto (ADR 0019).
+  espnow.begin(net.relayPass, hosts, names, cfg.nRelays);
+  router = new RelayRouter(&espnow, httpLink);
+  ctl = new Controller(cfg.dryRun ? static_cast<RelayLink&>(dryLink) : *router, cfg.safety);
   ctl->setRelays(relayCfg, cfg.nRelays);
 
   LOG.printf("# en marcha · heap %u (bloque %u)\n", ESP.getFreeHeap(), ESP.getMaxFreeBlockSize());
 }
 
 // ---------------------------------------------------------------- bucle
+
+// Router de casa: si falta más de un minuto, se deja de buscarlo en bucle (la radio saltaría de canal y no oiría a
+// los relés); se escucha su canal una vez por minuto y se reconecta en cuanto aparece (StaPolicy, ADR 0019).
+void runStation() {
+  bool connected = WiFi.status() == WL_CONNECTED;
+  if (connected) {
+    memcpy(staBssid, WiFi.BSSID(), 6);
+    staBssidKnown = true;
+  }
+  bool busy = espnow.otaState() == EspNowMaster::Ota::Running;
+  switch (sta.tick(millis(), net.ssid[0] != 0, connected, WiFi.channel(), busy)) {
+    case StaPolicy::Do::Disconnect:
+      LOG.println(F("# Wi-Fi: router no disponible; se vigila su canal cada minuto (los relés siguen por ESP-NOW)"));
+      WiFi.setAutoReconnect(false);
+      WiFi.disconnect();
+      break;
+    case StaPolicy::Do::ProbeChannel:
+      WiFi.scanDelete();
+      WiFi.scanNetworks(true, false, sta.knownChannel());
+      break;
+    case StaPolicy::Do::ConnectFast:
+      LOG.printf_P(PSTR("# Wi-Fi: el router vuelve a estar (canal %u)\n"), sta.knownChannel());
+      WiFi.begin(net.ssid, net.wifiPass, sta.knownChannel(), staBssidKnown ? staBssid : nullptr);
+      break;
+    case StaPolicy::Do::Connect:
+      WiFi.begin(net.ssid, net.wifiPass);
+      break;
+    case StaPolicy::Do::Restore:
+      WiFi.setAutoReconnect(true);
+      break;
+    case StaPolicy::Do::Nothing:
+      break;
+  }
+  int8_t n = WiFi.scanComplete();
+  if (n >= 0) {
+    bool found = false;
+    for (int8_t i = 0; i < n; i++) found |= WiFi.SSID(i) == net.ssid;
+    WiFi.scanDelete();
+    sta.probeResult(found);
+  }
+}
+
+// Avisos de enlace: cuándo un relé pasa a ESP-NOW (o deja de oírse) y si llegan mensajes con otra contraseña.
+void watchEspNow() {
+  static bool was[MAX_RELAYS] = {};
+  for (uint8_t i = 0; i < espnow.size(); i++) {
+    bool k = espnow.known(i);
+    if (k != was[i])
+      LOG.printf("# %s: %s\n", relayCfg[i].name,
+                 k ? ("por ESP-NOW (SmartRele " + String(espnow.peer(i).fw) + ")").c_str() : "ya no se oye por ESP-NOW");
+    was[i] = k;
+    // Se acaba de anunciar tras reiniciar (corte de luz, OTA): consultarlo ya para devolverle su orden.
+    if (ctl && !cfg.dryRun && espnow.peer(i).rebootPending) ctl->pollNow(i);
+  }
+  static uint32_t lastBad = 0;
+  if (espnow.lastInvalidMs() != lastBad) {
+    if (!lastBad) LOG.println(F("# ESP-NOW: llegan mensajes con otra clave: revisa la contraseña de los relés"));
+    lastBad = espnow.lastInvalidMs();
+  }
+}
 
 void controlStep(uint32_t now) {
   static uint32_t lastOkMs = 0;
@@ -224,16 +318,26 @@ void controlStep(uint32_t now) {
 #endif
   SystemState s;
   statReads++;
+  static InverterState lastInv;  // última lectura buena
+  static bool haveInv = false;
   if (inverter.read(s.inv)) {
     soc->update(s.inv, now);
     lastOkMs = now;
+    lastInv = s.inv;
+    haveInv = true;
   } else {
     statFails++;
+    // Una lectura fallida suelta (pasa unas veces al día) no es "modo 0, red nan": se sigue con la última buena
+    // mientras no pasen STALE_MS. Antes las reglas y los avisos veían un estado vacío durante ese ciclo.
+    if (haveInv) s.inv = lastInv;
   }
   s.socPct = soc->soc();
   s.minuteOfDay = minuteOfDay();
 
-  bool nowStale = now - lastOkMs > STALE_MS;
+  // Sin ninguna lectura buena desde el arranque también es "sin datos": antes, durante los primeros 30 s tras un
+  // reinicio las reglas decidían con un estado vacío (sin red, batería nan) y podían apagar un relé (visto en placa:
+  // "Refrigerador: APAGADO · regla 7" con el inversor sin responder). Los relés siguen con su última orden (ADR 0006).
+  bool nowStale = !haveInv || now - lastOkMs > STALE_MS;
   if (nowStale != stale) {
     LOG.println(nowStale ? "# inversor sin datos: decisiones congeladas" : "# inversor OK");
     historyEvent(nowStale ? EventType::InverterLost : EventType::InverterBack);
@@ -255,10 +359,8 @@ void controlStep(uint32_t now) {
   if (s.inv.vendorMode != lastMode || s.inv.vendorStatus[0] != lastSt0 || s.inv.vendorStatus[1] != lastSt1) {
     LOG.printf("# inversor: modo %u · estado 0x%04X 0x%04X · red %.0f V · bit red %d · bat %+.0f A\n", s.inv.vendorMode,
                s.inv.vendorStatus[0], s.inv.vendorStatus[1], s.inv.gridVoltageV, s.inv.gridFlag, s.inv.batteryCurrentA);
-    if (lastMode != 0xFFFF && s.inv.vendorMode != lastMode)
-      telegramText("El inversor cambio de modo " + String(lastMode) + " -> " + String(s.inv.vendorMode) + " (red " +
-                   String(s.inv.gridVoltageV, 0) + " V, estado 0x" + String(s.inv.vendorStatus[0], HEX) + "/0x" +
-                   String(s.inv.vendorStatus[1], HEX) + "). Dato para validar la deteccion de red.");
+    // Los cambios de modo ya no van a Telegram: se validaron (3 = batería, 4 = con red, docs/PILOTO.md V4). Los
+    // cortes reales se avisan con "Se fue la red / Volvió la red", confirmados 30 s. Quedan en /log.
     lastMode = s.inv.vendorMode;
     lastSt0 = s.inv.vendorStatus[0];
     lastSt1 = s.inv.vendorStatus[1];
@@ -334,8 +436,12 @@ void loop() {
     healthy = true;
     bootguard::markHealthy();
   }
+  radio.poll();
+  runStation();
   telegramLoop();  // también en modo seguro: permite instalar otro firmware a distancia
   if (safeMode) return;
+  espnow.loop();  // Discover y OTA de relés (un trozo por vuelta)
+  watchEspNow();
 
   static uint32_t lastRead = 0, lastSave = 0, lastSummary = 0;
   static float savedSoc = NAN;
@@ -351,6 +457,15 @@ void loop() {
   if (heap < minHeap) minHeap = heap;
   if (now - lastSummary >= SUMMARY_MS) {
     lastSummary = now;
+#ifndef USE_SIM
+    // Si el inversor no contesta: ¿silencio (cable, MAX3232 sin alimentación) o basura (ruido)? ¿errores de UART?
+    if (!inverterFresh) {
+      bool frame = Serial.hasRxError(), over = Serial.hasOverrun();  // leerlos los borra: una vez
+      LOG.printf_P(PSTR("# inversor sin datos: última lectura %u bytes (%s) · UART: %s%s%s\n"), unsigned(sumry.lastRxBytes()),
+                   sumry.lastRxBytes() ? "basura: ruido o velocidad" : "silencio: cable, MAX3232 o inversor",
+                   frame ? "errores de trama " : "", over ? "desbordamiento" : "", !frame && !over ? "sin errores" : "");
+    }
+#endif
     LOG.printf("# resumen: lecturas %u, fallidas %u (%.1f%%), heap %u (mín %u, bloque %u), pila libre %u, Wi-Fi %s %s\n",
                   statReads, statFails, statReads ? 100.0f * statFails / statReads : 0.0f, heap,
                   minHeap, ESP.getMaxFreeBlockSize(), ESP.getFreeContStack(), WiFi.status() == WL_CONNECTED ? "OK" : "sin conexión",
