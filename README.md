@@ -50,6 +50,7 @@ docs/           plan, arquitectura, decisiones (adr/), inversores, hardware
 | `d1mini_ota` | Maestro por OTA (`LOADPILOT_OTA_PASS` en el entorno = `LP_OTA_PASS`) |
 | `d1mini_sim` | Maestro con el inversor simulado |
 | `tools_scanner` | Busca velocidad y esclavo Modbus |
+| `tools_bridge` | Puente USB↔RS485 de solo lectura para sondear inversores nuevos con `scripts/probe_inverter.py` ([procedimiento](docs/inverters/SONDEO.md)) |
 | `tools_dump` | Vuelca registros a CSV (sesión guardada en `logs/`) |
 | `tools_panel` / `tools_panel_sim` | Panel web: Wi-Fi `Inversor-Panel` → `http://192.168.4.1` |
 | `tools_relay` | Prueba un SmartRele: estado cada 10 s; conmuta solo con órdenes por serie |
