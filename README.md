@@ -1,12 +1,19 @@
 # LoadPilot
 
+[![CI](https://github.com/techmiguel/LoadPilot/actions/workflows/ci.yml/badge.svg)](https://github.com/techmiguel/LoadPilot/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+*Load manager for hybrid solar inverters: an ESP8266/ESP32 master reads the inverter over read-only Modbus,
+estimates battery state of charge and switches relays (ESP-NOW, Wi-Fi fallback) by configurable rules to stretch the battery
+through grid outages. Documentation in Spanish.*
+
 **Gestor de cargas para inversores híbridos solares.** Un maestro lee el inversor y decide qué hace cada
 [SmartRele](https://github.com/techmiguel/smartRele) según reglas configurables, para estirar la batería
 durante los apagones y aprovechar la energía solar.
 
-> Estado: **v0.3.0 · fase F7 (piloto en casa)**. Lee el inversor, estima el SOC, decide con reglas y controla
+> Estado: **v0.3.6 · fase F7 (piloto en casa)**. Lee el inversor, estima el SOC, decide con reglas y controla
 > SmartRele por ESP-NOW (sin depender del router; HTTP de respaldo); web local, historial de 7 días, Telegram con
-> botones, roles y OTA del maestro y de los relés. Ver [docs/PLAN.md](docs/PLAN.md) y
+> panel fijo, roles y OTA del maestro y de los relés. Ver [docs/PLAN.md](docs/PLAN.md) y
 > [docs/PILOTO.md](docs/PILOTO.md).
 
 ## Seguridad: solo lectura
@@ -79,3 +86,6 @@ en sus pruebas que su copia no se tocó.
 - [Guía de instalación y uso](docs/GUIA.md) · [Piloto en casa](docs/PILOTO.md)
 - [Plan del proyecto](docs/PLAN.md) · [Arquitectura](docs/ARCHITECTURE.md) · [Decisiones](docs/adr/)
 - [Inversor Sumry/PowMr](docs/inverters/sumry.md) · [Cableado](docs/hardware.md) · [Cambios](CHANGELOG.md)
+
+## Licencia
+[MIT](LICENSE).
