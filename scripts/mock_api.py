@@ -17,6 +17,9 @@ from urllib.parse import parse_qs, urlparse
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONFIG = json.loads((ROOT / "data/config.json").read_text(encoding="utf-8"))
 FORCED = {}
+# Relés que "se oyen" cerca (GET /api/nearby): uno de fábrica sin contraseña y otro con otra contraseña.
+NEARBY = [{"host": "smartrele-cc0005", "name": "smartrele-cc0005", "fw": "1.4.1", "lock": "open"},
+          {"host": "smartrele-dd0006", "name": "Patio", "fw": "1.4.1", "lock": "other"}]
 NET = {"ssid": "@casa", "wifiPass": "x" * 8, "tgToken": "1:x", "tgChats": "123456789", "relayPass": ""}
 # La misma contraseña que el maestro (LP_ADMIN_PASS de include/secrets.h); "prueba" si no hay secrets.h.
 _sec = ROOT / "include/secrets.h"
@@ -126,6 +129,8 @@ class Handler(BaseHTTPRequestHandler):
         elif u.path == "/api/net":
             self.send(200, json.dumps({"ssid": NET["ssid"], "wifiPass": bool(NET["wifiPass"]), "tgToken": bool(NET["tgToken"]),
                                        "tgChats": NET["tgChats"], "relayPass": bool(NET["relayPass"]), "ap": "LoadPilot-da6de3"}))
+        elif u.path == "/api/nearby":
+            self.send(200, json.dumps(NEARBY))
         elif u.path == "/api/history":
             self.send(200, history(last), "text/csv")
         elif u.path == "/api/events":

@@ -48,9 +48,20 @@ class EspNowMaster : public RelayLink {
   // Lo más grande que recibe el maestro es un Hello (88 bytes): colas y búferes más pequeños (RAM del D1 Mini).
   static constexpr size_t MAX_RX = 128;
 
+  // Relé que se oye cerca y no está en la configuración (para emparejarlo desde la web con un toque).
+  enum class Lock : uint8_t { Shared, Open, Other };  // misma contraseña · sin contraseña (de fábrica) · otra
+  struct Found {
+    uint32_t chipId = 0, lastMs = 0;
+    Lock lock = Lock::Shared;
+    char host[24] = "", name[24] = "", fw[12] = "";
+  };
+  static constexpr uint8_t MAX_FOUND = 3;
+  static constexpr uint32_t FOUND_MS = 3 * 60000;  // se deja de listar si no se le oye en 3 min
+
   explicit EspNowMaster(Radio& r) : r_(r) {}
   // hosts/names: los de la configuración de cada relé (índice = número de relé). Se guardan los punteros.
-  void begin(const char* pass, const char* const* hosts, const char* const* names, uint8_t n);
+  // openMask: bit i = el relé i no tiene contraseña (de fábrica) y habla con la clave vacía.
+  void begin(const char* pass, const char* const* hosts, const char* const* names, uint8_t n, uint8_t openMask = 0);
   void receive(const uint8_t mac[6], const uint8_t* d, size_t n);
   void loop();  // Discover periódico y un paso de la OTA en curso
 
@@ -62,6 +73,10 @@ class EspNowMaster : public RelayLink {
   uint8_t size() const { return n_; }
   uint32_t invalid() const { return invalid_; }  // paquetes nuestros con otra clave (contraseña distinta)
   uint32_t lastInvalidMs() const { return lastInvalidMs_; }
+  // "¿Quién está?" ya, con las dos claves: los relés nuevos (sin contraseña) y los nuestros contestan en el acto.
+  void scan();
+  // Relés oídos en los últimos FOUND_MS que no son de la configuración. nullptr = no hay más.
+  const Found* found(uint8_t k) const;
 
   // OTA de un relé (de uno en uno). sha: SHA-256 de toda la imagen. false si ya hay una o el relé no está.
   bool otaStart(uint8_t i, uint32_t size, const uint8_t sha[32], Reader rd, void* ctx);
@@ -77,14 +92,21 @@ class EspNowMaster : public RelayLink {
   template <typename M>
   bool exchange(uint8_t i, const M& m, rp::Type want, uint32_t token, uint32_t waitMs);
   bool refresh(uint8_t i);  // consulta para tener un rnonce fresco
-  void onHello(const uint8_t mac[6], const rp::Hello& h);
+  void onHello(const uint8_t mac[6], const rp::Hello& h, bool open);
+  void remember(const rp::Hello& h, Lock lock);
+  bool isOpen(uint8_t i) const { return (openMask_ >> i & 1) && !sameKeys_; }
+  const rp::Key& keyFor(uint8_t i) const { return isOpen(i) ? open_ : key_; }
+  void discover(const rp::Key& k);
   void onStatus(uint8_t i, const rp::Status& s);
   int8_t indexOf(const uint8_t mac[6]) const;
   void otaStep();
   void otaFail(OtaError why);
 
   Radio& r_;
-  rp::Key key_;
+  rp::Key key_, open_;  // la contraseña de los relés · la vacía (relés de fábrica)
+  bool sameKeys_ = false;
+  uint8_t openMask_ = 0;
+  Found found_[MAX_FOUND];
   const char* const* hosts_ = nullptr;
   const char* const* names_ = nullptr;
   uint8_t n_ = 0;

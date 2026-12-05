@@ -8,11 +8,12 @@
 
 constexpr uint8_t CONFIG_SCHEMA = 1;  // subir al cambiar el formato y añadir la migración en ConfigCodec
 
-enum class Template : uint8_t { Fixed, Essential, Solar, GridOnly, Schedule };
+enum class Template : uint8_t { Fixed, Essential, Solar, GridOnly, Schedule, Outage };
 
 struct RelaySpec {
   char name[16] = "";
   char host[40] = "";   // IP o nombre del SmartRele
+  bool open = false;    // el relé no tiene contraseña de administrador (de fábrica): ESP-NOW con la clave vacía
   Template tpl = Template::Fixed;
   float nominalW = 0;
   bool essential = false;  // solo Fixed: las demás plantillas lo deciden ellas
@@ -28,6 +29,7 @@ struct RelaySpec {
   float surplusW = 800, socMin = 60;
   uint32_t minOnS = 1200;
   uint16_t startMin = 19 * 60, endMin = 23 * 60;
+  uint16_t offAfterMin = 10;  // Outage: se apaga estos minutos después de volver la red
 };
 
 struct AppConfig {

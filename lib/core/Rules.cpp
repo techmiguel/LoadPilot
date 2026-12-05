@@ -31,6 +31,12 @@ bool target(const Condition& c, float x, bool latched) {
   return false;
 }
 
+// Espera para aceptar un cambio. Op::Is con value2 > 0 tiene otra para soltarse: "sin red" se acepta en 30 s y se
+// suelta value2 segundos después de volver la red (plantilla "en apagón").
+uint32_t holdS(const Condition& c, bool latched) {
+  return latched && c.op == Op::Is && c.value2 > 0 ? uint32_t(c.value2) : c.holdS;
+}
+
 }  // namespace
 
 bool RelayRules::step(const Condition& c, CondState& st, const SystemState& s, const RelayConfig& cfg,
@@ -48,7 +54,7 @@ bool RelayRules::step(const Condition& c, CondState& st, const SystemState& s, c
       st.pending = true;
       st.sinceMs = nowMs;
     }
-    if (nowMs - st.sinceMs >= uint32_t(c.holdS) * 1000UL) {
+    if (nowMs - st.sinceMs >= holdS(c, st.latched) * 1000UL) {
       st.latched = t;
       st.pending = false;
     }
@@ -70,7 +76,7 @@ bool RelayRules::nextChange(const RelayConfig& cfg, int8_t current, uint32_t now
         ok = false;
         break;
       }
-      uint32_t holdMs = uint32_t(cfg.rules[r].cond[i].holdS) * 1000UL, e = nowMs - c.sinceMs;
+      uint32_t holdMs = holdS(cfg.rules[r].cond[i], false) * 1000UL, e = nowMs - c.sinceMs;
       uint32_t left = e >= holdMs ? 0 : (holdMs - e + 999) / 1000;
       if (left > eta) eta = left;
       waits = true;
@@ -81,6 +87,17 @@ bool RelayRules::nextChange(const RelayConfig& cfg, int8_t current, uint32_t now
       inS = eta;
     }
   }
+  // La regla que manda se suelta sola tras su espera de salida: rule = nRules (la acción por defecto).
+  if (!found && current >= 0 && current < cfg.nRules)
+    for (uint8_t i = 0; i < cfg.rules[current].nCond && i < MAX_CONDITIONS; i++) {
+      const Condition& k = cfg.rules[current].cond[i];
+      const CondState& c = st_[current][i];
+      if (!c.latched || !c.pending || k.op != Op::Is || !(k.value2 > 0)) continue;
+      uint32_t holdMs = holdS(k, true) * 1000UL, e = nowMs - c.sinceMs;
+      rule = int8_t(cfg.nRules);
+      inS = e >= holdMs ? 0 : (holdMs - e + 999) / 1000;
+      return true;
+    }
   return found;
 }
 

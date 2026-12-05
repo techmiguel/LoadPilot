@@ -63,7 +63,7 @@ Detalle y medidas en [hardware.md](hardware.md).
    - `LP_SMARTRELE_PASS`: contraseña de administrador de los SmartRele (vacía si no tienen).
    - `LP_TG_TOKEN` y `LP_TG_CHATS`: Telegram (opcional, ver §7).
    Este fichero **nunca se sube a Git**. La Wi-Fi, Telegram y la contraseña de los relés se pueden cambiar después
-   desde la web (**Ajustes → Conexión**) sin recompilar; lo guardado allí manda sobre `secrets.h`.
+   desde la web (**Ajustes → Wi-Fi y Telegram**) sin recompilar; lo guardado allí manda sobre `secrets.h`.
 3. Ajusta `data/config.json` (o déjalo y configúralo luego desde la web).
 4. Con la placa por USB:
    ```powershell
@@ -91,12 +91,21 @@ Qué hay en la página:
 
 | Parte | Para qué |
 |---|---|
-| Red, Batería, Consumo, Solar | Estado actual. El SOC principal es el **combinado** (el del inversor no sirve con LiFePO4) |
-| Relés | Qué hace cada uno y por qué; botones **Encender 2 h**, **Apagar 2 h**, **Liberar** |
-| Últimas 24 h | SOC y consumo; botón para descargar el CSV |
-| Eventos | Apagones, vuelta de la red, cambios de cada relé con su motivo |
-| Configuración | Modo observación, batería, SOC crítico y cada relé con su plantilla |
-| Mantenimiento | Hora del móvil (si no hay internet), registro, actualizar firmware |
+| Batería y luz | Nivel de batería (el SOC **combinado**), si hay luz y si carga o gasta, y el consumo |
+| Relés | Una tarjeta por relé: encendido o apagado y lo próximo que va a pasar. Al tocarla: **Encender**, **Apagar** (2 h) y **Cambiar qué hace** |
+| + Añadir relé | Busca los relés que hay cerca y los añade con un toque (abajo) |
+| Últimas 24 h · Qué ha pasado | Gráficas y avisos (apagones, cambios de cada relé) |
+| ⚙ Ajustes | Solo observar, batería, protección; Wi-Fi y Telegram, actualizar, hora del móvil, registro técnico |
+
+### Añadir un relé
+1. Enchufa el SmartRele (1.4 o más nuevo) a pocos metros del maestro.
+2. En la web, toca **+ Añadir relé**. En menos de un minuto aparece ("SmartRele CC0005").
+3. Tócalo, ponle un nombre, elige **qué hace** y **Guardar**. El maestro se reinicia y el relé queda emparejado.
+
+No hace falta escribir direcciones ni configurar la Wi-Fi del relé. Un relé recién comprado (sin contraseña) se
+empareja tal cual. Si el relé tiene **otra contraseña**, aparece en gris: quítasela en su propia web o pon la misma
+que en **Ajustes → Wi-Fi y Telegram → Contraseña de los relés**. Para un relé antiguo (sin ESP-NOW), abre
+**¿No aparece?** y escribe su IP.
 
 ---
 
@@ -107,6 +116,7 @@ Qué hay en la página:
 | **Esencial con racionamiento** | Nevera, router | Con red: encendido. Sin red: rutina normal; con SOC bajo, rutina austera. Opción **empezar por la fase apagada** (p. ej. 3 h apagado, 1 h encendido…). **Corte sin red**: por debajo de ese SOC se apaga hasta que vuelva la red (o suba 5 % más). **Horario sin red**: en una franja se enciende mientras el SOC no baje del mínimo (o se apaga); el corte manda sobre el horario |
 | **Excedente solar** | Bomba, calentador | Solo si sobra FV y el SOC es alto; tiempo mínimo encendido |
 | **Solo con red** | Horno, lavadora | Encendido solo cuando hay red |
+| **Solo en apagón** | Luz de emergencia, bomba de respaldo | Se enciende cuando se va la red (confirmado 30 s) y se apaga **X min** después de que vuelva. Si la red vuelve y se va antes, sigue encendido. La protección de batería sí lo apaga |
 | **Horario** | Luces de patio | En una franja horaria si el SOC lo permite |
 | **Fijo** | Pruebas | Siempre encendido o apagado |
 
@@ -125,7 +135,7 @@ una configuración.
 
 1. En Telegram, habla con **@BotFather**, envía `/newbot` y guarda el token en `LP_TG_TOKEN`.
 2. Flashea, escribe cualquier cosa a tu bot y busca tu número de chat en el registro de la web
-   ("chat no autorizado: …"). Ponlo en **Ajustes → Conexión → chats autorizados** (o en `LP_TG_CHATS` y vuelve a
+   ("chat no autorizado: …"). Ponlo en **Ajustes → Wi-Fi y Telegram → chats autorizados** (o en `LP_TG_CHATS` y vuelve a
    flashear).
 3. **Roles** (opcional): detrás de cada id, `:admin`, `:control` o `:ver`, separados por comas. Por ejemplo
    `123456789, 987654321:ver`. Sin rol es admin. Máximo 4 chats.
@@ -204,10 +214,11 @@ el maestro entra en **modo seguro** (sin reglas ni relés; web, OTA y Telegram a
 |---|---|---|
 | La web no abre por la IP | El móvil cambió de red o de IP | Mira la IP de `loadpilot` en el punto de acceso, o entra por `LoadPilot-xxxxxx` → `192.168.4.1` |
 | "Inversor sin datos" | Cable RJ45 o MAX3232 | Revisa D7/D8 y GND; los relés siguen con su última orden |
-| Un relé "no responde" | Relé apagado, lejos, o con otra contraseña | Con SmartRele 1.4 no necesita Wi-Fi (ESP-NOW): mira su LED azul (fijo = lo controla el maestro) y que su contraseña sea la de Ajustes → Conexión |
-| "Un relé usa otra contraseña" | La contraseña del relé no es la de Ajustes → Conexión | Ponla igual en los dos sitios |
+| Un relé "no responde" | Relé apagado, lejos, o con otra contraseña | Toca su tarjeta: dice si se le oye y si tiene otra contraseña. Con SmartRele 1.4 no necesita Wi-Fi (ESP-NOW): mira su LED azul (fijo = lo controla el maestro) |
+| "Hay un relé cerca con otra contraseña" | La contraseña del relé no es la de Ajustes → Wi-Fi y Telegram | Pon la misma en los dos sitios, o quítasela al relé |
 | Telegram no responde y `/log` dice "poca memoria para conectar con Telegram" | El D1 Mini no tiene RAM para la conexión cifrada | El control sigue funcionando; mira el `heap` en la línea "resumen" y avisa: hay que recortar algo más |
 | El relé va por "Wi-Fi" y no por "ESP-NOW" | Firmware del relé anterior a 1.4, o no se le oye | Actualízalo desde su web; con 1.4 cambia solo a ESP-NOW en unos segundos |
 | No responde Telegram | Sin internet o sin hora | Los avisos se guardan hasta que vuelva internet |
+| El maestro se queda sin internet aunque el router lo tenga | Conexión atascada en el maestro | Se arregla solo: cada 2 min prueba internet; a los ~6 min sin él reconecta la Wi-Fi y a los ~16 min se reinicia (los relés siguen igual). Si el fallo es del proveedor, espera cada vez el doble (hasta ~4 h). En `/log`: "internet: …" |
 | El SOC salta | Es el SOC por tensión | Usa el combinado: se corrige solo en reposo y al llenarse la batería |
 | El relé no hace lo esperado | Modo observación, forzado o cambio manual | Mira el motivo en la web o en `/estado` |

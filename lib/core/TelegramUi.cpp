@@ -395,7 +395,7 @@ size_t tgStatus(const StatusView& v, char* text, size_t size, TgKeyboard& kb) {
   if (!v.inverterOk) o.f(TXT("⚠️ El inversor no responde: los relés siguen con su última orden\n"));
   if (v.batteryCritical) o.f(TXT("🪫 BATERÍA CRÍTICA: cargas no esenciales apagadas\n"));
   if (v.dryRun) o.f(TXT("👀 Modo observación: no se ordena nada a los relés\n"));
-  if (v.espnowBadKey) o.f(TXT("⚠️ Un relé usa otra contraseña: revisa Ajustes → Conexión\n"));
+  if (v.espnowBadKey) o.f(TXT("⚠️ Un relé usa otra contraseña: revisa Ajustes → Wi-Fi y Telegram\n"));
   for (uint8_t i = 0; i < v.nRelays && i < MAX_RELAYS; i++) {
     o.f(TXT("\n"));
     header(o, v.relays[i]);

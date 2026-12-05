@@ -562,6 +562,76 @@ void test_ota_relay_powered_off_fails_cleanly() {
 
 // ---------------------------------------------------------------- enrutador
 
+// ---------------------------------------------------------------- emparejar desde la web
+
+void test_new_relays_are_listed_with_their_password_state() {
+  World w;
+  MasterNode m(w);
+  RelayNode fresh(w, 5, "", "smartrele-cc0005", "smartrele-cc0005");  // de fábrica: sin contraseña
+  RelayNode locked(w, 6, "otra", "smartrele-dd0006", "Patio");
+  RelayNode ours(w, 7, "clave", "smartrele-ee0007", "Sala");
+  for (RelayNode* r : {&fresh, &locked, &ours}) r->ch = 6, r->fixed = true;
+  m.m.begin("clave", HOSTS, NAMES, 2);
+  run(w, m, {&fresh, &locked, &ours}, 35000);  // un Hello cada 30 s con el canal fijo
+  int seen = 0;
+  for (uint8_t k = 0; const EspNowMaster::Found* f = m.m.found(k); k++, seen++) {
+    std::string h = f->host;
+    if (h == "smartrele-cc0005") TEST_ASSERT_EQUAL(int(EspNowMaster::Lock::Open), int(f->lock));
+    else if (h == "smartrele-dd0006") TEST_ASSERT_EQUAL(int(EspNowMaster::Lock::Other), int(f->lock));
+    else if (h == "smartrele-ee0007") TEST_ASSERT_EQUAL(int(EspNowMaster::Lock::Shared), int(f->lock));
+    else TEST_FAIL_MESSAGE(h.c_str());
+  }
+  TEST_ASSERT_EQUAL(3, seen);
+  TEST_ASSERT_FALSE(m.m.known(0) || m.m.known(1));  // nada se empareja solo
+  w.now += EspNowMaster::FOUND_MS;  // se olvidan si dejan de oírse
+  TEST_ASSERT_NULL(m.m.found(0));
+}
+
+void test_scan_finds_a_factory_relay_at_once() {
+  World w;
+  MasterNode m(w);
+  RelayNode fresh(w, 5, "", "smartrele-cc0005", "smartrele-cc0005");
+  fresh.ch = 6;
+  fresh.fixed = true;
+  m.m.begin("clave", HOSTS, NAMES, 2);
+  run(w, m, {&fresh}, 500);  // antes de su primer Hello (a los 2 s); el Discover normal va con la otra clave
+  TEST_ASSERT_NULL(m.m.found(0));
+  m.m.scan();  // "Añadir relé" en la web: contesta sin esperar a su próximo Hello
+  run(w, m, {&fresh}, 100);
+  TEST_ASSERT_NOT_NULL(m.m.found(0));
+  TEST_ASSERT_EQUAL(int(EspNowMaster::Lock::Open), int(m.m.found(0)->lock));
+}
+
+void test_factory_relay_added_as_open_is_controlled() {
+  World w;
+  MasterNode m(w);
+  RelayNode fresh(w, 1, "", "smartrele-aa0001", "smartrele-aa0001");
+  fresh.ch = 6;
+  fresh.fixed = true;
+  m.m.begin("clave", HOSTS, NAMES, 2, 0b01);  // relé 0 sin contraseña
+  run(w, m, {&fresh}, 3000);
+  TEST_ASSERT_TRUE(m.m.known(0));
+  TEST_ASSERT_NULL(m.m.found(0));  // ya está en la configuración: no se lista
+  TEST_ASSERT_TRUE(m.m.apply(0, Action::on()));
+  TEST_ASSERT_EQUAL(int(rp::Mode::On), int(fresh.mode));
+  TEST_ASSERT_EQUAL_UINT32(0, m.m.invalid());
+}
+
+void test_open_key_cannot_take_over_a_relay_with_password() {
+  World w;
+  MasterNode m(w);
+  RelayNode real(w, 1, "clave", "smartrele-aa0001", "Nevera");
+  RelayNode fake(w, 9, "", "smartrele-aa0001", "Nevera");  // mismo nombre, sin contraseña
+  for (RelayNode* r : {&real, &fake}) r->ch = 6, r->fixed = true;
+  m.m.begin("clave", HOSTS, NAMES, 2);
+  run(w, m, {&fake, &real}, 3000);
+  TEST_ASSERT_TRUE(m.m.known(0));
+  TEST_ASSERT_EQUAL_MEMORY(real.mac, m.m.peer(0).mac, 6);
+  TEST_ASSERT_TRUE(m.m.apply(0, Action::on()));
+  TEST_ASSERT_EQUAL(int(rp::Mode::On), int(real.mode));
+  TEST_ASSERT_EQUAL(int(rp::Mode::Off), int(fake.mode));
+}
+
 void test_router_prefers_espnow_and_falls_back_to_http() {
   World w;
   MasterNode m(w);
@@ -605,5 +675,9 @@ int main() {
   RUN_TEST(test_ota_rejects_non_esp_image);
   RUN_TEST(test_ota_relay_powered_off_fails_cleanly);
   RUN_TEST(test_router_prefers_espnow_and_falls_back_to_http);
+  RUN_TEST(test_new_relays_are_listed_with_their_password_state);
+  RUN_TEST(test_scan_finds_a_factory_relay_at_once);
+  RUN_TEST(test_factory_relay_added_as_open_is_controlled);
+  RUN_TEST(test_open_key_cannot_take_over_a_relay_with_password);
   return UNITY_END();
 }

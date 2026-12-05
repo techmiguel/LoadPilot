@@ -364,6 +364,32 @@ void handleForce() {
   reply(200, cfg.dryRun ? "forzado (modo observacion: no se ordena al rele)" : "forzado");
 }
 
+// GET /api/nearby: relés que se oyen cerca y aún no están en la configuración, para añadirlos con un toque. Cada
+// consulta (la web pregunta cada pocos segundos mientras busca) lanza un "¿quién está?" para no esperar a su anuncio.
+// lock: "shared" misma contraseña · "open" sin contraseña (de fábrica) · "other" otra contraseña (no se puede usar).
+void handleNearby() {
+  if (!guard()) return;
+  static uint32_t lastScanMs = 0;
+  if (!lastScanMs || millis() - lastScanMs > 4000) {
+    lastScanMs = millis() | 1;
+    espnow.scan();
+  }
+  static const char* const LOCKS[] = {"shared", "open", "other"};
+  JsonDocument doc;
+  JsonArray a = doc.to<JsonArray>();
+  for (uint8_t k = 0; const EspNowMaster::Found* f = espnow.found(k); k++) {
+    JsonObject o = a.add<JsonObject>();
+    o["host"] = f->host;
+    o["name"] = f->name;
+    o["fw"] = f->fw;
+    o["lock"] = LOCKS[uint8_t(f->lock)];
+  }
+  String out;
+  serializeJson(doc, out);
+  web.sendHeader("Cache-Control", "no-store");
+  web.send(200, "application/json", out);
+}
+
 // POST /api/time {"epoch":...}: hora del navegador, solo si no hay hora por NTP (ADR 0010).
 void handleTime() {
   if (!authorized()) return;
@@ -441,6 +467,7 @@ void webRoutesBegin() {
   web.on("/api/net", HTTP_GET, handleNet);
   web.on("/api/net", HTTP_POST, handleNetSet);
   web.on("/api/force", HTTP_POST, handleForce);
+  web.on("/api/nearby", HTTP_GET, handleNearby);
   web.on("/api/time", HTTP_POST, handleTime);
   web.on("/api/login", HTTP_POST, handleLogin);
   web.on("/api/history", [] {

@@ -53,7 +53,7 @@ Primera vez: copia `include/secrets.example.h` a `include/secrets.h` y rellénal
 
 Telegram (opcional): crea un bot con @BotFather y pon su token en `LP_TG_TOKEN`. Escribe al bot desde tu
 cuenta: el maestro registra tu id de chat en `http://<maestro>/log` ("chat no autorizado: …"); ponlo en la web,
-**Ajustes → Conexión** (o en `LP_TG_CHATS` y vuelve a flashear).
+**Ajustes → Wi-Fi y Telegram** (o en `LP_TG_CHATS` y vuelve a flashear).
 ```powershell
 pio run -e d1mini -t uploadfs
 ```

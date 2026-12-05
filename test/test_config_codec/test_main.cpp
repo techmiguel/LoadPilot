@@ -111,6 +111,24 @@ void test_accepts_web_ui_output() {
   TEST_ASSERT_TRUE(built[3].defaultAction == Action::off());
 }
 
+void test_outage_and_open_relay_round_trip() {
+  const char* json = R"({"schema":1,"relays":[{"name":"Luz","host":"smartrele-cc0005","open":true,
+    "template":"outage","offAfterMin":15}]})";
+  AppConfig a, b;
+  RelayConfig built[MAX_RELAYS];
+  TEST_ASSERT_NULL(decode(json, a, built));
+  TEST_ASSERT_EQUAL(int(Template::Outage), int(a.relays[0].tpl));
+  TEST_ASSERT_TRUE(a.relays[0].open);
+  TEST_ASSERT_FLOAT_WITHIN(0.5f, 900, built[0].rules[0].cond[0].value2);
+  char buf[512];
+  size_t n = encodeConfig(a, buf, sizeof buf);
+  TEST_ASSERT_NULL(decodeConfig(buf, n, b, built));
+  TEST_ASSERT_TRUE(b.relays[0].open);
+  TEST_ASSERT_EQUAL(15, b.relays[0].offAfterMin);
+  TEST_ASSERT_NOT_NULL(decode(R"({"schema":1,"relays":[{"name":"L","host":"h","template":"outage","offAfterMin":0}]})", a, built));
+  TEST_ASSERT_NOT_NULL(decode(R"({"schema":1,"relays":[{"name":"L","host":"h","template":"outage","offAfterMin":721}]})", a, built));
+}
+
 void test_off_first_round_trip_and_limit() {
   const char* json = R"({"schema":1,"relays":[{"name":"Rele 1","host":"h","template":"essential",
     "normal":{"on":3600,"off":10800},"offFirst":true}]})";
@@ -158,5 +176,6 @@ int main(int, char**) {
   RUN_TEST(test_off_first_round_trip_and_limit);
   RUN_TEST(test_solar_round_trip);
   RUN_TEST(test_ration_cut_and_schedule_round_trip);
+  RUN_TEST(test_outage_and_open_relay_round_trip);
   return UNITY_END();
 }

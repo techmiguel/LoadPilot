@@ -50,7 +50,7 @@ struct Condition {
   Op op = Op::Is;
   uint16_t holdS = 0;  // segundos que debe mantenerse el cambio antes de aceptarlo (en ambos sentidos)
   float value = 0;     // Lt/Gt: umbral · Is: 1 sí / 0 no · InWindow: inicio (min)
-  float value2 = 0;    // Lt/Gt: histéresis (≥ 0) · InWindow: fin (min)
+  float value2 = 0;    // Lt/Gt: histéresis (≥ 0) · InWindow: fin (min) · Is: espera para soltarse (s, 0 = holdS)
   Condition() = default;
   constexpr Condition(Var v, Op o, float a, float b = 0, uint16_t h = 0) : var(v), op(o), holdS(h), value(a), value2(b) {}
 };
@@ -103,6 +103,7 @@ class RelayRules {
   void reset() { *this = RelayRules(); }
   // Próxima regla de más prioridad que `current` que va a mandar solo por paso del tiempo (sus condiciones ya
   // se cumplen y alguna espera su confirmación). rule/inS: cuál y en cuántos segundos. false = ninguna.
+  // rule = cfg.nRules: la regla actual se suelta (espera de salida) y pasa a mandar la acción por defecto.
   bool nextChange(const RelayConfig& cfg, int8_t current, uint32_t nowMs, int8_t& rule, uint32_t& inS) const;
 
  private:

@@ -62,7 +62,7 @@ class Controller {
   // Próximo cambio de las reglas de un relé por paso del tiempo (ver RelayRules::nextChange).
   bool nextChange(uint8_t i, uint32_t nowMs, int8_t& rule, Action& action, uint32_t& inS) const {
     if (i >= n_ || forced_[i] || !rules_[i].nextChange(cfgs_[i], cmd_[i].rule, nowMs, rule, inS)) return false;
-    action = cfgs_[i].rules[rule].action;
+    action = rule < cfgs_[i].nRules ? cfgs_[i].rules[rule].action : cfgs_[i].defaultAction;
     return true;
   }
 

@@ -1,7 +1,7 @@
 // Bot de Telegram del maestro (ADR 0011, 0021): menús con botones, roles por chat, avisos y firmware.
 //   - Cualquier mensaje (o /estado, /start) abre el Inicio: estado + un botón por relé. Los botones editan el mismo
 //     mensaje. Siguen valiendo las órdenes de texto /forzar, /liberar, /actualizar y /ayuda.
-//   - Roles (Ajustes → Conexión, "id:rol"): ver, control (encender/apagar/automático) y admin (+ firmware).
+//   - Roles (Ajustes → Wi-Fi y Telegram, "id:rol"): ver, control (encender/apagar/automático) y admin (+ firmware).
 //   - Firmware: un admin envía el .bin; se guarda en LittleFS (/fw.bin) comprobando qué es (marca LOADPILOT-FW o
 //     SMARTRELE-FW, ADR 0020) y su SHA-256, y el bot ofrece dónde instalarlo: en el maestro o en los relés que
 //     hablan ESP-NOW (de uno en uno, con progreso).

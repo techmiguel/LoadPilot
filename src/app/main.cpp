@@ -228,13 +228,15 @@ void setup() {
   historyBegin();
   historyEvent(EventType::Boot, 0, nullptr, uint16_t(boots));
 
+  uint8_t openMask = 0;  // relés de fábrica, sin contraseña (emparejados desde la web)
   for (uint8_t i = 0; i < cfg.nRelays; i++) {
     hosts[i] = cfg.relays[i].host;
     names[i] = cfg.relays[i].name;
+    if (cfg.relays[i].open) openMask |= 1 << i;
   }
   httpLink = new SmartReleHttp(hosts, cfg.nRelays, net.relayPass);
   // Cada relé por ESP-NOW en cuanto se anuncia (SmartRele 1.4+), y por HTTP mientras tanto (ADR 0019).
-  espnow.begin(net.relayPass, hosts, names, cfg.nRelays);
+  espnow.begin(net.relayPass, hosts, names, cfg.nRelays, openMask);
   router = new RelayRouter(&espnow, httpLink);
   ctl = new Controller(cfg.dryRun ? static_cast<RelayLink&>(dryLink) : *router, cfg.safety);
   ctl->setRelays(relayCfg, cfg.nRelays);
@@ -282,6 +284,65 @@ void runStation() {
     for (int8_t i = 0; i < n; i++) found |= WiFi.SSID(i) == net.ssid;
     WiFi.scanDelete();
     sta.probeResult(found);
+  }
+}
+
+// Internet. A veces el maestro sigue conectado a la Wi-Fi pero se queda sin internet (Telegram y la hora dejan de
+// llegar) aunque el router sí lo tenga. Cada 2 min se prueba DNS + TCP con api.telegram.org: tras 3 fallos seguidos
+// (~6 min) se reconecta la Wi-Fi; tras 8 (~16 min), se reinicia el maestro (los relés siguen con su última orden,
+// ADR 0006). Si tras reiniciar sigue sin internet (el fallo es del proveedor), cada reinicio espera el doble, hasta
+// ~4 h: la cuenta vive en la memoria RTC, que sobrevive al reinicio. Sin Wi-Fi no se cuenta: eso es cosa de StaPolicy.
+namespace netwatch {
+constexpr uint32_t PROBE_MS = 120000, SLOT = 40, MAGIC = 0x4C504E57;  // "LPNW"; BootGuard usa el bloque 32
+constexpr uint8_t RECONNECT_AT = 3, RESTART_AT = 8, MAX_DOUBLINGS = 4;
+struct Rec {
+  uint32_t magic, restarts;
+};
+uint32_t restarts() {
+  Rec r{};
+  ESP.rtcUserMemoryRead(SLOT, reinterpret_cast<uint32_t*>(&r), sizeof r);
+  return r.magic == MAGIC ? r.restarts : 0;  // tras un corte de luz la memoria trae basura
+}
+void setRestarts(uint32_t n) {
+  Rec r{MAGIC, n};
+  ESP.rtcUserMemoryWrite(SLOT, reinterpret_cast<uint32_t*>(&r), sizeof r);
+}
+bool probe() {
+  IPAddress ip;
+  if (WiFi.hostByName("api.telegram.org", ip, 4000) != 1) return false;
+  WiFiClient c;
+  c.setTimeout(3000);
+  bool ok = c.connect(ip, 443);
+  c.stop();
+  return ok;
+}
+}  // namespace netwatch
+
+void watchInternet(uint32_t now) {
+  static uint32_t nextMs = netwatch::PROBE_MS, fails = 0, restarts = UINT32_MAX;
+  if (restarts == UINT32_MAX && (restarts = netwatch::restarts()))
+    LOG.printf_P(PSTR("# reiniciado por falta de internet (%u veces seguidas)\n"), restarts);
+  if (int32_t(now - nextMs) < 0) return;
+  nextMs = now + netwatch::PROBE_MS;
+  if (WiFi.status() != WL_CONNECTED || espnow.otaState() == EspNowMaster::Ota::Running) return;
+  if (netwatch::probe()) {
+    if (fails >= netwatch::RECONNECT_AT || restarts) LOG.println(F("# internet: de vuelta"));
+    if (restarts) netwatch::setRestarts(restarts = 0);
+    fails = 0;
+    return;
+  }
+  fails++;
+  uint32_t limit = uint32_t(netwatch::RESTART_AT)
+                   << (restarts < netwatch::MAX_DOUBLINGS ? restarts : netwatch::MAX_DOUBLINGS);
+  LOG.printf_P(PSTR("# internet: no responde (%u de %u antes de reiniciar)\n"), fails, limit);
+  if (fails == netwatch::RECONNECT_AT) {
+    LOG.println(F("# internet: se reconecta la Wi-Fi"));
+    WiFi.disconnect();
+    WiFi.begin(net.ssid, net.wifiPass);
+  } else if (fails >= limit && !restartAtMs) {
+    LOG.println(F("# internet: se reinicia el maestro; los relés siguen con su última orden"));
+    netwatch::setRestarts(restarts + 1);
+    restartAtMs = now + 1000;
   }
 }
 
@@ -438,6 +499,7 @@ void loop() {
   }
   radio.poll();
   runStation();
+  watchInternet(now);
   telegramLoop();  // también en modo seguro: permite instalar otro firmware a distancia
   if (safeMode) return;
   espnow.loop();  // Discover y OTA de relés (un trozo por vuelta)

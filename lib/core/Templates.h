@@ -104,6 +104,17 @@ inline RelayConfig gridOnly(const char* name) {
   return c;
 }
 
+// Luz de emergencia, bomba de respaldo: encendida cuando se va la red (confirmado 30 s) y apagada offAfterS después
+// de que vuelva. Si la red vuelve y se va antes, sigue encendida. Al arrancar con red: apagada.
+inline RelayConfig onOutage(const char* name, uint32_t offAfterS) {
+  using namespace detail;
+  RelayConfig c;
+  detail::name(c, name);
+  add(c, Action::on(), Condition{Var::Grid, Op::Is, 0, float(offAfterS), 30});  // la protección de batería sí lo apaga
+  c.defaultAction = Action::off();
+  return c;
+}
+
 // Luces: encendidas en una franja horaria si el SOC lo permite. Minutos del día (19:00 = 1140).
 inline RelayConfig scheduleIf(const char* name, uint16_t startMin, uint16_t endMin, float socMinPct) {
   using namespace detail;

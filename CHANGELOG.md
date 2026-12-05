@@ -2,12 +2,26 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones [SemVer](https://semver.org/lang/es/).
 
-## [Sin publicar] · 0.3.6
+## [Sin publicar] · 0.4.0
 ### Añadido
+- **Añadir relé con un toque** (ADR 0022): la web lista los SmartRele que se oyen cerca y se añaden eligiendo nombre
+  y qué hace, sin escribir direcciones. Los relés de fábrica (sin contraseña) se emparejan tal cual; los que tienen
+  otra contraseña se ven en gris con lo que hay que hacer. Antes un relé nuevo no se emparejaba nunca: firmaba con la
+  contraseña vacía y el maestro lo descartaba (solo salía "otra contraseña").
+- **Regla "Solo en apagón"**: se enciende cuando se va la red y se apaga X min después de que vuelva (luz de
+  emergencia, bomba de respaldo). La web y Telegram dicen cuánto falta para apagarse.
+- **Vigilante de internet**: si el maestro sigue en la Wi-Fi pero no llega a internet, reconecta la Wi-Fi (~6 min) y
+  después se reinicia (~16 min), espaciando los reinicios si el fallo es del proveedor. Los relés siguen igual.
 - Diagnóstico del enlace con el inversor: mientras no hay datos, cada minuto `/log` dice si la última lectura fue
   **silencio** (0 bytes: cable, MAX3232 sin alimentación o inversor callado) o **basura** (ruido o velocidad) y si la
   UART marca errores de trama o desbordamiento. Para el caso visto en placa: inversor sin responder y reinicios por
   el watchdog con la dirección del fallo en la ROM.
+
+### Cambiado
+- **Web más simple**: batería, luz y consumo arriba; una tarjeta por relé con lo que hace y lo próximo; qué hace cada
+  relé en palabras ("Nevera o esencial", "Solo en apagón"…), con lo avanzado en "Más opciones". Ajustes con lo
+  justo; Wi-Fi, Telegram y actualizar en hojas aparte.
+- Telegram: "Próximo: apagado en 6 min" (sin el número de regla).
 
 ## 0.3.5 · 29/11/2026
 ### Cambiado

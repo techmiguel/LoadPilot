@@ -55,8 +55,13 @@ Action toAction(const rp::Status& s) {
 }
 }  // namespace
 
-void EspNowMaster::begin(const char* pass, const char* const* hosts, const char* const* names, uint8_t n) {
+void EspNowMaster::begin(const char* pass, const char* const* hosts, const char* const* names, uint8_t n,
+                         uint8_t openMask) {
   rp::deriveKey(pass, key_);
+  rp::deriveKey("", open_);
+  sameKeys_ = !memcmp(key_.b, open_.b, sizeof key_.b);
+  openMask_ = openMask;
+  for (Found& f : found_) f = Found();
   hosts_ = hosts;
   names_ = names;
   n_ = n > MAX_RELAYS ? MAX_RELAYS : n;
@@ -75,18 +80,20 @@ int8_t EspNowMaster::indexOf(const uint8_t mac[6]) const {
   return -1;
 }
 
-void EspNowMaster::onHello(const uint8_t mac[6], const rp::Hello& h) {
+void EspNowMaster::onHello(const uint8_t mac[6], const rp::Hello& h, bool open) {
   int8_t idx = indexOf(mac);
+  if (idx >= 0 && isOpen(uint8_t(idx)) != open) idx = -1;  // firmado con la clave que no le toca: no es él
   if (idx < 0) {
     uint32_t ip;
     for (uint8_t i = 0; i < n_ && idx < 0; i++) {
       if (peers_[i].known && peers_[i].chipId != h.chipId) continue;  // ya es otro relé
+      if (isOpen(i) != open) continue;  // un relé con contraseña no se suplanta con la clave vacía
       const char* host = hosts_ ? hosts_[i] : nullptr;
       if (sameHost(host, h.host) || ((ip = parseIp(host)) && ip == h.ip) || sameName(names_ ? names_[i] : nullptr, h.name))
         idx = int8_t(i);
     }
   }
-  if (idx < 0) return;  // no es de esta instalación: no se le contesta y sigue buscando
+  if (idx < 0) return remember(h, open ? Lock::Open : Lock::Shared);  // no es de esta instalación: se lista para la web
   Peer& p = peers_[idx];
   if (!p.known || memcmp(p.mac, mac, 6)) {
     memcpy(p.mac, mac, 6);
@@ -105,8 +112,49 @@ void EspNowMaster::onHello(const uint8_t mac[6], const rp::Hello& h) {
   a.chipId = h.chipId;
   a.channel = r_.channel();
   uint8_t buf[rp::MAX_PACKET];
-  size_t n = rp::encode(key_, a, buf);
+  size_t n = rp::encode(keyFor(uint8_t(idx)), a, buf);
   if (n) r_.send(mac, buf, n);
+}
+
+void EspNowMaster::remember(const rp::Hello& h, Lock lock) {
+  Found* slot = nullptr;  // el mismo relé; si no, un hueco libre; si no, el que lleva más tiempo sin oírse
+  for (Found& f : found_)
+    if (f.chipId == h.chipId) slot = &f;
+  if (!slot) {
+    slot = &found_[0];
+    for (Found& f : found_)
+      if (!f.chipId || (slot->chipId && int32_t(f.lastMs - slot->lastMs) < 0)) slot = &f;
+  }
+  slot->chipId = h.chipId;
+  slot->lastMs = r_.nowMs() | 1;
+  slot->lock = lock;
+  memcpy(slot->host, h.host, sizeof slot->host);
+  memcpy(slot->name, h.name, sizeof slot->name);
+  memcpy(slot->fw, h.fw, sizeof slot->fw);
+}
+
+const EspNowMaster::Found* EspNowMaster::found(uint8_t k) const {
+  for (const Found& f : found_) {
+    if (!f.chipId || r_.nowMs() - f.lastMs >= FOUND_MS) continue;
+    bool configured = false;  // ya emparejado (p. ej. tras guardar la configuración)
+    for (uint8_t i = 0; i < n_; i++) configured |= peers_[i].known && peers_[i].chipId == f.chipId;
+    if (!configured && !k--) return &f;
+  }
+  return nullptr;
+}
+
+void EspNowMaster::discover(const rp::Key& k) {
+  rp::Discover q;
+  q.nonce = r_.random32();
+  uint8_t buf[rp::MAX_PACKET];
+  size_t n = rp::encode(k, q, buf);
+  if (n) r_.send(BROADCAST, buf, n);
+}
+
+void EspNowMaster::scan() {
+  if (!started_) return;
+  discover(key_);
+  if (!sameKeys_) discover(open_);
 }
 
 void EspNowMaster::onStatus(uint8_t i, const rp::Status& s) {
@@ -124,20 +172,25 @@ void EspNowMaster::onStatus(uint8_t i, const rp::Status& s) {
 void EspNowMaster::receive(const uint8_t mac[6], const uint8_t* d, size_t n) {
   if (!started_) return;  // sin begin() (modo seguro) no hay clave: no es "otra contraseña"
   rp::Type t;
-  if (n > MAX_RX || !rp::verify(key_, d, n, t)) {
-    if (rp::looksOurs(d, n)) {  // de nuestro protocolo pero mal firmado: un relé con otra contraseña
-      invalid_++;
-      lastInvalidMs_ = r_.nowMs() | 1;
-    }
-    return;  // tráfico ESP-NOW ajeno (otros aparatos cerca): se ignora sin más
+  if (n > MAX_RX) return;
+  bool open = false;  // firmado con la clave vacía: un relé sin contraseña (de fábrica)
+  if (!rp::verify(key_, d, n, t) && !(open = !sameKeys_ && rp::verify(open_, d, n, t))) {
+    if (!rp::looksOurs(d, n)) return;  // tráfico ESP-NOW ajeno (otros aparatos cerca): se ignora sin más
+    // De nuestro protocolo pero mal firmado: un relé con otra contraseña. Su Hello no está cifrado: se lista (solo
+    // para decirlo en la web; no se le contesta ni se le ordena nada).
+    rp::Hello h;
+    if (rp::decode(d, n, h)) remember(h, Lock::Other);
+    invalid_++;
+    lastInvalidMs_ = r_.nowMs() | 1;
+    return;
   }
   if (t == rp::Type::Hello) {
     rp::Hello h;
-    if (rp::decode(d, n, h)) onHello(mac, h);
+    if (rp::decode(d, n, h)) onHello(mac, h, open);
     return;
   }
   int8_t i = indexOf(mac);
-  if (i < 0) return;
+  if (i < 0 || isOpen(uint8_t(i)) != open) return;
   uint32_t token = 0;
   if (t == rp::Type::Status) {
     rp::Status s;
@@ -162,7 +215,7 @@ void EspNowMaster::receive(const uint8_t mac[6], const uint8_t* d, size_t n) {
 template <typename M>
 bool EspNowMaster::exchange(uint8_t i, const M& m, rp::Type want, uint32_t token, uint32_t waitMs) {
   uint8_t buf[rp::MAX_PACKET];
-  size_t n = rp::encode(key_, m, buf);
+  size_t n = rp::encode(keyFor(i), m, buf);
   if (!n) return false;
   memcpy(wantMac_, peers_[i].mac, 6);
   wantType_ = want;
@@ -310,11 +363,8 @@ void EspNowMaster::loop() {
   for (uint8_t i = 0; i < n_; i++) missing |= !known(i);
   if (missing && due(now, nextDiscoverMs_)) {
     nextDiscoverMs_ = now + DISCOVER_MS;
-    rp::Discover q;
-    q.nonce = r_.random32();
-    uint8_t buf[rp::MAX_PACKET];
-    size_t n = rp::encode(key_, q, buf);
-    if (n) r_.send(BROADCAST, buf, n);
+    discover(key_);
+    if (openMask_ && !sameKeys_) discover(open_);
   }
   // Varios trozos por vuelta mientras quepan en OTA_BUDGET_MS: la OTA avanza sin frenar el resto del bucle.
   uint32_t t0 = r_.nowMs();
