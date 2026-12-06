@@ -35,7 +35,11 @@ RelayConfig buildRelay(const RelaySpec& s) {
     case Template::Solar: c = templates::solarSurplus(s.name, s.nominalW, s.surplusW, s.socMin, s.minOnS); break;
     case Template::GridOnly: c = templates::gridOnly(s.name); break;
     case Template::Schedule: c = templates::scheduleIf(s.name, s.startMin, s.endMin, s.socMin); break;
-    case Template::Outage: c = templates::onOutage(s.name, uint32_t(s.offAfterMin) * 60); break;
+    case Template::Outage:
+      c = s.sched == templates::SchedMode::None
+              ? templates::onOutage(s.name, uint32_t(s.offAfterMin) * 60)
+              : templates::onOutage(s.name, uint32_t(s.offAfterMin) * 60, int16_t(s.startMin), int16_t(s.endMin));
+      break;
   }
   strncpy(c.name, s.name, sizeof c.name - 1);
   c.name[sizeof c.name - 1] = 0;
@@ -196,7 +200,14 @@ size_t encodeConfig(const AppConfig& cfg, char* buf, size_t size) {
         r["endMin"] = s.endMin;
         r["socMin"] = s.socMin;
         break;
-      case Template::Outage: r["offAfterMin"] = s.offAfterMin; break;
+      case Template::Outage:
+        r["offAfterMin"] = s.offAfterMin;
+        if (s.sched != templates::SchedMode::None) {  // solo dentro de una franja
+          r["sched"] = "on";
+          r["startMin"] = s.startMin;
+          r["endMin"] = s.endMin;
+        }
+        break;
     }
   }
   size_t n = serializeJson(doc, buf, size);

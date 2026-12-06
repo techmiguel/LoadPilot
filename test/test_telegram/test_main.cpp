@@ -89,7 +89,7 @@ void test_event_texts() {
   char buf[160];
   TEST_ASSERT_TRUE(isAlert(e.type));
   TEST_ASSERT_TRUE(formatEventText(e, nullptr, buf, sizeof buf) > 0);
-  TEST_ASSERT_NOT_NULL(strstr(buf, "Se fue la red"));
+  TEST_ASSERT_NOT_NULL(strstr(buf, "Corte de red"));
   e.type = EventType::BatteryCritical;
   e.value = 38;  // 19 %
   formatEventText(e, nullptr, buf, sizeof buf);
@@ -97,7 +97,8 @@ void test_event_texts() {
   e.type = EventType::GridBack;
   e.value = 2;
   formatEventText(e, nullptr, buf, sizeof buf);
-  TEST_ASSERT_NOT_NULL(strstr(buf, "bits del inversor"));
+  TEST_ASSERT_NOT_NULL(strstr(buf, "Volvió la red"));
+  TEST_ASSERT_NULL(strstr(buf, "bits"));  // el detalle técnico queda en el historial
   e.type = EventType::RelayChange;
   TEST_ASSERT_FALSE(isAlert(e.type));
 }
@@ -272,15 +273,28 @@ void test_status_relay_manual_and_auto_screens() {
   TgKeyboard kb;
   JsonDocument doc;
   TEST_ASSERT_TRUE(tgStatus(v, text, sizeof text, kb) > 0);
-  TEST_ASSERT_NOT_NULL(strstr(text, "SIN RED"));
-  TEST_ASSERT_NOT_NULL(strstr(text, "62 %"));
+  TEST_ASSERT_NOT_NULL(strstr(text, "Corte de red"));
+  TEST_ASSERT_NOT_NULL(strstr(text, "Batería 62 %"));
+  TEST_ASSERT_NULL(strstr(text, " V "));  // sin voltios ni amperios: es para cualquiera
   TEST_ASSERT_NOT_NULL(strstr(text, "🟢 Nevera · ENCENDIDO"));
-  TEST_ASSERT_NOT_NULL(strstr(text, "🤖 Automático: rutina 60/180 min"));
+  TEST_ASSERT_NOT_NULL(strstr(text, "🤖 Automático: a ratos: 1 h sí, 3 h no"));
   TEST_ASSERT_NOT_NULL(strstr(text, "Apagado por ti 1 h 30 min más"));
   TEST_ASSERT_TRUE(validKeyboard(kb, doc));
   auto d = buttonData(doc);
   TEST_ASSERT_TRUE(has(d, "g") && has(d, "s"));
   TEST_ASSERT_FALSE(has(d, "c1") || has(d, "c7") || has(d, "ce"));  // los CSV se quitaron del Estado
+  TEST_ASSERT_FALSE(has(d, "x"));  // reiniciar: solo admin
+  tgStatus(v, text, sizeof text, kb, TgRole::Admin);
+  TEST_ASSERT_TRUE(validKeyboard(kb, doc));
+  TEST_ASSERT_TRUE(has(buttonData(doc), "x"));
+  tgRestartAsk(text, sizeof text, kb);  // pregunta antes de reiniciar
+  TEST_ASSERT_TRUE(validKeyboard(kb, doc));
+  d = buttonData(doc);
+  TEST_ASSERT_TRUE(has(d, "xy") && has(d, "s"));
+  TEST_ASSERT_EQUAL(int(TgAct::RestartAsk), int(parseCallback("x", 2).act));
+  TEST_ASSERT_EQUAL(int(TgAct::Restart), int(parseCallback("xy", 2).act));
+  TEST_ASSERT_FALSE(tgAllowed(TgRole::Control, TgAct::Restart));
+  TEST_ASSERT_TRUE(tgAllowed(TgRole::Admin, TgAct::Restart));
 
   tgRelayMenu(v, 0, TgRole::Control, text, sizeof text, kb);
   TEST_ASSERT_TRUE(validKeyboard(kb, doc));
@@ -294,7 +308,8 @@ void test_status_relay_manual_and_auto_screens() {
 
   tgRelayInfo(v, 0, text, sizeof text, kb);
   TEST_ASSERT_NOT_NULL(strstr(text, "fase encendida, cambia en 22 min"));
-  TEST_ASSERT_NOT_NULL(strstr(text, "regla 4"));
+  TEST_ASSERT_NOT_NULL(strstr(text, "es lo que elegiste"));
+  TEST_ASSERT_NULL(strstr(text, "regla"));
   TEST_ASSERT_NOT_NULL(strstr(text, "ESP-NOW · SmartRele 1.4.0"));
 
   tgManual(v, 0, text, sizeof text, kb);

@@ -47,6 +47,13 @@ class Safety {
     uint32_t since = (nowMs - changedMs_[i]) / 1000, lock = energized(approved_[i]) ? c.minOnS : c.minOffS;
     return since < lock ? lock - since : 0;
   }
+  // El relé ya ejecuta `a` al arrancar el maestro: no es un arranque (sin escalonado) ni empiezan tiempos mínimos.
+  void seed(uint8_t i, const Action& a, uint32_t nowMs) {
+    if (i >= MAX_RELAYS) return;
+    approved_[i] = a;
+    known_[i] = true;
+    changedMs_[i] = nowMs - 0x7FFFFFFFu;  // hace ~24 días: los tiempos mínimos ya se cumplieron
+  }
   bool approvedOn(uint8_t i) const { return i < MAX_RELAYS && known_[i] && energized(approved_[i]); }
 
  private:

@@ -5,6 +5,16 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// Rastro de una actualización en curso, en la memoria RTC (sobrevive a un reinicio por fallo): si el maestro se
+// reinicia a mitad, al arrancar se dice en qué fase y por qué byte iba. Para diagnosticar sin cable.
+namespace fwtrace {
+enum Stage : uint8_t { None, Download, WebUpload, FlashFromFile, Verify, Restart };
+void mark(Stage s, uint32_t bytes, uint32_t total = 0);
+bool active();
+// Tras arrancar: "" o "La actualización anterior se cortó …". Borra el rastro.
+const char* takeReport();
+}  // namespace fwtrace
+
 class FwWriter {
  public:
   explicit FwWriter(uint32_t size = 0) : size_(size) {}  // size 0 = desconocido (subida desde la web)

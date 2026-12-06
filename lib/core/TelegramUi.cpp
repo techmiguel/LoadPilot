@@ -36,9 +36,13 @@ const char* actionWord(const Action& a, char* buf, size_t size) {
   switch (a.type) {
     case ActionType::Off: return "apagado";
     case ActionType::On: return "encendido";
-    case ActionType::Cycle:
-      snprintf(buf, size, "rutina %lu/%lu min", (unsigned long)(a.onS / 60), (unsigned long)(a.offS / 60));
+    case ActionType::Cycle: {  // "a ratos: 1 h sí, 3 h no"
+      char on[16], off[16];
+      tgDuration(a.onS, on, sizeof on);
+      tgDuration(a.offS, off, sizeof off);
+      snprintf(buf, size, "a ratos: %s sí, %s no", on, off);
       return buf;
+    }
     case ActionType::OnFor: {
       char d[24];
       tgDuration(a.onS, d, sizeof d);
@@ -49,11 +53,20 @@ const char* actionWord(const Action& a, char* buf, size_t size) {
   return "?";
 }
 
+// Por qué está así, en palabras (sin números de regla).
 void reasonText(Out& o, const RelayView& r) {
-  o.s(toString(r.cmd.reason));
-  if (r.cmd.rule >= 0 && r.cmd.reason == Reason::Rule) o.f(TXT(" %d"), r.cmd.rule + 1);
-  if (r.step == RuleStep::BatteryCut) o.f(TXT(" (corte por batería)"));
-  if (r.step == RuleStep::Schedule) o.f(TXT(" (horario)"));
+  if (r.step == RuleStep::BatteryCut) return o.f(TXT("batería baja: se ahorra"));
+  if (r.step == RuleStep::Schedule) return o.f(TXT("por su horario"));
+  switch (r.cmd.reason) {
+    case Reason::Rule:
+    case Reason::Default: return o.f(TXT("es lo que elegiste que haga en este momento"));
+    case Reason::BatteryProtection: return o.f(TXT("batería muy baja: se apaga para cuidarla"));
+    case Reason::MinOnTime: return o.f(TXT("debe estar encendido un tiempo mínimo"));
+    case Reason::MinOffTime: return o.f(TXT("debe descansar apagado un tiempo mínimo (cuida el motor)"));
+    case Reason::Stagger: return o.f(TXT("espera su turno para no arrancar todo a la vez"));
+    case Reason::PowerLimit: return o.f(TXT("encenderlo pasaría del consumo máximo"));
+    case Reason::Forced: return o.f(TXT("lo has cambiado tú"));
+  }
 }
 
 TgRole roleFromWord(const char* w, size_t n, bool& ok) {
@@ -243,6 +256,10 @@ TgCallback parseCallback(const char* d, uint8_t nRelays) {
       c.on = on == 1;
       break;
     }
+    case 'x':  // "x" preguntar · "xy" reiniciar
+      if (!d[1]) c.act = TgAct::RestartAsk;
+      else if (d[1] == 'y' && !d[2]) c.act = TgAct::Restart;
+      break;
     case 'u':
       if (d[1] == 'm' && !d[2]) c.act = TgAct::FwMaster;
       else if (d[1] == 'a' && !d[2]) c.act = TgAct::FwAll;
@@ -274,6 +291,8 @@ bool tgAllowed(TgRole role, TgAct act) {
     case TgAct::FwRelay:
     case TgAct::FwAll:
     case TgAct::FwCancel:
+    case TgAct::RestartAsk:
+    case TgAct::Restart:
       return role == TgRole::Admin;
     default:
       return false;
@@ -379,21 +398,22 @@ int8_t tgPanelPick(const char* text, const char* const* names, uint8_t n) {
   return TG_PICK_NONE;
 }
 
-size_t tgStatus(const StatusView& v, char* text, size_t size, TgKeyboard& kb) {
+size_t tgStatus(const StatusView& v, char* text, size_t size, TgKeyboard& kb, TgRole role) {
   Out o(text, size);
   kb.clear();
-  o.f(TXT("📊 Estado\n"));
   if (v.state) {
     const InverterState& s = v.state->inv;
-    o.f(TXT("%s · %s\n"), v.state->gridPresent() ? "⚡ Hay red" : "🔌 SIN RED", toString(s.mode));
-    if (!isnan(v.state->socPct)) o.f(TXT("🔋 %.0f %% · %.1f V · %+.0f A\n"), v.state->socPct, s.batteryVoltageV, s.batteryCurrentA);
-    else o.f(TXT("🔋 %.1f V · %+.0f A\n"), s.batteryVoltageV, s.batteryCurrentA);
-    o.f(TXT("🏠 %.0f W"), isnan(s.loadPowerW) ? 0.0f : s.loadPowerW);
-    if (v.solar && !isnan(s.pvPowerW)) o.f(TXT(" · ☀️ %.0f W"), s.pvPowerW);
+    float a = s.batteryCurrentA;
+    const char* doing = a > 1 ? "cargando" : a < -1 ? "gastándose" : "en reposo";
+    if (!isnan(v.state->socPct)) o.f(TXT("🔋 Batería %.0f %% · %s\n"), v.state->socPct, doing);
+    else o.f(TXT("🔋 Batería %s\n"), doing);
+    o.f(v.state->gridPresent() ? TXT("⚡ Hay red\n") : TXT("🔌 Corte de red: la casa usa la batería\n"));
+    o.f(TXT("🏠 Consumo %.0f W"), isnan(s.loadPowerW) ? 0.0f : s.loadPowerW);
+    if (v.solar && !isnan(s.pvPowerW)) o.f(TXT(" · ☀️ Sol %.0f W"), s.pvPowerW);
     o.f(TXT("\n"));
   }
-  if (!v.inverterOk) o.f(TXT("⚠️ El inversor no responde: los relés siguen con su última orden\n"));
-  if (v.batteryCritical) o.f(TXT("🪫 BATERÍA CRÍTICA: cargas no esenciales apagadas\n"));
+  if (!v.inverterOk) o.f(TXT("⚠️ No llegan datos del inversor: los relés siguen como estaban\n"));
+  if (v.batteryCritical) o.f(TXT("🪫 Batería muy baja: apagados los aparatos no esenciales\n"));
   if (v.dryRun) o.f(TXT("👀 Modo observación: no se ordena nada a los relés\n"));
   if (v.espnowBadKey) o.f(TXT("⚠️ Un relé usa otra contraseña: revisa Ajustes → Wi-Fi y Telegram\n"));
   for (uint8_t i = 0; i < v.nRelays && i < MAX_RELAYS; i++) {
@@ -402,9 +422,23 @@ size_t tgStatus(const StatusView& v, char* text, size_t size, TgKeyboard& kb) {
   }
   char d[24];
   tgDuration(v.uptimeS, d, sizeof d);
-  o.f(TXT("\nLoadPilot %s · encendido hace %s"), v.version, d);
+  o.f(TXT("\nLoadPilot %s · en marcha hace %s"), v.version, d);
   kb.buttonF(TXT("📈 Últimas 24 h"), "g");
   kb.buttonF(TXT("🔄 Actualizar"), "s");
+  if (role == TgRole::Admin) {
+    kb.row();
+    kb.buttonF(TXT("🔁 Reiniciar LoadPilot"), "x");
+  }
+  return o.n;
+}
+
+size_t tgRestartAsk(char* text, size_t size, TgKeyboard& kb) {
+  Out o(text, size);
+  kb.clear();
+  o.f(TXT("🔁 ¿Reiniciar LoadPilot?\nTarda unos 10 segundos. Los relés siguen como están y lo que hayas puesto a mano "
+          "se mantiene. Te aviso al volver."));
+  kb.buttonF(TXT("🔁 Sí, reiniciar"), "xy");
+  kb.buttonF(TXT("✖️ No"), "s");
   return o.n;
 }
 
@@ -435,7 +469,7 @@ size_t tgRelayInfo(const StatusView& v, uint8_t i, char* text, size_t size, TgKe
   const RelayView& r = v.relays[i];
   char a[40], d[24];
   header(o, r);
-  o.f(TXT("Orden: %s"), actionWord(r.cmd.action, a, sizeof a));
+  o.f(TXT("Ahora: %s"), actionWord(r.cmd.action, a, sizeof a));
   if (r.phaseKnown && r.cmd.action.type == ActionType::Cycle) {
     tgDuration(r.phaseLeftS, d, sizeof d);
     o.f(TXT(" (fase %s, cambia en %s)"), r.phaseOn ? "encendida" : "apagada", d);
@@ -448,10 +482,10 @@ size_t tgRelayInfo(const StatusView& v, uint8_t i, char* text, size_t size, TgKe
   o.f(TXT("\n"));
   if (r.nextRule >= 0 && r.autoMode) {
     tgDuration(r.nextInS, d, sizeof d);
-    o.f(TXT("Próximo: regla %d → %s en %s\n"), r.nextRule + 1, actionWord(r.nextAction, a, sizeof a), d);
+    o.f(TXT("Luego: %s dentro de %s\n"), actionWord(r.nextAction, a, sizeof a), d);
   }
   if (r.link && *r.link) {
-    o.f(TXT("Enlace: %s"), r.link);
+    o.f(TXT("Conexión: %s"), r.link);
     if (r.fw && *r.fw) o.f(TXT(" · SmartRele %s"), r.fw);
     o.f(TXT("\n"));
   }
@@ -494,15 +528,15 @@ size_t tgAutoMenu(const StatusView& v, uint8_t i, char* text, size_t size, TgKey
   char a[40], data[8];
   o.f(TXT("🤖 Automático · %s\n"), r.name);
   if (!r.autoMode) {
-    o.f(TXT("⛔ DESACTIVADO: el relé solo obedece a Manual.\nAl activarlo vuelve ya a sus reglas de racionamiento."));
+    o.f(TXT("⛔ DESACTIVADO: el relé solo obedece a Manual.\nAl activarlo vuelve ya a hacer lo que elegiste."));
     snprintf(data, sizeof data, "A%u,1", unsigned(i));
     kb.buttonF(TXT("✅ Activar"), data);
   } else {
-    o.f(TXT("✅ ACTIVO: sigue sus reglas de racionamiento (ahora: %s).\n"), actionWord(r.cmd.action, a, sizeof a));
+    o.f(TXT("✅ ACTIVO: hace lo que elegiste (ahora: %s).\n"), actionWord(r.cmd.action, a, sizeof a));
     if (r.forcedLeftS || r.manual) {
-      o.f(TXT("Ahora lo has cambiado tú: vuelve solo a las reglas al cambiar la red, o ya con el botón."));
+      o.f(TXT("Ahora lo has cambiado tú: vuelve solo al automático cuando cambie la red, o ya con el botón."));
       snprintf(data, sizeof data, "a%u", unsigned(i));
-      kb.buttonF(TXT("✅ Volver a las reglas ya"), data);
+      kb.buttonF(TXT("✅ Volver al automático ya"), data);
       kb.row();
     }
     o.f(TXT("\nDesactivarlo deja el relé como está y solo obedece a Manual (también al cambiar la red)."));

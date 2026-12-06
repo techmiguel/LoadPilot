@@ -37,6 +37,22 @@ void test_counts_discharge() {
   TEST_ASSERT_FLOAT_WITHIN(0.1f, 70, e.soc());
 }
 
+// Sin red con 90 W: el inversor marca 0 A (A enteros), pero la batería se gasta; antes quedaba en 100 % (reposo).
+void test_no_grid_small_load_still_discharges() {
+  SocEstimator e;
+  e.restore(100);
+  InverterState s = bat(27.3f, 0);
+  s.gridVoltageV = 0;
+  s.loadPowerW = 90;
+  for (uint32_t t = 0; t <= 120; t++) e.update(s, t * MIN);  // 2 h
+  // 90 W / 0,9 / 27,3 V = 3,66 A -> 7,3 Ah en 2 h -> 92,7 %
+  TEST_ASSERT_FLOAT_WITHIN(0.5f, 92.7f, e.soc());
+  s.gridVoltageV = 120;  // con red y 0 A sí es reposo: no cambia por el consumo
+  float before = e.soc();
+  e.update(s, 121 * MIN);
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, before, e.soc());
+}
+
 void test_gap_is_capped() {
   // Un hueco de 2 h sin lecturas solo integra maxStepMs (1 min): no se inventa la descarga.
   SocEstimator e;
@@ -92,6 +108,7 @@ int main(int, char**) {
   RUN_TEST(test_restored_value_wins_over_voltage);
   RUN_TEST(test_counts_discharge);
   RUN_TEST(test_gap_is_capped);
+  RUN_TEST(test_no_grid_small_load_still_discharges);
   RUN_TEST(test_full_detection_forces_100);
   RUN_TEST(test_high_voltage_with_big_charge_current_is_not_full);
   RUN_TEST(test_rest_converges_to_voltage);

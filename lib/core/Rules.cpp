@@ -44,7 +44,7 @@ bool RelayRules::step(const Condition& c, CondState& st, const SystemState& s, c
   bool t = target(c, valueOf(c.var, s, cfg, relayOn), st.latched);
   // Primera evaluación: las confirmaciones cortas (≤ 5 min, filtran parpadeos) se aceptan en el acto. Las largas
   // miden una duración ("lleva 3 h sin red") que tras un reinicio no se conoce: se esperan enteras.
-  if (!initialized_ && (c.holdS <= SHORT_HOLD_S || !t)) {
+  if (!initialized_ && !st.latched && (c.holdS <= SHORT_HOLD_S || !t)) {  // latched aquí = sembrada (seed)
     st.latched = t;
     st.pending = false;
   } else if (t == st.latched) {
@@ -60,6 +60,16 @@ bool RelayRules::step(const Condition& c, CondState& st, const SystemState& s, c
     }
   }
   return st.latched;
+}
+
+void RelayRules::seed(const RelayConfig& cfg, const Action& running) {
+  // Apagado o lo de por defecto no necesita regla (y sembrar un corte por batería solo retrasaría el encendido).
+  if (running.type == ActionType::Off || running == cfg.defaultAction) return;
+  for (uint8_t r = 0; r < cfg.nRules && r < MAX_RULES; r++) {
+    if (cfg.rules[r].action != running) continue;
+    for (uint8_t i = 0; i < cfg.rules[r].nCond && i < MAX_CONDITIONS; i++) st_[r][i] = {true, false, 0};
+    return;
+  }
 }
 
 bool RelayRules::nextChange(const RelayConfig& cfg, int8_t current, uint32_t nowMs, int8_t& rule,

@@ -4,6 +4,8 @@
 //  - Consulta el relé periódicamente: si ejecuta algo que el maestro no ordenó, es una anulación manual
 //    y se respeta durante overrideS (ADR 0012); después se vuelve a imponer la intención.
 //  - Si el relé se reinició (RelayStatus::rebooted), no es manual: se le reenvía la intención (ADR 0019).
+//  - Tras arrancar el maestro no ordena nada hasta saber qué ejecuta cada relé: si ya es lo que toca, lo adopta sin
+//    reenviarlo y su rutina sigue por donde iba (reenviarla la reiniciaría).
 // C++ puro.
 #pragma once
 #include <stdint.h>
@@ -46,7 +48,19 @@ struct ReconcilerConfig {
 class Reconciler {
  public:
   explicit Reconciler(const ReconcilerConfig& cfg = ReconcilerConfig()) : cfg_(cfg) {}
-  void tick(RelayLink& link, uint8_t n, const Action* desired, uint32_t nowMs);
+  void tick(RelayLink& link, uint8_t n, const Action* desired, uint32_t nowMs) {
+    poll(link, n, nowMs);
+    send(link, n, desired, nowMs);
+  }
+  // Las dos mitades de tick(), para que el Controller sepa qué ejecuta cada relé antes de decidir.
+  void poll(RelayLink& link, uint8_t n, uint32_t nowMs);
+  void send(RelayLink& link, uint8_t n, const Action* desired, uint32_t nowMs);
+  // Lo último que dijo el relé que ejecuta. false = aún no se le ha oído.
+  bool heard(uint8_t i, Action& a) const {
+    if (i >= MAX_RELAYS || !st_[i].seenValid) return false;
+    a = st_[i].seen;
+    return true;
+  }
 
   bool isManual(uint8_t i) const { return st_[i].manual; }
   // Termina una anulación manual ya (p. ej. el usuario fuerza el relé por Telegram): se reenvía la intención.
@@ -78,6 +92,7 @@ class Reconciler {
     uint32_t phaseLeftS = 0, phaseAtMs = 0;
     uint32_t nextTryMs = 0, backoffS = 0, manualUntilMs = 0, nextPollMs = 0;
   };
+  void backoff(State& s, uint32_t nowMs);
   ReconcilerConfig cfg_;
   State st_[MAX_RELAYS];
 };

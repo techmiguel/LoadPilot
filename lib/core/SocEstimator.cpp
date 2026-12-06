@@ -9,6 +9,14 @@ float clampPct(float v) { return v < 0 ? 0 : v > 100 ? 100 : v; }
 float SocEstimator::update(const InverterState& s, uint32_t nowMs) {
   if (isnan(s.batteryVoltageV)) return soc_;
   float current = isnan(s.batteryCurrentA) ? 0 : s.batteryCurrentA;
+  // Sin red (misma regla que SystemState::gridPresent), lo que consume la casa sale de la batería
+  bool grid = s.gridVoltageV > 80 || (s.gridFlag == 1 && !(current < -1));
+  float net = s.loadPowerW - (isnan(s.pvPowerW) ? 0 : s.pvPowerW);  // NAN si no se sabe el consumo
+  bool drawing = !grid && net > cfg_.restLoadW;
+  if (drawing && s.batteryVoltageV > 0) {
+    float est = -net / cfg_.inverterEff / s.batteryVoltageV;
+    if (est < current) current = est;
+  }
   voltageSoc_ = socLfp24(s.batteryVoltageV, current);
 
   if (isnan(soc_)) soc_ = voltageSoc_;
@@ -28,7 +36,7 @@ float SocEstimator::update(const InverterState& s, uint32_t nowMs) {
   if (full_) soc_ = 100;
 
   // Reposo: corriente casi nula durante restHoldMs -> acercarse a la tensión.
-  bool restNow = current > -cfg_.restCurrentA && current < cfg_.restCurrentA;
+  bool restNow = !drawing && current > -cfg_.restCurrentA && current < cfg_.restCurrentA;
   if (restNow && !restCandidate_) restSinceMs_ = nowMs;
   restCandidate_ = restNow;
   if (!full_ && restNow && nowMs - restSinceMs_ >= cfg_.restHoldMs) soc_ += cfg_.restBlend * (voltageSoc_ - soc_);

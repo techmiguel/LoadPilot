@@ -427,6 +427,7 @@ void handleUploadChunk() {
   } else if (!webFw) {
     return;
   } else if (u.status == UPLOAD_FILE_WRITE) {
+    fwtrace::mark(fwtrace::WebUpload, webFw->written() + u.currentSize);
     webFw->write(u.buf, u.currentSize);
   } else if (u.status == UPLOAD_FILE_END) {
     webFw->finish(true);

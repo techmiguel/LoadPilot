@@ -91,15 +91,14 @@ Qué hay en la página:
 
 | Parte | Para qué |
 |---|---|
-| Batería y luz | Nivel de batería (el SOC **combinado**), si hay luz y si carga o gasta, y el consumo |
+| Batería | Una pila que se llena con el nivel (el SOC **combinado**), verde con red y roja en un corte; dice si carga o gasta, y el consumo |
 | Relés | Una tarjeta por relé: encendido o apagado y lo próximo que va a pasar. Al tocarla: **Encender**, **Apagar** (2 h) y **Cambiar qué hace** |
-| + Añadir relé | Busca los relés que hay cerca y los añade con un toque (abajo) |
-| Últimas 24 h · Qué ha pasado | Gráficas y avisos (apagones, cambios de cada relé) |
-| ⚙ Ajustes | Solo observar, batería, protección; Wi-Fi y Telegram, actualizar, hora del móvil, registro técnico |
+| Últimas 24 h · Qué ha pasado | Gráficas y avisos (cortes de red, cambios de cada relé) |
+| ⚙ Ajustes (arriba a la derecha) | Solo observar, batería, protección; **Añadir relé**, Wi-Fi y Telegram, actualizar, hora del móvil, registro técnico |
 
 ### Añadir un relé
 1. Enchufa el SmartRele (1.4 o más nuevo) a pocos metros del maestro.
-2. En la web, toca **+ Añadir relé**. En menos de un minuto aparece ("SmartRele CC0005").
+2. En la web, toca **⚙ Ajustes → Añadir relé**. En menos de un minuto aparece ("SmartRele CC0005").
 3. Tócalo, ponle un nombre, elige **qué hace** y **Guardar**. El maestro se reinicia y el relé queda emparejado.
 
 No hace falta escribir direcciones ni configurar la Wi-Fi del relé. Un relé recién comprado (sin contraseña) se
@@ -116,13 +115,19 @@ que en **Ajustes → Wi-Fi y Telegram → Contraseña de los relés**. Para un r
 | **Esencial con racionamiento** | Nevera, router | Con red: encendido. Sin red: rutina normal; con SOC bajo, rutina austera. Opción **empezar por la fase apagada** (p. ej. 3 h apagado, 1 h encendido…). **Corte sin red**: por debajo de ese SOC se apaga hasta que vuelva la red (o suba 5 % más). **Horario sin red**: en una franja se enciende mientras el SOC no baje del mínimo (o se apaga); el corte manda sobre el horario |
 | **Excedente solar** | Bomba, calentador | Solo si sobra FV y el SOC es alto; tiempo mínimo encendido |
 | **Solo con red** | Horno, lavadora | Encendido solo cuando hay red |
-| **Solo en apagón** | Luz de emergencia, bomba de respaldo | Se enciende cuando se va la red (confirmado 30 s) y se apaga **X min** después de que vuelva. Si la red vuelve y se va antes, sigue encendido. La protección de batería sí lo apaga |
+| **Solo en corte de red** | Luz de emergencia, bomba de respaldo | Se enciende cuando se va la red (confirmado 30 s) y se apaga **X min** después de que vuelva. Si la red vuelve y se va antes, sigue encendido. Opción **Solo a ciertas horas** (p. ej. de 19:00 a 7:00): fuera de esa franja, apagado; sin hora (sin internet) no se enciende. La protección de batería sí lo apaga |
 | **Horario** | Luces de patio | En una franja horaria si el SOC lo permite |
 | **Fijo** | Pruebas | Siempre encendido o apagado |
 
 Siempre activas, por encima de las reglas:
 - **Protección de batería**: con el SOC por debajo del crítico se apaga todo lo que no sea esencial.
 - **Tiempos mínimos** (compresores), **arranque escalonado** y **límite de potencia**.
+
+**Si el maestro se reinicia** (Telegram, actualización, vigilante de internet…), los relés no notan nada: el maestro
+pregunta a cada uno qué hace antes de ordenar nada y, si ya es lo que toca, lo deja seguir. Una rutina 60/180 que
+llevaba 100 min apagada sigue por el minuto 100, no vuelve a empezar. Lo que hayas puesto a mano (Encender/Apagar,
+automático desactivado) también se mantiene, salvo tras un corte de luz del propio maestro: entonces manda lo
+automático.
 - **Al volver o irse la red** se anulan los forzados y los cambios manuales: mandan las reglas.
 - Si alguien cambia un relé a mano desde su propia web, el maestro lo respeta **2 h** y luego retoma.
 
@@ -144,19 +149,19 @@ una configuración.
 |---|---|
 | `ver` | Ver el estado, las gráficas y los CSV, y recibir los avisos |
 | `control` | Lo anterior + Manual y Automático |
-| `admin` | Lo anterior + instalar firmware en LoadPilot y en los relés |
+| `admin` | Lo anterior + instalar firmware en LoadPilot y en los relés, y **🔁 Reiniciar LoadPilot** (en Estado; pregunta antes) |
 
 **Panel fijo.** Donde va el teclado aparecen **📊 Estado** y un botón con el nombre de cada relé (llega con el
 aviso de arranque; si no lo ves, envía `/start`). Al tocar uno, el bot borra tu mensaje y el menú anterior, así en el
 chat queda un solo menú:
 
-- **📊 Estado:** red, batería, consumo y cada relé. Debajo, **📈 Últimas 24 h**: horas con luz y sin luz (con los
+- **📊 Estado:** batería (si carga o se gasta), si hay red, consumo y cada relé, en palabras. Debajo, **📈 Últimas 24 h**: horas con red y sin red (con los
   cortes), consumo promedio y máximo, batería mínima y actual, y horas encendido y apagado de cada relé. Los CSV
   completos siguen en la web (Ajustes → Eventos / Historial).
 - **Nombre del relé:** cómo está, con **Estado** (todo el detalle), **Manual**, **Automático** y **Actualizar**.
   - **Manual → Encender / Apagar.** Con el automático activo, dura hasta que cambie la red (máx. 24 h).
   - **Automático → Desactivar / Activar.** Desactivado, el relé se queda como está y solo obedece a Manual, también
-    al cambiar la red. Tras un reinicio del maestro vuelve el automático.
+    al cambiar la red. Se mantiene si el maestro se reinicia; tras un corte de luz del maestro vuelve el automático.
 
 Si lo apagas y lo vuelves a encender enseguida, verás **"⏳ Se enciende en 2 min 50 s"**: la plantilla esencial lo
 deja apagado un mínimo de 3 min para proteger el compresor, y se enciende solo al cumplirse. La protección de batería
@@ -172,9 +177,10 @@ También puedes escribir (sin barra):
 | `/ayuda` | Lista de órdenes y tu rol |
 | Enviar un `.bin` | Firmware: el bot dice qué es y ofrece dónde instalarlo (sección 8) |
 
-Avisos automáticos: se fue / volvió la red (y cómo se detectó), inversor sin datos, batería crítica, cambios
-manuales, relé sin respuesta y cada arranque (con la versión, el motivo del reinicio y la memoria libre). Los
-cambios de modo del inversor solo quedan en `/log`.
+Avisos automáticos, en palabras sencillas: corte de red / volvió la red, sin datos del inversor, batería muy baja,
+cambios hechos en el propio relé y cada arranque con la versión. Si el maestro se reinició por un fallo, el aviso lo
+dice y añade el detalle técnico. Cómo se detectó la red y los cambios de modo del inversor quedan en `/log` y en el
+historial.
 
 ---
 

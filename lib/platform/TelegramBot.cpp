@@ -167,6 +167,9 @@ size_t TelegramBot::readExact(uint8_t* buf, size_t n) {
     if (k > 0) {
       got += k;
       last = millis();
+      // Con datos llegando sin pausa (un .bin de 670 KB por una buena conexión) el bucle no cedía nunca y el
+      // watchdog reiniciaba el maestro a media descarga (visto en placa: 0.3.4, epc en system_get_time).
+      yield();
     } else {
       if (!tls_->connected() && !tls_->available()) break;
       yield();
@@ -406,6 +409,12 @@ bool TelegramBot::send(const String& text, const char* keyboard) {
   bool ok = true;
   for (uint8_t i = 0; i < nChats_; i++) ok = sendTo(chats_[i].id, text, keyboard) && ok;
   return ok;
+}
+
+bool TelegramBot::confirmUpdates() {
+  JsonDocument filter, doc;
+  filter["ok"] = true;  // no se lee nada más: lo que llegue después se entregará de nuevo
+  return requestJson("/getUpdates?offset=" + i64(offset_) + "&timeout=0&limit=1", doc, filter) == 200;
 }
 
 void TelegramBot::poll(Handler handler) {

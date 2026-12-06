@@ -14,14 +14,17 @@ header{display:flex;align-items:center;justify-content:space-between}
 h1{font-size:17px;font-weight:600;margin:0}
 .ib{width:42px;height:42px;border:0;border-radius:50%;background:var(--bg2);display:flex;align-items:center;justify-content:center;cursor:pointer}
 .ib svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-#hero{text-align:center;padding:34px 0 26px}
-#soc{font-size:76px;font-weight:200;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
-#soc small{font-size:30px;color:var(--mu2);margin-left:2px}
-#lvl{width:180px;height:6px;border-radius:3px;background:var(--ln);margin:16px auto 14px;overflow:hidden}
-#lvl i{display:block;height:100%;width:0;border-radius:3px;background:var(--mu);transition:width 1s}
+#hero{text-align:center;padding:26px 0 24px}
+#batt{--c:#d1d5db;--f:rgba(156,163,175,.22);display:flex;flex-direction:column;align-items:center;margin-bottom:18px}
+#batt.on{--c:var(--g1);--f:rgba(22,163,74,.2)}#batt.off{--c:var(--r1);--f:rgba(220,38,38,.16)}
+#cap{width:38px;height:9px;border-radius:6px 6px 0 0;background:var(--c);transition:background .6s}
+#cell{position:relative;width:136px;height:190px;border-radius:30px;border:3px solid var(--c);overflow:hidden;display:flex;align-items:center;justify-content:center;transition:border-color .6s}
+#fill{position:absolute;left:0;right:0;bottom:0;height:0;background:var(--f);transition:height 1.2s cubic-bezier(.2,.8,.2,1)}
+#batt.chg #fill{animation:br 2.4s ease-in-out infinite}@keyframes br{50%{opacity:.55}}
+#soc{position:relative;font-size:46px;font-weight:300;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+#soc small{font-size:20px;color:var(--mu2);margin-left:1px}
 #line{font-size:16px;font-weight:500}
 #line.on{color:var(--g1)}#line.off{color:var(--r1)}
-#lvl.on i{background:var(--g1)}#lvl.off i{background:var(--r1)}
 #sub{font-size:14px;color:var(--mu2);margin-top:2px;font-variant-numeric:tabular-nums}
 #alert{display:none;margin:0 0 16px;padding:12px 14px;border-radius:14px;background:#fef2f2;color:#991b1b;font-size:14px}
 .cap{font-size:13px;color:var(--mu2);margin:8px 2px 10px}
@@ -31,7 +34,6 @@ h1{font-size:17px;font-weight:600;margin:0}
 .card b{display:block;font-weight:600}.card span{display:block;font-size:14px;color:var(--mu2)}
 .card em{font-style:normal;font-size:14px;color:var(--mu2);margin-left:auto;white-space:nowrap}
 .card em.on{color:var(--g1);font-weight:600}.card .warn{color:var(--r1)}
-.add{width:100%;padding:15px;border:1.5px dashed #e5e7eb;border-radius:18px;background:none;color:var(--mu2);font-weight:500;cursor:pointer}
 .links{display:flex;justify-content:center;gap:24px;margin-top:26px}
 .lk{background:none;border:0;padding:6px;color:var(--mu2);font-size:14px;text-decoration:underline;cursor:pointer}
 #ov{position:fixed;inset:0;background:rgba(17,24,39,.3);opacity:0;pointer-events:none;transition:opacity .2s;z-index:5}
@@ -85,11 +87,11 @@ svg.c{width:100%;height:60px;display:block;margin-top:6px;overflow:visible}svg.c
 </style></head><body>
 <main>
 <header><h1>LoadPilot</h1><button class="ib" aria-label="Ajustes" onclick="openSheet('cf')"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></header>
-<section id="hero"><div id="soc">--</div><div id="lvl"><i></i></div><div id="line">Conectando…</div><div id="sub"></div></section>
+<section id="hero"><div id="batt"><div id="cap"></div><div id="cell"><div id="fill"></div><div id="soc">--</div></div></div><div id="line">Conectando…</div><div id="sub"></div></section>
 <div id="alert"></div>
 <p class="cap" id="relcap" hidden>Relés</p>
 <div id="relays"></div>
-<button class="add" onclick="openAdd()">+ Añadir relé</button>
+<p class="note" id="norel" hidden>Aún no hay relés. <button class="lk" onclick="openAdd()">Añadir uno</button></p>
 <div class="links"><button class="lk" onclick="openSheet('hi')">Últimas 24 h</button><button class="lk" onclick="openSheet('ev')">Qué ha pasado</button></div>
 </main>
 <div id="ov" onclick="closeSheet()"></div>
@@ -120,7 +122,7 @@ svg.c{width:100%;height:60px;display:block;margin-top:6px;overflow:visible}svg.c
 </section>
 
 <section class="sh" id="sh-hi"><div class="grab"></div><h2>Últimas 24 h</h2><p class="note" id="hisub"></p>
-<div class="ch"><div class="chh">Luz<span id="v-grid"></span></div><svg class="c" id="c-grid" viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Cuándo hubo luz"></svg><p class="chs" id="s-grid"></p></div>
+<div class="ch"><div class="chh">Red<span id="v-grid"></span></div><svg class="c" id="c-grid" viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Cuándo hubo red"></svg><p class="chs" id="s-grid"></p></div>
 <div id="c-relays-h"></div>
 <div class="ch" id="b-pv"><div class="chh">Solar<span id="v-pv"></span></div><svg class="c" id="c-pv" viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Potencia solar"></svg><p class="chs" id="s-pv"></p></div>
 <div class="ch"><div class="chh">Batería<span id="v-soc"></span></div><svg class="c" id="c-soc" viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Nivel de batería"></svg><p class="chs" id="s-soc"></p></div>
@@ -141,6 +143,7 @@ svg.c{width:100%;height:60px;display:block;margin-top:6px;overflow:visible}svg.c
 <details><summary>Más opciones</summary><div class="inl">No pasar de <input id="c-maxw" type="number" min="100"> W entre todos los relés</div></details>
 <button class="btn" id="c-save">Guardar</button>
 <div class="menu" style="margin-top:22px">
+<button class="card" onclick="openAdd()"><div><b>Añadir relé</b><span>Busca los relés nuevos que tengas cerca</span></div></button>
 <button class="card" onclick="openSheet('net')"><div><b>Wi-Fi y Telegram</b><span>Internet, avisos y contraseña de los relés</span></div></button>
 <button class="card" onclick="openSheet('up')"><div><b>Actualizar LoadPilot</b><span id="cfver"></span></div></button>
 <button class="card" id="settime" hidden><div><b>Poner la hora de este móvil</b><span>El maestro no tiene hora (sin internet)</span></div></button>
@@ -181,9 +184,9 @@ const hm=s=>{const m=Math.round(s/60),h=Math.floor(m/60);return h?h+' h'+(m%60?'
 const cd=s=>s<60?'menos de 1 min':hm(Math.ceil(s/60)*60);
 
 // ---------- qué hace cada relé, en palabras ----------
-const KIND={essential:['Nevera o esencial','Siempre con luz. En un apagón, a ratos para ahorrar batería.'],
- gridOnly:['Solo con luz','Se apaga en los apagones y vuelve con la luz.'],
- outage:['Solo en apagón','Se enciende cuando se va la luz y se apaga un rato después de que vuelva.'],
+const KIND={essential:['Nevera o esencial','Siempre con red. En un corte de red, a ratos para ahorrar batería.'],
+ gridOnly:['Solo con red','Se apaga en los cortes de red y vuelve con la red.'],
+ outage:['Solo en corte de red','Se enciende cuando se va la red y se apaga un rato después de que vuelva.'],
  schedule:['Con horario','Encendido en las horas que elijas, si hay batería.'],
  solar:['Con sol','Solo cuando sobra energía solar.'],
  fixed:['Siempre igual','Siempre encendido o siempre apagado.']};
@@ -204,13 +207,13 @@ async function status(){
  let s;try{s=await (await get('api/status')).json()}catch(e){if(e.message!=='login'){$('line').className='';$('line').textContent='Sin conexión con el maestro'}return}
  st=s;const i=s.inverter||{},soc=s.soc||{},a=i.batA,c=soc.combined;
  $('soc').innerHTML=c!=null?Math.round(c)+'<small>%</small>':'--';
- $('lvl').firstChild.style.width=(c!=null?Math.max(2,Math.min(100,c)):0)+'%';
- const cls=!s.inverterOk?'':i.grid?'on':'off';$('line').className=cls;$('lvl').className=cls;
- $('line').textContent=!s.inverterOk?'Sin datos del inversor':(i.grid?'Con luz':'Sin luz')+(a>=1?' · cargando':a<=-1?' · usando batería':'');
+ $('fill').style.height=(c!=null?Math.max(0,Math.min(100,c)):0)+'%';
+ const cls=!s.inverterOk?'':i.grid?'on':'off';$('line').className=cls;$('batt').className=cls+(a>=1?' chg':'');
+ $('line').textContent=!s.inverterOk?'Sin datos del inversor':(i.grid?'Con red':'Corte de red')+(a>=1?' · cargando':a<=-1?' · usando batería':'');
  $('sub').textContent='Consumo '+n(i.loadW)+' W'+(s.solar?' · Solar '+n(i.pvW)+' W':'');
- const al=[];if(s.dryRun)al.push('Solo observando: no mueve los relés (Ajustes).');if(!s.inverterOk)al.push('El inversor no responde: los relés siguen con su última orden.');if(s.batteryCritical)al.push('Batería muy baja: lo no esencial está apagado.');if(s.espnowBadKey)al.push('Hay un relé cerca con otra contraseña. Mira «Añadir relé».');
+ const al=[];if(s.dryRun)al.push('Solo observando: no mueve los relés (Ajustes).');if(!s.inverterOk)al.push('El inversor no responde: los relés siguen con su última orden.');if(s.batteryCritical)al.push('Batería muy baja: lo no esencial está apagado.');if(s.espnowBadKey)al.push('Hay un relé cerca con otra contraseña. Mira Ajustes → Añadir relé.');
  $('alert').style.display=al.length?'block':'none';$('alert').innerHTML=al.map(esc).join('<br>');
- const rs=s.relays||[];$('relcap').hidden=!rs.length;
+ const rs=s.relays||[];$('relcap').hidden=!rs.length;$('norel').hidden=!!rs.length;
  $('relays').innerHTML=rs.map((r,k)=>{const g=brief(r),c=cfg&&cfg.relays[k],kd=c&&KIND[c.template];
   return `<button class="card" onclick="openRelay(${k})"><i class="dot ${g.on?'on':''}"></i><div><b>${esc(r.name)}</b><span class="${g.warn?'warn':''}">${g.warn?'No responde':esc(g.line||(kd?kd[0]:''))}</span></div><em class="${g.on?'on':''}">${g.on?'Encendido':'Apagado'}</em></button>`}).join('');
  $('meta').textContent='Versión '+s.version+' · '+(s.time?new Date(s.time*1000).toLocaleString():'sin hora')+' · memoria '+s.heap+' B';
@@ -261,13 +264,15 @@ function showEdit(){
  $('ed-name').value=ed.name||'';
  $('ed-kinds').innerHTML=kinds.map(k=>`<label class="kind ${k===t?'sel':''}"><input type="radio" name="kind" value="${k}" ${k===t?'checked':''}><div><b>${KIND[k][0]}</b><span>${KIND[k][1]}</span></div></label>`).join('');
  let o='',adv='';
- if(t==='essential'){o=`<div class="inl">En un apagón: ${num('nOn',ed.normal.on/60,'min="5"')} min encendido, ${num('nOff',ed.normal.off/60,'min="5"')} min apagado</div>`;
+ if(t==='essential'){o=`<div class="inl">En un corte de red: ${num('nOn',ed.normal.on/60,'min="5"')} min encendido, ${num('nOff',ed.normal.off/60,'min="5"')} min apagado</div>`;
   adv=`<div class="inl">Si la batería baja de ${num('socLow',ed.socLow)} %: ${num('aOn',ed.austere.on/60,'min="5"')} min encendido, ${num('aOff',ed.austere.off/60,'min="5"')} min apagado</div>
-  <label class="chk"><input type="checkbox" data-k="offFirst" ${ed.offFirst?'checked':''}><span>Al irse la luz, empezar apagado</span></label>
+  <label class="chk"><input type="checkbox" data-k="offFirst" ${ed.offFirst?'checked':''}><span>Al irse la red, empezar apagado</span></label>
   <div class="inl">Apagar del todo si la batería baja de ${num('socOff',ed.socOff||0)} % <small>(0 = nunca)</small></div>
-  <div class="inl">En un apagón, de ${tim('start',ed.startMin??1140)} a ${tim('end',ed.endMin??420)}: <select data-k="sched">${[['','nada especial'],['on','encendido'],['off','apagado']].map(([v,l])=>`<option value="${v}" ${(ed.sched||'')===v?'selected':''}>${l}</option>`).join('')}</select></div>
+  <div class="inl">En un corte de red, de ${tim('start',ed.startMin??1140)} a ${tim('end',ed.endMin??420)}: <select data-k="sched">${[['','nada especial'],['on','encendido'],['off','apagado']].map(([v,l])=>`<option value="${v}" ${(ed.sched||'')===v?'selected':''}>${l}</option>`).join('')}</select></div>
   ${ed.sched==='on'?`<div class="inl">…mientras la batería pase de ${num('schedSoc',ed.socMin??30)} %</div>`:''}`}
- if(t==='outage')o=`<div class="inl">Se apaga ${num('offAfterMin',ed.offAfterMin??10,'min="1" max="720"')} min después de volver la luz</div>`;
+ if(t==='outage')o=`<div class="inl">Se apaga ${num('offAfterMin',ed.offAfterMin??10,'min="1" max="720"')} min después de volver la red</div>
+  <label class="chk"><input type="checkbox" data-k="win" ${ed.sched?'checked':''}><span>Solo a ciertas horas<small>Por ejemplo, luces solo de noche</small></span></label>
+  ${ed.sched?`<div class="inl">De ${tim('start',ed.startMin??1140)} a ${tim('end',ed.endMin??420)}</div>`:''}`;
  if(t==='schedule')o=`<div class="inl">De ${tim('start',ed.startMin)} a ${tim('end',ed.endMin)}, si la batería pasa de ${num('socMin',ed.socMin)} %</div>`;
  if(t==='solar'){o=`<div class="inl">Si sobran ${num('surplusW',ed.surplusW)} W y la batería pasa de ${num('socMin',ed.socMin)} %</div>`;adv=`<div class="inl">Encendido al menos ${num('minOn',ed.minOnS/60)} min</div>`}
  if(t==='fixed')o=`<div class="inl">Siempre <select data-k="fixed"><option value="on" ${ed.fixed.type==='on'?'selected':''}>encendido</option><option value="off" ${ed.fixed.type!=='on'?'selected':''}>apagado</option></select></div>`;
@@ -278,6 +283,7 @@ function showEdit(){
  $('ed-del').hidden=ei<0;
  document.querySelectorAll('#ed-kinds input').forEach(x=>x.onchange=()=>{readEdit();const keep={name:ed.name,host:ed.host,open:ed.open,nominalW:ed.nominalW};ed=Object.assign({template:x.value},JSON.parse(JSON.stringify(DEF[x.value])),keep);showEdit()});
  const sc=document.querySelector('#ed-adv [data-k="sched"]');if(sc)sc.onchange=()=>{readEdit();showEdit();$('ed-more').open=true};
+ const wn=document.querySelector('#ed-opts [data-k="win"]');if(wn)wn.onchange=()=>{readEdit();showEdit()};
  if(!$('sh-ed').classList.contains('open'))openSheet('ed')}
 // Del formulario al relé, solo con los campos de su comportamiento (lo que espera el maestro)
 function readEdit(){
@@ -285,13 +291,14 @@ function readEdit(){
  ed.name=$('ed-name').value.trim();ed.host=(v('host')??ed.host).trim();ed.open=!!v('open');ed.nominalW=+v('nominalW')||0;
  if(t==='essential'){ed.normal={type:'cycle',on:v('nOn')*60,off:v('nOff')*60};ed.austere={type:'cycle',on:v('aOn')*60,off:v('aOff')*60};ed.socLow=+v('socLow');ed.offFirst=!!v('offFirst');ed.socOff=+v('socOff')||0;
   ed.sched=v('sched')||'';ed.startMin=mins(v('start'));ed.endMin=mins(v('end'));if(v('schedSoc')!=null)ed.socMin=+v('schedSoc')}
- if(t==='outage')ed.offAfterMin=+v('offAfterMin');
+ if(t==='outage'){ed.offAfterMin=+v('offAfterMin');ed.sched=v('win')?'on':'';if(v('start')!=null){ed.startMin=mins(v('start'));ed.endMin=mins(v('end'))}}
  if(t==='schedule'){ed.startMin=mins(v('start'));ed.endMin=mins(v('end'));ed.socMin=+v('socMin')}
  if(t==='solar'){ed.surplusW=+v('surplusW');ed.socMin=+v('socMin');ed.minOnS=v('minOn')*60}
  if(t==='fixed')ed.fixed={type:v('fixed')}}
 function cleanRelay(e){const o={name:e.name,host:e.host,nominalW:e.nominalW,template:e.template};if(e.open)o.open=true;
  const f={essential:['normal','austere','socLow','hyst','offFirst','socOff'],outage:['offAfterMin'],schedule:['startMin','endMin','socMin'],solar:['surplusW','socMin','minOnS'],fixed:['fixed','essential'],gridOnly:[]}[e.template];
- f.forEach(k=>o[k]=e[k]);if(e.template==='essential'&&e.sched)Object.assign(o,{sched:e.sched,startMin:e.startMin,endMin:e.endMin,socMin:e.socMin??30});return o}
+ f.forEach(k=>o[k]=e[k]);if(e.template==='outage'&&e.sched)Object.assign(o,{sched:'on',startMin:e.startMin??1140,endMin:e.endMin??420});
+ if(e.template==='essential'&&e.sched)Object.assign(o,{sched:e.sched,startMin:e.startMin,endMin:e.endMin,socMin:e.socMin??30});return o}
 $('ed-save').onclick=async()=>{readEdit();if(!ed.name)return toast('Ponle un nombre');if(!ed.template)return toast('Elige qué hace');if(!ed.host)return toast('Falta la dirección del relé (Más opciones)');
  const c=JSON.parse(JSON.stringify(cfg));if(ei<0)c.relays.push(cleanRelay(ed));else c.relays[ei]=cleanRelay(ed);saveCfg(c)};
 $('ed-del').onclick=()=>{if(!confirm('¿Quitar «'+ed.name+'»? El relé se queda como esté ahora.'))return;const c=JSON.parse(JSON.stringify(cfg));c.relays.splice(ei,1);saveCfg(c)};
@@ -355,8 +362,8 @@ function draw(txt){
  const gk=r=>r[8]==='1'?'on':r[8]==='0'?'off':null;
  $('c-grid').innerHTML=bands(pts,gk,{on:'rgba(34,197,94,.22)',off:'rgba(239,68,68,.12)'});
  const on=pts.filter(p=>gk(p.r)==='on').length*60,off=pts.filter(p=>gk(p.r)==='off').length*60,cuts=runs(pts,gk).filter(u=>u.k==='off').length;
- $('v-grid').innerHTML='<b>'+hm(on)+'</b> con luz';
- $('s-grid').textContent=off?'Sin luz '+hm(off)+' en '+cuts+(cuts===1?' apagón':' apagones'):'Sin apagones';
+ $('v-grid').innerHTML='<b>'+hm(on)+'</b> con red';
+ $('s-grid').textContent=off?'Sin red '+hm(off)+' en '+cuts+(cuts===1?' corte':' cortes'):'Sin cortes de red';
  const names=(st&&st.relays||[]).map(r=>r.name);
  $('c-relays-h').innerHTML=names.map((nm,i)=>{const k=r=>r[12]===''||r[12]==null?null:((+r[12]>>i)&1?'on':'off'),t=pts.filter(p=>k(p.r)==='on').length*60;
   return `<div class="ch"><div class="chh">${esc(nm)}<span><b>${hm(t)}</b> encendido</span></div><svg class="c s" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Cuándo estuvo encendido">${bands(pts,k,{on:'rgba(34,197,94,.5)',off:'rgba(17,24,39,.05)'})}</svg></div>`}).join('');
@@ -372,7 +379,7 @@ function draw(txt){
  $('s-load').textContent='Media '+Math.round(ld.reduce((a,b)=>a+b,0)/ld.length)+' W · máx. '+Math.round(Math.max(...ld))+' W · '+kwh(pts,3)+' kWh'}
 // Eventos, agrupados por día y en palabras. Lo apuntado "sin hora" después del último arranque es de este
 // arranque: su hora real es la del arranque (hora actual - tiempo encendido) más sus segundos.
-const EVT={'arranque':'El maestro arrancó','se fue la red':'Se fue la luz','volvio la red':'Volvió la luz','inversor sin datos':'El inversor no responde',
+const EVT={'arranque':'El maestro arrancó','se fue la red':'Corte de red','volvio la red':'Volvió la red','inversor sin datos':'El inversor no responde',
  'inversor OK':'El inversor responde de nuevo','alarma':'Alarma del inversor','bateria critica':'Batería muy baja','configuracion':'Cambio de ajustes'};
 async function events(){
  let txt;try{txt=await (await get('api/events?last=50')).text()}catch(e){return}

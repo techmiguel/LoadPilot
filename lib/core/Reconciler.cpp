@@ -32,7 +32,14 @@ bool Reconciler::phase(uint8_t i, uint32_t nowMs, bool& on, uint32_t& leftS) con
   return true;
 }
 
-void Reconciler::tick(RelayLink& link, uint8_t n, const Action* desired, uint32_t nowMs) {
+void Reconciler::backoff(State& s, uint32_t nowMs) {
+  s.reachable = false;
+  s.backoffS = s.backoffS ? s.backoffS * 2 : cfg_.retryMinS;
+  if (s.backoffS > cfg_.retryMaxS) s.backoffS = cfg_.retryMaxS;
+  s.nextTryMs = nowMs + s.backoffS * 1000UL;
+}
+
+void Reconciler::poll(RelayLink& link, uint8_t n, uint32_t nowMs) {
   if (n > MAX_RELAYS) n = MAX_RELAYS;
   for (uint8_t i = 0; i < n; i++) {
     State& s = st_[i];
@@ -42,12 +49,16 @@ void Reconciler::tick(RelayLink& link, uint8_t n, const Action* desired, uint32_
       s.sentValid = false;  // fuerza a reenviar la intención actual
     }
 
-    if (s.pollNow || due(nowMs, s.nextPollMs)) {
+    bool blind = !s.seenValid && !s.sentValid;  // recién arrancado el maestro: aún no sabe qué ejecuta
+    if (s.pollNow || due(nowMs, s.nextPollMs) || (blind && due(nowMs, s.nextTryMs))) {
       s.pollNow = false;
       s.nextPollMs = nowMs + cfg_.pollS * 1000UL;
       RelayStatus rs;
       s.reachable = link.status(i, rs);
+      if (!s.reachable && blind) backoff(s, nowMs);
       if (s.reachable) {
+        s.backoffS = 0;  // contesta: se le puede ordenar ya
+        s.nextTryMs = nowMs;
         s.seen = rs.running;
         s.seenValid = true;
         if (rs.leftS && (rs.running.type == ActionType::Cycle || rs.running.type == ActionType::OnFor)) {
@@ -68,11 +79,23 @@ void Reconciler::tick(RelayLink& link, uint8_t n, const Action* desired, uint32_
         }
       }
     }
+  }
+}
 
+void Reconciler::send(RelayLink& link, uint8_t n, const Action* desired, uint32_t nowMs) {
+  if (n > MAX_RELAYS) n = MAX_RELAYS;
+  for (uint8_t i = 0; i < n; i++) {
+    State& s = st_[i];
     if (s.manual || (s.sentValid && s.sent == desired[i]) || !due(nowMs, s.nextTryMs)) continue;
-    if (link.apply(i, desired[i])) {
+    if (!s.sentValid && !s.seenValid) continue;  // primero saber qué ejecuta (poll)
+    if (!s.sentValid && s.seen == desired[i]) {  // ya hace lo que toca: se adopta y su rutina sigue donde iba
       s.sent = desired[i];
       s.sentValid = true;
+      continue;
+    }
+    if (link.apply(i, desired[i])) {
+      s.sent = s.seen = desired[i];  // lo visto también: si no, una adopción posterior compararía con lo de antes
+      s.sentValid = s.seenValid = true;
       // Las rutinas del SmartRele empiezan por la fase encendida; el temporizador, encendido.
       s.phaseValid = desired[i].type == ActionType::Cycle || desired[i].type == ActionType::OnFor;
       s.phaseOn = true;
@@ -81,10 +104,7 @@ void Reconciler::tick(RelayLink& link, uint8_t n, const Action* desired, uint32_
       s.reachable = true;
       s.backoffS = 0;
     } else {
-      s.reachable = false;
-      s.backoffS = s.backoffS ? s.backoffS * 2 : cfg_.retryMinS;
-      if (s.backoffS > cfg_.retryMaxS) s.backoffS = cfg_.retryMaxS;
-      s.nextTryMs = nowMs + s.backoffS * 1000UL;
+      backoff(s, nowMs);
     }
   }
 }

@@ -45,7 +45,7 @@ struct Download {
   File file;
   FwInfo info;
   Sha256 hash;
-  uint32_t got = 0;
+  uint32_t got = 0, size = 0;
   bool headOk = true;
 };
 
@@ -55,6 +55,7 @@ bool toFile(const uint8_t* d, size_t n, void* ctx) {
   dl.info.feed(d, n);
   dl.hash.update(d, n);
   dl.got += n;
+  fwtrace::mark(fwtrace::Download, dl.got, dl.size);
   return dl.file.write(d, n) == n;
 }
 
@@ -123,7 +124,7 @@ void view(const TgUpdate& u, Screen screen, int8_t relay = -1, const String& not
     snprintf_P(text.get(), TEXT, PSTR("MODO SEGURO: el firmware falló al arrancar. Envíame otro .bin para instalarlo."));
     kb->clear();
   } else if (screen == Screen::Status) {
-    tgStatus(*v, text.get(), TEXT, *kb);
+    tgStatus(*v, text.get(), TEXT, *kb, u.role);
   } else if (screen == Screen::Relay) {
     tgRelayMenu(*v, i, u.role, text.get(), TEXT, *kb);
   } else if (screen == Screen::Info) {
@@ -214,8 +215,10 @@ void onDocument(const TgUpdate& u) {
   historyFlush();
   std::unique_ptr<Download> dl(new Download());
   if (!dl || !(dl->file = LittleFS.open(FW_PATH, "w"))) return void(bot.sendTo(u.chat, F("No se pudo guardar el fichero.")));
+  dl->size = u.docSize;
   int code = bot.download(u.docId, toFile, dl.get());
   dl->file.close();
+  fwtrace::mark(fwtrace::None, 0);  // descargado (o fallido, y ya se dice): el rastro sigue al instalar
   if (code != 200 || dl->got != u.docSize) {
     dropFw();
     LOG.printf_P(PSTR("# firmware por Telegram: descarga fallida (HTTP %d, %u de %u bytes)\n"), code, dl->got, u.docSize);
@@ -242,7 +245,10 @@ String installMaster() {
   FwWriter w(fw.size);
   uint8_t buf[512];
   size_t n;
-  while ((n = f.read(buf, sizeof buf)) > 0 && w.write(buf, n)) yield();
+  while ((n = f.read(buf, sizeof buf)) > 0 && w.write(buf, n)) {
+    fwtrace::mark(fwtrace::FlashFromFile, w.written(), fw.size);
+    yield();
+  }
   f.close();
   bool ok = w.finish(w.written() == fw.size);
   if (!ok) {
@@ -395,6 +401,20 @@ void onButton(const TgUpdate& u) {
       return startRelays(u, uint8_t(1 << c.relay));
     case TgAct::FwAll:
       return startRelays(u, 0xFF);
+    case TgAct::RestartAsk: {
+      char text[200];
+      TgKeyboard kb;
+      tgRestartAsk(text, sizeof text, kb);
+      bot.answer(u.cbId);
+      return void(bot.edit(u.chat, u.msgId, text, kb.json()));
+    }
+    case TgAct::Restart:
+      bot.answer(u.cbId, F("Reiniciando"));
+      bot.edit(u.chat, u.msgId, F("🔁 Reiniciando LoadPilot… te aviso al volver."));
+      bot.confirmUpdates();  // si no, al volver Telegram entregaría otra vez este botón y reiniciaría en bucle
+      LOG.println(F("# reinicio pedido por Telegram"));
+      restartAtMs = millis() + 1000;
+      return;
     case TgAct::FwCancel:
       if (!job.queue) dropFw();
       bot.answer(u.cbId, F("Cancelado"));
@@ -507,7 +527,13 @@ void telegramNotify(const Event& e) {
   // y el motivo del reinicio: si fue un fallo (watchdog, excepción), se ve sin entrar a la web.
   if (e.type != EventType::Boot) return bot.notify(String(buf));
   // Con el panel fijo: así aparece (o se actualiza con los nombres de los relés) en cada arranque.
-  bot.notify(String(buf) + F(" Version " LOADPILOT_VERSION ". Reinicio: ") + ESP.getResetReason() + resetDetail() +
-                 F(" · memoria libre ") + String(ESP.getFreeHeap()) + F(" B."),
-             true);
+  // Reinicio normal (encendido, pedido, actualización): solo la versión. Por un fallo, se dice y va el detalle técnico.
+  rst_info* ri = ESP.getResetInfoPtr();
+  bool fault = ri->reason == REASON_WDT_RST || ri->reason == REASON_EXCEPTION_RST || ri->reason == REASON_SOFT_WDT_RST;
+  String msg = String(buf) + F(" Versión " LOADPILOT_VERSION ".");
+  if (*bootFwReport) msg += String(F("\n")) + bootFwReport;
+  if (fault)
+    msg += String(F("\nSe reinició por un fallo interno; ya funciona. Detalle: ")) + ESP.getResetReason() + resetDetail() +
+           F(" · memoria ") + String(ESP.getFreeHeap()) + F(" B");
+  bot.notify(msg, true);
 }

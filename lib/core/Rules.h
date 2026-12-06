@@ -101,6 +101,9 @@ class RelayRules {
   // relayOn: si el relé está encendido ahora (para el excedente FV). nowMs: tiempo monotónico.
   Decision evaluate(const RelayConfig& cfg, const SystemState& s, bool relayOn, uint32_t nowMs);
   void reset() { *this = RelayRules(); }
+  // Tras arrancar el maestro: el relé ya ejecuta `running`. La primera regla que da esa acción se toma como la que
+  // mandaba (sus condiciones, cumplidas): si ya no se cumplen, se suelta tras su espera, como sin el reinicio.
+  void seed(const RelayConfig& cfg, const Action& running);
   // Próxima regla de más prioridad que `current` que va a mandar solo por paso del tiempo (sus condiciones ya
   // se cumplen y alguna espera su confirmación). rule/inS: cuál y en cuántos segundos. false = ninguna.
   // rule = cfg.nRules: la regla actual se suelta (espera de salida) y pasa a mandar la acción por defecto.

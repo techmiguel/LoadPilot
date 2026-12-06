@@ -180,22 +180,24 @@ bool isAlert(EventType t) {
 size_t formatEventText(const Event& e, const char* relayName, char* buf, size_t size) {
   int k = 0;
   switch (e.type) {
-    case EventType::GridLost: k = snprintf(buf, size, "Se fue la red. Funcionando con bateria."); break;
-    case EventType::GridBack:  // value: 1 = por la tensión, 2 = por los bits del inversor (ver SystemState)
-      k = snprintf(buf, size, "Volvio la red%s. Los reles pasan a sus reglas con red.",
-                   e.value == 3 ? " (tension y bits del inversor)" : e.value == 2 ? " (bits del inversor; la tension marca 0)"
-                                                    : e.value == 1 ? " (por la tension)" : "");
+    // Textos para cualquiera: qué pasa y qué hace la casa. Cómo se detectó la red (e.value) queda en el historial.
+    case EventType::GridLost: k = snprintf(buf, size, "🔌 Corte de red. La casa funciona con la batería."); break;
+    case EventType::GridBack: k = snprintf(buf, size, "⚡ Volvió la red."); break;
+    case EventType::InverterLost:
+      k = snprintf(buf, size, "⚠️ No llegan datos del inversor. Los relés siguen como estaban.");
       break;
-    case EventType::InverterLost: k = snprintf(buf, size, "No hay datos del inversor: los reles siguen con su ultima orden."); break;
-    case EventType::InverterBack: k = snprintf(buf, size, "El inversor vuelve a responder."); break;
+    case EventType::InverterBack: k = snprintf(buf, size, "✅ Vuelven a llegar datos del inversor."); break;
     case EventType::BatteryCritical:
-      k = snprintf(buf, size, "BATERIA CRITICA (%.0f %%): apagadas las cargas no esenciales.", e.value / 2.0);
+      k = snprintf(buf, size, "🪫 Batería muy baja (%.0f %%): se apagan los aparatos no esenciales.", e.value / 2.0);
       break;
     case EventType::ManualOverride:
-      k = snprintf(buf, size, "%s se cambio a mano: se respeta un tiempo y luego vuelve a sus reglas.",
-                   relayName ? relayName : "Un rele");
+      k = snprintf(buf, size, "✋ %s se cambió en el propio relé: se respeta 2 h y luego vuelve al automático.",
+                   relayName ? relayName : "Un relé");
       break;
-    case EventType::Boot: k = snprintf(buf, size, "LoadPilot arranco (arranques seguidos: %u).", unsigned(e.value)); break;
+    case EventType::Boot:
+      k = e.value > 1 ? snprintf(buf, size, "⚠️ LoadPilot se ha reiniciado %u veces seguidas.", unsigned(e.value))
+                      : snprintf(buf, size, "✅ LoadPilot está en marcha.");
+      break;
     default: k = 0; if (size) buf[0] = 0; break;
   }
   return k < 0 || size_t(k) >= size ? 0 : size_t(k);

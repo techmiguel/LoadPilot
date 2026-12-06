@@ -54,7 +54,9 @@ class TelegramBot {
   const String& lastError() const { return lastError_; }
   uint32_t lowMemory() const { return lowMemory_; }  // veces que no se conectó por falta de memoria
   bool isOpen() const { return tls_ != nullptr; }  // conexión TLS reservada (diagnóstico de memoria)
-  void disconnect() { release(); }  // libera la memoria TLS ya; se reconecta sola en el siguiente loop()
+  void disconnect() { release(); }
+  // Confirma a Telegram lo ya atendido (si no, tras reiniciar volvería a entregarlo: p. ej. el botón Reiniciar).
+  bool confirmUpdates();  // libera la memoria TLS ya; se reconecta sola en el siguiente loop()
 
  private:
   static constexpr uint32_t FAST_FOR_MS = 120000;

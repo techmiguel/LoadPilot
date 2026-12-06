@@ -2,7 +2,33 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones [SemVer](https://semver.org/lang/es/).
 
-## [Sin publicar] · 0.4.0
+## [Sin publicar] · 0.4.1
+### Añadido
+- **Tras reiniciar el maestro, los relés siguen igual**: antes de ordenar nada pregunta a cada relé qué hace; si ya es
+  lo que toca, lo deja seguir (una rutina 60/180 que llevaba 100 min apagada sigue por el minuto 100; antes volvía a
+  empezar). La regla que mandaba sigue mandando (p. ej. "Solo en corte de red" espera sus 10 min aunque la red ya
+  haya vuelto) y no hay arranque escalonado ni tiempos mínimos para lo que ya estaba encendido. Lo puesto a mano
+  (Encender/Apagar, automático desactivado) sobrevive al reinicio en la memoria RTC (no a un corte de luz).
+- **"Solo en corte de red" con horario** opcional ("Solo a ciertas horas", p. ej. luces de 19:00 a 7:00).
+- **Telegram: 🔁 Reiniciar LoadPilot** (admin, en Estado, con confirmación).
+- **Rastro de las actualizaciones**: si el maestro se reinicia a mitad de una actualización (web o Telegram), al
+  arrancar dice en qué fase y por qué KB iba (memoria RTC). Para encontrar por qué la 0.4.0 aún se reinicia al
+  actualizar (watchdog con epc 0x40003b4d, en `uart_tx_one_char` de la ROM).
+
+### Cambiado
+- **Batería como una pila** en la web: se llena con el nivel, verde con red y roja en un corte, y respira al cargar.
+- **Añadir relé** pasa a Ajustes (⚙ arriba a la derecha). Sin relés, la página lo ofrece.
+- "Apagón" pasa a **"Corte de red"** (y "luz" a "red") en la web, Telegram y la guía.
+- **Telegram en palabras sencillas**: Estado sin voltios ni amperios ("Batería 62 % · cargando", "Corte de red: la
+  casa usa la batería"), rutinas como "a ratos: 1 h sí, 3 h no", el porqué sin números de regla, avisos con icono y
+  el arranque solo con la versión (el detalle técnico, solo si fue un fallo).
+
+### Corregido
+- **La batería se quedaba en 100 % durante un corte**: el inversor da la corriente en amperios enteros y con poco
+  consumo marca 0 A; el estimador lo tomaba como reposo y volvía a leer la tensión de reposo tras cargar (alta). Ahora,
+  sin red, descuenta al menos lo que se consume (consumo ÷ rendimiento del inversor ÷ tensión).
+
+## 0.4.0 · 05/12/2026
 ### Añadido
 - **Añadir relé con un toque** (ADR 0022): la web lista los SmartRele que se oyen cerca y se añaden eligiendo nombre
   y qué hace, sin escribir direcciones. Los relés de fábrica (sin contraseña) se emparejan tal cual; los que tienen
@@ -22,6 +48,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
   relé en palabras ("Nevera o esencial", "Solo en apagón"…), con lo avanzado en "Más opciones". Ajustes con lo
   justo; Wi-Fi, Telegram y actualizar en hojas aparte.
 - Telegram: "Próximo: apagado en 6 min" (sin el número de regla).
+### Corregido
+- **Actualizar por Telegram reiniciaba el maestro a media descarga** (watchdog, epc en `system_get_time`, visto en
+  placa con la 0.3.4): con datos llegando sin pausa la lectura no cedía nunca. Ahora cede en cada trozo, y también al
+  escribir la flash desde la web. Para pasar de 0.3.x a 0.4.0 usa la web o el PC, no Telegram.
 
 ## 0.3.5 · 29/11/2026
 ### Cambiado

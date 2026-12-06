@@ -29,6 +29,7 @@
 #include "StaPolicy.h"
 #include "SumryDriver.h"
 #include "app.h"
+#include "fw_update.h"
 #include "modbus_ro.h"
 
 #if __has_include("secrets.h")
@@ -88,6 +89,7 @@ SystemState lastState;
 bool inverterFresh = false;
 uint32_t statReads = 0, statFails = 0;
 uint32_t restartAtMs = 0;
+const char* bootFwReport = "";
 
 uint32_t minHeap = UINT32_MAX;
 
@@ -200,6 +202,8 @@ void setup() {
   LOG.printf("\n%s · %s · reinicio: %s%s · arranques seguidos: %u\n", LP_FW_MARKER, inverter.name(),
                 ESP.getResetReason().c_str(), resetDetail().c_str(), boots);
   LOG.printf_P(PSTR("# heap al arrancar: %u\n"), ESP.getFreeHeap());
+  bootFwReport = fwtrace::takeReport();
+  if (*bootFwReport) LOG.printf("# %s\n", bootFwReport);
   bool fsOk = persist::begin();  // antes de la Wi-Fi: sus ajustes pueden estar en /net.json
   loadNet();
   telegramBegin();
@@ -346,6 +350,43 @@ void watchInternet(uint32_t now) {
   }
 }
 
+// Lo forzado a mano (Encender/Apagar un rato, automático desactivado) sobrevive a un reinicio del maestro (Telegram,
+// vigilante de internet, watchdog) en la memoria RTC; tras un corte de luz se pierde y mandan las reglas (lo seguro).
+// Cada relé lleva una huella de su nombre y host: si la configuración cambió, no se aplica a otro relé.
+namespace held {
+constexpr uint32_t SLOT = 44, MAGIC = 0x4C50484C;  // "LPHL"; netwatch usa 40-41
+struct Rec {
+  uint32_t magic, id[MAX_RELAYS];
+  Controller::Held h[MAX_RELAYS];
+};
+static_assert(SLOT * 4 + sizeof(Rec) <= 512 && sizeof(Rec) % 4 == 0, "memoria RTC de usuario: 512 B");
+uint32_t idOf(uint8_t i) {
+  uint32_t x = 2166136261u;  // FNV-1a
+  for (const char* p : {relayCfg[i].name, cfg.relays[i].host})
+    for (; *p; p++) x = (x ^ uint8_t(*p)) * 16777619u;
+  return x;
+}
+void save(uint32_t now) {
+  Rec r{};
+  r.magic = MAGIC;
+  for (uint8_t i = 0; i < ctl->size(); i++) {
+    r.id[i] = idOf(i);
+    r.h[i] = ctl->held(i, now);
+  }
+  ESP.rtcUserMemoryWrite(SLOT, reinterpret_cast<uint32_t*>(&r), sizeof r);
+}
+void restore(uint32_t now) {
+  Rec r{};
+  ESP.rtcUserMemoryRead(SLOT, reinterpret_cast<uint32_t*>(&r), sizeof r);
+  if (r.magic != MAGIC) return;
+  for (uint8_t i = 0; i < ctl->size(); i++)
+    if (r.id[i] == idOf(i) && r.h[i].mode) {
+      ctl->restore(i, r.h[i], now);
+      if (ctl->isForced(i)) LOG.printf("# %s: sigue como lo dejaste a mano antes de reiniciar\n", relayCfg[i].name);
+    }
+}
+}  // namespace held
+
 // Avisos de enlace: cuándo un relé pasa a ESP-NOW (o deja de oírse) y si llegan mensajes con otra contraseña.
 void watchEspNow() {
   static bool was[MAX_RELAYS] = {};
@@ -354,9 +395,10 @@ void watchEspNow() {
     if (k != was[i])
       LOG.printf("# %s: %s\n", relayCfg[i].name,
                  k ? ("por ESP-NOW (SmartRele " + String(espnow.peer(i).fw) + ")").c_str() : "ya no se oye por ESP-NOW");
+    // Se acaba de anunciar tras reiniciar (corte de luz, OTA), o es la primera vez que se le oye desde que arrancó el
+    // maestro: consultarlo ya (devolverle su orden, o saber qué ejecuta para no reiniciar su rutina).
+    if (ctl && !cfg.dryRun && (espnow.peer(i).rebootPending || (k && !was[i]))) ctl->pollNow(i);
     was[i] = k;
-    // Se acaba de anunciar tras reiniciar (corte de luz, OTA): consultarlo ya para devolverle su orden.
-    if (ctl && !cfg.dryRun && espnow.peer(i).rebootPending) ctl->pollNow(i);
   }
   static uint32_t lastBad = 0;
   if (espnow.lastInvalidMs() != lastBad) {
@@ -428,7 +470,17 @@ void controlStep(uint32_t now) {
   }
 
   uint32_t clearedBefore = ctl->overridesCleared();
+  static bool heldRestored = false;
+  if (!heldRestored) {
+    heldRestored = true;
+    held::restore(now);
+  }
   ctl->tick(s, now);
+  static uint32_t heldAtMs = 0;
+  if (now - heldAtMs >= 5000) {
+    heldAtMs = now;
+    held::save(now);
+  }
   if (ctl->overridesCleared() != clearedBefore)
     LOG.println("# la red cambio de estado: anulados los forzados y cambios manuales, mandan las reglas");
   // Aviso de red con el estado confirmado por el Controller (30 s): un parpadeo no genera avisos.

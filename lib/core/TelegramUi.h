@@ -8,7 +8,7 @@
 //     Automático   activar / desactivar las reglas de racionamiento
 //   Firmware     al enviar un .bin: para qué es y dónde instalarlo (maestro o relés)
 // Los botones de un menú editan ese mismo mensaje. Cada chat autorizado tiene un rol:
-//   ver      estado y avisos          control  + manual y automático          admin  + firmware
+//   ver      estado y avisos          control  + manual y automático          admin  + firmware y reiniciar
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
@@ -51,7 +51,7 @@ class TgKeyboard {
 
 enum class TgAct : uint8_t {
   None, Status, Summary, Csv, Relay, RelayInfo, Manual, AutoMenu, Force, Release, SetAuto,
-  FwMaster, FwRelay, FwAll, FwCancel
+  FwMaster, FwRelay, FwAll, FwCancel, RestartAsk, Restart
 };
 struct TgCallback {
   TgAct act = TgAct::None;
@@ -62,7 +62,7 @@ struct TgCallback {
 };
 // Datos de un botón: "s" estado, "g" 24 h, "c1"/"c7"/"ce" CSV, "r1" relé, "i1" su estado, "m1" manual,
 // "o1" automático, "F1,1,1440" forzar, "a1" volver a las reglas, "A1,0|1" automático, "um" "ur1" "ua" "ux"
-// firmware. act = None si no se entiende (botón de una versión anterior).
+// firmware, "x" ¿reiniciar? "xy" reiniciar. act = None si no se entiende (botón de una versión anterior).
 TgCallback parseCallback(const char* data, uint8_t nRelays);
 bool tgAllowed(TgRole role, TgAct act);
 
@@ -74,7 +74,9 @@ size_t tgPanel(const char* const* names, uint8_t n, char* buf, size_t size);
 constexpr int8_t TG_PICK_NONE = -1, TG_PICK_STATUS = -2;
 int8_t tgPanelPick(const char* text, const char* const* names, uint8_t n);  // índice del relé, o TG_PICK_*
 
-size_t tgStatus(const StatusView& v, char* text, size_t size, TgKeyboard& kb);
+// role admin: añade [Reiniciar LoadPilot], que pregunta antes (tgRestartAsk).
+size_t tgStatus(const StatusView& v, char* text, size_t size, TgKeyboard& kb, TgRole role = TgRole::View);
+size_t tgRestartAsk(char* text, size_t size, TgKeyboard& kb);
 size_t tgRelayMenu(const StatusView& v, uint8_t i, TgRole role, char* text, size_t size, TgKeyboard& kb);
 size_t tgRelayInfo(const StatusView& v, uint8_t i, char* text, size_t size, TgKeyboard& kb);
 size_t tgManual(const StatusView& v, uint8_t i, char* text, size_t size, TgKeyboard& kb);

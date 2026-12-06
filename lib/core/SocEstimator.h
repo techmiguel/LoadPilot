@@ -2,6 +2,9 @@
 //  - Arranque: si no hay SOC guardado, parte de la estimación por tensión.
 //  - Cada lectura: integra la corriente (Ah) sobre la capacidad.
 //  - Batería llena (tensión alta y corriente de carga baja sostenidas): fuerza 100 %.
+//  - Sin red, la descarga es al menos (consumo - FV) / rendimiento: el inversor da la corriente en A enteros y con
+//    poco consumo marca 0 A, que antes contaba como "reposo" y llevaba el SOC a la tensión (alta durante horas
+//    tras cargar): se quedaba en 100 % sin red (visto en placa).
 //  - En reposo (corriente casi nula sostenida): se acerca poco a poco a la estimación por tensión,
 //    que entonces es más fiable; así el error del conteo no crece sin límite.
 // C++ puro: el tiempo llega como parámetro (ms monotónicos).
@@ -20,6 +23,8 @@ struct SocConfig {
   uint32_t restHoldMs = 15 * 60 * 1000UL;
   float restBlend = 0.02f;       // fracción de la diferencia con la tensión corregida por lectura en reposo
   uint32_t maxStepMs = 60 * 1000UL;  // un hueco sin lecturas no se integra más de esto
+  float inverterEff = 0.9f;      // sin red: la batería da al menos (consumo - FV) / rendimiento
+  float restLoadW = 30;          // sin red y con más consumo que esto, la batería no está en reposo
 };
 
 class SocEstimator {

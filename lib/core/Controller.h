@@ -19,6 +19,7 @@ class Controller {
     cfgs_ = cfgs;
     n_ = n > MAX_RELAYS ? MAX_RELAYS : n;
     for (RelayRules& r : rules_) r.reset();
+    for (bool& a : adopted_) a = false;
   }
 
   // Fuerza una acción durante durationS (máx. 24 h) por encima de las reglas, p. ej. desde Telegram.
@@ -68,6 +69,8 @@ class Controller {
 
   void tick(const SystemState& s, uint32_t nowMs) {
     onGridChange(s.gridPresent(), nowMs);
+    rec_.poll(link_, n_, nowMs);
+    for (uint8_t i = 0; i < n_; i++) adopt(i, nowMs);
     Decision dec[MAX_RELAYS];
     for (uint8_t i = 0; i < n_; i++) {
       dec[i] = rules_[i].evaluate(cfgs_[i], s, rec_.isEnergized(i), nowMs);  // las reglas siguen su curso
@@ -80,7 +83,27 @@ class Controller {
       if (forced_[i] && cmd_[i].reason == Reason::Default) cmd_[i].reason = Reason::Forced;
       desired[i] = cmd_[i].action;
     }
-    rec_.tick(link_, n_, desired, nowMs);
+    rec_.send(link_, n_, desired, nowMs);
+  }
+
+  // Lo que el usuario ordenó a mano, para que sobreviva a un reinicio del maestro (la app lo guarda en memoria RTC).
+  struct Held {
+    uint8_t mode = 0;  // 0 automático · 1 forzado un tiempo · 2 manual (automático desactivado)
+    Action action;
+    uint32_t leftS = 0;
+  };
+  Held held(uint8_t i, uint32_t nowMs) const {
+    Held h;
+    if (!isForced(i)) return h;
+    h.mode = manual_[i] ? 2 : 1;
+    h.action = forcedAction_[i];
+    h.leftS = forcedLeftS(i, nowMs);
+    return h;
+  }
+  void restore(uint8_t i, const Held& h, uint32_t nowMs) {
+    if (i >= n_ || h.mode == 0 || h.mode > 2 || (h.mode == 1 && !h.leftS)) return;
+    if (h.mode == 2) manual_[i] = true;
+    force(i, h.action, h.leftS, nowMs);
   }
 
   uint8_t size() const { return n_; }
@@ -131,6 +154,16 @@ class Controller {
     forcedUntilMs_[i] = nowMs + MAX_FORCE_S * 1000UL;
     rec_.clearManual(i);
   }
+  // La primera vez que se oye cada relé tras arrancar: lo que ya ejecuta sigue (misma regla, sin escalonado ni
+  // tiempos mínimos, y su rutina por donde iba: el Reconciler no la reenvía).
+  void adopt(uint8_t i, uint32_t nowMs) {
+    Action a;
+    if (adopted_[i] || !rec_.heard(i, a)) return;
+    adopted_[i] = true;
+    rules_[i].seed(cfgs_[i], a);
+    safety_.seed(i, a, nowMs);
+  }
+  bool adopted_[MAX_RELAYS] = {};
   bool grid_ = false, gridKnown_ = false, gridPending_ = false;
   uint32_t gridSinceMs_ = 0;
 

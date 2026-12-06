@@ -129,6 +129,25 @@ void test_outage_and_open_relay_round_trip() {
   TEST_ASSERT_NOT_NULL(decode(R"({"schema":1,"relays":[{"name":"L","host":"h","template":"outage","offAfterMin":721}]})", a, built));
 }
 
+// "Solo en corte de red" con horario: la franja se añade como segunda condición y sobrevive al guardado.
+void test_outage_with_schedule_round_trip() {
+  const char* json = R"({"schema":1,"relays":[{"name":"Luz","host":"h","template":"outage","offAfterMin":10,
+    "sched":"on","startMin":1140,"endMin":420}]})";
+  AppConfig a, b;
+  RelayConfig built[MAX_RELAYS];
+  TEST_ASSERT_NULL(decode(json, a, built));
+  TEST_ASSERT_EQUAL_UINT8(2, built[0].rules[0].nCond);
+  TEST_ASSERT_EQUAL(int(Op::InWindow), int(built[0].rules[0].cond[1].op));
+  char buf[512];
+  size_t n = encodeConfig(a, buf, sizeof buf);
+  TEST_ASSERT_NULL(decodeConfig(buf, n, b, built));
+  TEST_ASSERT_EQUAL(1140, b.relays[0].startMin);
+  TEST_ASSERT_EQUAL(420, b.relays[0].endMin);
+  TEST_ASSERT_EQUAL_UINT8(2, built[0].rules[0].nCond);
+  TEST_ASSERT_NULL(decode(R"({"schema":1,"relays":[{"name":"L","host":"h","template":"outage"}]})", a, built));
+  TEST_ASSERT_EQUAL_UINT8(1, built[0].rules[0].nCond);  // sin horario: como antes
+}
+
 void test_off_first_round_trip_and_limit() {
   const char* json = R"({"schema":1,"relays":[{"name":"Rele 1","host":"h","template":"essential",
     "normal":{"on":3600,"off":10800},"offFirst":true}]})";
@@ -177,5 +196,6 @@ int main(int, char**) {
   RUN_TEST(test_solar_round_trip);
   RUN_TEST(test_ration_cut_and_schedule_round_trip);
   RUN_TEST(test_outage_and_open_relay_round_trip);
+  RUN_TEST(test_outage_with_schedule_round_trip);
   return UNITY_END();
 }
