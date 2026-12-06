@@ -378,8 +378,8 @@ una actualización enviada por Telegram desde fuera de casa se instala y arranca
 actualiza por Telegram y la memoria del D1 Mini aguanta con Telegram conectado.
 
 ### Después · Cliente
-- Puerto a ESP32-S3 (UART hardware, dos núcleos), driver **SPI** (probablemente Voltronic/QPIGS; ver
-  modelo), radio ESP-NOW del ESP32 (`EspNowRadio` para ESP-IDF), MQTT si hace falta, RTC.
+- Puerto a ESP32-S3 (host USB, dos núcleos), driver **SRNE Modbus por USB** del SPI-10K-UP (validado el 27/11/2026,
+  [spi_10k_up.md](inverters/spi_10k_up.md); ADR 0023), radio ESP-NOW del ESP32, MQTT si hace falta, RTC.
 
 ---
 

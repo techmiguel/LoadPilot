@@ -14,9 +14,17 @@
 #include "InverterDriver.h"
 
 // Fuera de la clase: GCC no acepta una struct anidada con inicializadores como argumento por defecto.
+// De dónde sale el SOC que usan las reglas (ADR 0023): el estimador propio (sin BMS comunicado) o el del inversor
+// (con BMS). Con Inverter, si el inversor no da SOC se sigue usando el estimador.
+enum class SocSource : uint8_t { Estimator, Inverter };
+
 struct SocConfig {
   float capacityAh = 100;        // WattCycle 24 V 100 Ah
-  float fullVoltageV = 28.4f;    // por encima, con poca corriente, se considera llena (bulk 29,2 / flot. 28,6)
+  uint8_t cells = 8;             // celdas LiFePO4 en serie: 8 = 24 V (casa), 16 = 48 V (SPI-10K-UP del cliente)
+  SocSource source = SocSource::Estimator;
+  // Por encima, con poca corriente, se considera llena (bulk 29,2 / flot. 28,6 en 8S). Tensión del banco de 8 celdas:
+  // se escala con `cells` (16S: 56,8 V).
+  float fullVoltageV = 28.4f;
   float fullCurrentA = 3;        // corriente de carga por debajo de la cual "ya no admite más"
   uint32_t fullHoldMs = 5 * 60 * 1000UL;
   float restCurrentA = 1.5f;     // |I| por debajo = reposo (la corriente llega en A enteros)

@@ -184,6 +184,24 @@ void test_ration_cut_and_schedule_round_trip() {
   TEST_ASSERT_NOT_NULL(decode(bad, a, built));
 }
 
+// 48 V con BMS (SPI-10K-UP del cliente). Sin indicarlo: 24 V y SOC propio, como la casa.
+void test_battery_cells_and_soc_source_round_trip() {
+  AppConfig a, b;
+  RelayConfig built[MAX_RELAYS];
+  TEST_ASSERT_NULL(decode(R"({"schema":1,"relays":[]})", a, built));
+  TEST_ASSERT_EQUAL_UINT8(8, a.batteryCells);
+  TEST_ASSERT_FALSE(a.socFromInverter);
+  TEST_ASSERT_NULL(decode(R"({"schema":1,"batteryCells":16,"socSource":"inverter","relays":[]})", a, built));
+  char buf[4096];
+  size_t n = encodeConfig(a, buf, sizeof buf);
+  TEST_ASSERT_TRUE(n > 0 && n < sizeof buf);
+  TEST_ASSERT_NULL(decode(buf, b, built));
+  TEST_ASSERT_EQUAL_UINT8(16, b.batteryCells);
+  TEST_ASSERT_TRUE(b.socFromInverter);
+  TEST_ASSERT_NOT_NULL(decode(R"({"schema":1,"batteryCells":32,"relays":[]})", a, built));
+  TEST_ASSERT_NOT_NULL(decode(R"({"schema":1,"socSource":"bms","relays":[]})", a, built));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_decodes_home_config);
@@ -197,5 +215,6 @@ int main(int, char**) {
   RUN_TEST(test_ration_cut_and_schedule_round_trip);
   RUN_TEST(test_outage_and_open_relay_round_trip);
   RUN_TEST(test_outage_with_schedule_round_trip);
+  RUN_TEST(test_battery_cells_and_soc_source_round_trip);
   return UNITY_END();
 }

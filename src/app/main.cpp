@@ -227,6 +227,8 @@ void setup() {
 
   SocConfig sc;
   sc.capacityAh = cfg.batteryAh;
+  sc.cells = cfg.batteryCells;
+  sc.source = cfg.socFromInverter ? SocSource::Inverter : SocSource::Estimator;
   soc = new SocEstimator(sc);
   restoreSoc();
   historyBegin();

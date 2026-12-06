@@ -5,6 +5,7 @@
 #pragma once
 #include <math.h>
 #include <stddef.h>
+#include <stdint.h>
 
 struct SocPoint { float volts, pct; };  // tensión en reposo del banco -> SOC
 
@@ -30,10 +31,20 @@ inline float socLfp24(float volts, float currentA) {
   return socFromVoltage(volts, currentA, LFP24_WATTCYCLE, sizeof LFP24_WATTCYCLE / sizeof LFP24_WATTCYCLE[0]);
 }
 
+// Cualquier banco LiFePO4 de `cells` celdas en serie (8 = 24 V, 16 = 48 V): la misma curva por celda que la de 8S.
+// La resistencia del banco crece con las celdas en serie, pero al pasar la tensión a "equivalente 8S" la caída se
+// escala igual: la corrección por corriente queda en los mismos 0,02 ohm de la tabla de 8S.
+inline float socLfp(float volts, float currentA, uint8_t cells) {
+  if (cells == 0) return NAN;
+  return socFromVoltage(volts * 8.0f / cells, currentA, LFP24_WATTCYCLE,
+                        sizeof LFP24_WATTCYCLE / sizeof LFP24_WATTCYCLE[0]);
+}
+
 inline bool batterySocSelfTest() {
   auto near = [](float a, float b) { return fabsf(a - b) < 0.5f; };
   return near(socLfp24(26.2f, 0), 40) && near(socLfp24(27.5f, 0), 100) && near(socLfp24(19.0f, 0), 0) &&
          near(socLfp24(26.25f, 0), 45) &&
          near(socLfp24(26.12f, -4), 40) &&  // 4 A de descarga x 0,02 ohm = 0,08 V de caída
-         isnan(socLfp24(NAN, 0));
+         isnan(socLfp24(NAN, 0)) &&
+         near(socLfp(52.4f, 0, 16), 40) && near(socLfp(26.2f, 0, 8), 40) && near(socLfp(54.4f, 0, 16), 100);
 }

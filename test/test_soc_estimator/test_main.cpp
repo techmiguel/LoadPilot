@@ -102,6 +102,33 @@ void test_clamped_and_nan_safe() {
   TEST_ASSERT_FLOAT_WITHIN(0.01f, 0, e.update(InverterState(), 4 * MIN));  // sin tensión: no cambia
 }
 
+// Banco de 48 V (16S): misma curva por celda; 52,4 V en reposo = 40 % como 26,2 V en 8S.
+void test_48v_bank_uses_16s_curve_and_full_voltage() {
+  SocConfig c;
+  c.cells = 16;
+  SocEstimator e(c);
+  TEST_ASSERT_FLOAT_WITHIN(0.5f, 40, e.update(bat(52.4f, 0), 0));
+  // 28,4 V (llena en 8S) no es llena en 48 V; 56,8 V sí.
+  for (uint32_t t = 1; t <= 6; t++) e.update(bat(28.4f * 2 - 0.1f, 1), t * MIN);
+  TEST_ASSERT_FALSE(e.isFull());
+  for (uint32_t t = 7; t <= 13; t++) e.update(bat(57.0f, 1), t * MIN);
+  TEST_ASSERT_TRUE(e.isFull());
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 100, e.soc());
+}
+
+// Con BMS: el SOC del inversor manda; sin dato del inversor, sigue el estimador.
+void test_inverter_source_uses_inverter_soc() {
+  SocConfig c;
+  c.source = SocSource::Inverter;
+  SocEstimator e(c);
+  InverterState s = bat(26.2f, 0);
+  s.batterySocPct = 99;
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 99, e.update(s, 0));
+  TEST_ASSERT_FLOAT_WITHIN(0.5f, 40, e.voltageSoc());
+  s.batterySocPct = NAN;
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 99, e.update(s, MIN));  // parte del último valor y sigue contando
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_starts_from_voltage);
@@ -114,5 +141,7 @@ int main(int, char**) {
   RUN_TEST(test_rest_converges_to_voltage);
   RUN_TEST(test_no_rest_correction_before_hold_time);
   RUN_TEST(test_clamped_and_nan_safe);
+  RUN_TEST(test_48v_bank_uses_16s_curve_and_full_voltage);
+  RUN_TEST(test_inverter_source_uses_inverter_soc);
   return UNITY_END();
 }

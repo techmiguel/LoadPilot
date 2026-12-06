@@ -138,9 +138,9 @@ svg.c{width:100%;height:60px;display:block;margin-top:6px;overflow:visible}svg.c
 <section class="sh" id="sh-cf"><div class="grab"></div><h2>Ajustes</h2><p class="note">Al guardar, el maestro se reinicia (unos 10 s)</p>
 <label class="chk"><input type="checkbox" id="c-dry"><span>Solo observar<small>Decide, pero no mueve los relés. Para probar.</small></span></label>
 <label class="chk"><input type="checkbox" id="c-solar"><span>Tengo paneles solares</span></label>
-<div class="inl">Batería de <input id="c-ah" type="number" min="10" max="2000"> Ah</div>
+<div class="inl">Batería de <input id="c-ah" type="number" min="10" max="2000"> Ah a <select id="c-cells"><option value="8">24 V</option><option value="16">48 V</option></select></div>
 <div class="inl">Apagar lo no esencial con menos de <input id="c-crit" type="number" min="0" max="90"> %</div>
-<details><summary>Más opciones</summary><div class="inl">No pasar de <input id="c-maxw" type="number" min="100"> W entre todos los relés</div></details>
+<details><summary>Más opciones</summary><label class="chk"><input type="checkbox" id="c-socinv"><span>Usar el % de batería del inversor<small>Solo si la batería tiene BMS conectado al inversor. Si no, LoadPilot lo calcula.</small></span></label><div class="inl">No pasar de <input id="c-maxw" type="number" min="100"> W entre todos los relés</div></details>
 <button class="btn" id="c-save">Guardar</button>
 <div class="menu" style="margin-top:22px">
 <button class="card" onclick="openAdd()"><div><b>Añadir relé</b><span>Busca los relés nuevos que tengas cerca</span></div></button>
@@ -304,8 +304,8 @@ $('ed-save').onclick=async()=>{readEdit();if(!ed.name)return toast('Ponle un nom
 $('ed-del').onclick=()=>{if(!confirm('¿Quitar «'+ed.name+'»? El relé se queda como esté ahora.'))return;const c=JSON.parse(JSON.stringify(cfg));c.relays.splice(ei,1);saveCfg(c)};
 
 // ---------- ajustes generales ----------
-function renderSys(){if(!cfg)return;$('c-dry').checked=cfg.dryRun;$('c-solar').checked=!!cfg.solar;$('c-ah').value=cfg.batteryAh;$('c-crit').value=cfg.safety.criticalSoc;$('c-maxw').value=cfg.safety.maxTotalW}
-$('c-save').onclick=()=>{if(!cfg)return;const c=JSON.parse(JSON.stringify(cfg));c.dryRun=$('c-dry').checked;c.solar=$('c-solar').checked;c.batteryAh=+$('c-ah').value;
+function renderSys(){if(!cfg)return;$('c-dry').checked=cfg.dryRun;$('c-solar').checked=!!cfg.solar;$('c-ah').value=cfg.batteryAh;$('c-cells').value=String(cfg.batteryCells===16?16:8);$('c-socinv').checked=cfg.socSource==='inverter';$('c-crit').value=cfg.safety.criticalSoc;$('c-maxw').value=cfg.safety.maxTotalW}
+$('c-save').onclick=()=>{if(!cfg)return;const c=JSON.parse(JSON.stringify(cfg));c.dryRun=$('c-dry').checked;c.solar=$('c-solar').checked;c.batteryAh=+$('c-ah').value;c.batteryCells=+$('c-cells').value;c.socSource=$('c-socinv').checked?'inverter':'estimator';
  c.safety=Object.assign(c.safety||{},{criticalSoc:+$('c-crit').value,maxTotalW:+$('c-maxw').value});saveCfg(c)};
 // ---------- conexión: los secretos nunca llegan a la página; solo se envía lo que se cambia ----------
 let net=null;

@@ -36,6 +36,8 @@ struct AppConfig {
   bool dryRun = true;     // modo observación: decide y lo registra, pero NO ordena a los relés
   bool solar = false;     // hay paneles: la web muestra la producción solar
   float batteryAh = 100;
+  uint8_t batteryCells = 8;  // LiFePO4 en serie: 8 = 24 V, 16 = 48 V (curva de SOC por tensión y "llena")
+  bool socFromInverter = false;  // true = las reglas usan el SOC del inversor (batería con BMS comunicado)
   SafetyConfig safety;
   uint8_t nRelays = 0;
   RelaySpec relays[MAX_RELAYS];

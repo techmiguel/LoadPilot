@@ -17,7 +17,7 @@ float SocEstimator::update(const InverterState& s, uint32_t nowMs) {
     float est = -net / cfg_.inverterEff / s.batteryVoltageV;
     if (est < current) current = est;
   }
-  voltageSoc_ = socLfp24(s.batteryVoltageV, current);
+  voltageSoc_ = socLfp(s.batteryVoltageV, current, cfg_.cells);
 
   if (isnan(soc_)) soc_ = voltageSoc_;
   if (started_) {
@@ -29,7 +29,7 @@ float SocEstimator::update(const InverterState& s, uint32_t nowMs) {
   lastMs_ = nowMs;
 
   // Llena: tensión alta y corriente de carga baja (incluida 0) durante fullHoldMs.
-  bool fullNow = s.batteryVoltageV >= cfg_.fullVoltageV && current >= 0 && current <= cfg_.fullCurrentA;
+  bool fullNow = s.batteryVoltageV >= cfg_.fullVoltageV * cfg_.cells / 8 && current >= 0 && current <= cfg_.fullCurrentA;
   if (fullNow && !fullCandidate_) fullSinceMs_ = nowMs;
   fullCandidate_ = fullNow;
   full_ = fullNow && nowMs - fullSinceMs_ >= cfg_.fullHoldMs;
@@ -42,5 +42,8 @@ float SocEstimator::update(const InverterState& s, uint32_t nowMs) {
   if (!full_ && restNow && nowMs - restSinceMs_ >= cfg_.restHoldMs) soc_ += cfg_.restBlend * (voltageSoc_ - soc_);
 
   soc_ = clampPct(soc_);
+  // Con BMS comunicado, las reglas usan el SOC del inversor. El estimador sigue corriendo para tener a dónde volver
+  // si el inversor deja de darlo.
+  if (cfg_.source == SocSource::Inverter && s.batterySocPct >= 0 && s.batterySocPct <= 100) soc_ = s.batterySocPct;
   return soc_;
 }

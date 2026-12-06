@@ -25,3 +25,4 @@ una nota nueva que la sustituye; las antiguas no se borran.
 - [0020 · Firmware de los relés desde Telegram, por ESP-NOW](0020-firmware-reles-por-telegram.md)
 - [0021 · Telegram con botones y roles por chat](0021-telegram-botones-y-roles.md)
 - [0022 · Emparejar relés desde la web, también sin contraseña](0022-emparejar-reles.md)
+- [0023 · ESP32-S3 como host USB del inversor SPI-10K-UP y simulador en la PC](0023-esp32s3-usb-host-y-simulador.md)

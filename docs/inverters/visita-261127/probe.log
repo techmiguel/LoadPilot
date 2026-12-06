@@ -1,0 +1,657 @@
+# 2026-11-27T11:02:31 visita
+# Visita guiada: autoprueba -> puerto -> barrido -> identidad -> volcado -> pruebas con la pantalla.
+# Todo queda en C:\Users\Miguel Angel\AppData\Local\Temp\claude\fc2a91ba81b57cb1\314993aa-6284-4f2c-9d82-4f17157cfff4\scratchpad\logs\visita-261127-110231
+autoprueba OK
+Conecta el cable de impresora: USB-B del inversor -> portátil (portátil SIN su cargador). Pulsa Enter.
+> 
+  COM5     Serie estándar sobre el vínculo Bluetooth (COM5) VID:PID=?  
+  COM4     USB-SERIAL CH340 (COM4)                       VID:PID=1A86:7523  <- NUEVO
+  COM6     Serie estándar sobre el vínculo Bluetooth (COM6) VID:PID=?  
+# Puerto del inversor: COM4 (VID:PID anotado arriba)
+
+=========== BARRIDO (1-5 min)
+
+===== 9600 bd · escucha pasiva: silencio (normal)
+  *** 9600 bd esc 255 fc 03 reg   256 (0x0100): DATOS 0x0063 = 99 (invertido 25344) | TX ff 03 01 00 00 01 90 28 RX 02 03 02 00 63 bc 6d
+
+===== RESUMEN: 1 respuestas con CRC válido
+    9600 bd  esclavo 255  fc 03  reg   256  data
+
+Siguiente paso:
+  python scripts/probe_inverter.py dump --port <COM> --baud 9600 --slave 255 --fc 3
+# Protocolo: Modbus RTU 9600 bd 8N1, esclavo 255, función 0x03
+
+=========== IDENTIDAD
+# Versiones CPU1/CPU2/control/potencia: 8.20 / 1.06 / 3.00 / 3.05
+# N.º de serie: 'SR-2507290046-301680'
+Escribe el n.º de serie de la PEGATINA del inversor (Enter si no lo ves):
+> SR-2507290046-301680-B01
+
+=========== VOLCADO COMPLETO (5-10 min, no toques nada)
+# rango 0x0000..0x004F (0..79)
+R    10 0x000A = 0x0009  u16     9  s16      9  inv  2304  '..'
+R    11 0x000B = 0x0004  u16     4  s16      4  inv  1024  '..'
+R    12 0x000C = 0x0000  u16     0  s16      0  inv     0  '..'
+R    13 0x000D = 0x0000  u16     0  s16      0  inv     0  '..'
+R    14 0x000E = 0x0000  u16     0  s16      0  inv     0  '..'
+R    15 0x000F = 0x0000  u16     0  s16      0  inv     0  '..'
+R    16 0x0010 = 0x0000  u16     0  s16      0  inv     0  '..'
+R    17 0x0011 = 0x0000  u16     0  s16      0  inv     0  '..'
+R    18 0x0012 = 0x0000  u16     0  s16      0  inv     0  '..'
+R    19 0x0013 = 0x0000  u16     0  s16      0  inv     0  '..'
+R    20 0x0014 = 0x0334  u16   820  s16    820  inv 13315  '.4'
+R    21 0x0015 = 0x006A  u16   106  s16    106  inv 27136  '.j'
+R    22 0x0016 = 0x012C  u16   300  s16    300  inv 11265  '.,'
+R    23 0x0017 = 0x0131  u16   305  s16    305  inv 12545  '.1'
+R    24 0x0018 = 0x0000  u16     0  s16      0  inv     0  '..'
+R    25 0x0019 = 0x0000  u16     0  s16      0  inv     0  '..'
+R    26 0x001A = 0x0002  u16     2  s16      2  inv   512  '..'
+R    27 0x001B = 0x0031  u16    49  s16     49  inv 12544  '.1'
+R    28 0x001C = 0x006B  u16   107  s16    107  inv 27392  '.k'
+R    29 0x001D = 0x0078  u16   120  s16    120  inv 30720  '.x'
+R    30 0x001E = 0xFFFF  u16 65535  s16     -1  inv 65535  '..'
+R    31 0x001F = 0xFFFF  u16 65535  s16     -1  inv 65535  '..'
+R    32 0x0020 = 0x0000  u16     0  s16      0  inv     0  '..'
+R    33 0x0021 = 0x004A  u16    74  s16     74  inv 18944  '.J'
+R    34 0x0022 = 0x0075  u16   117  s16    117  inv 29952  '.u'
+R    35 0x0023 = 0x006C  u16   108  s16    108  inv 27648  '.l'
+R    36 0x0024 = 0x0020  u16    32  s16     32  inv  8192  '. '
+R    37 0x0025 = 0x0031  u16    49  s16     49  inv 12544  '.1'
+R    38 0x0026 = 0x0037  u16    55  s16     55  inv 14080  '.7'
+R    39 0x0027 = 0x0020  u16    32  s16     32  inv  8192  '. '
+R    40 0x0028 = 0x0032  u16    50  s16     50  inv 12800  '.2'
+R    41 0x0029 = 0x0030  u16    48  s16     48  inv 12288  '.0'
+R    42 0x002A = 0x0032  u16    50  s16     50  inv 12800  '.2'
+R    43 0x002B = 0x0035  u16    53  s16     53  inv 13568  '.5'
+R    44 0x002C = 0x0020  u16    32  s16     32  inv  8192  '. '
+R    45 0x002D = 0x0031  u16    49  s16     49  inv 12544  '.1'
+R    46 0x002E = 0x0031  u16    49  s16     49  inv 12544  '.1'
+R    47 0x002F = 0x003A  u16    58  s16     58  inv 14848  '.:'
+R    48 0x0030 = 0x0034  u16    52  s16     52  inv 13312  '.4'
+R    49 0x0031 = 0x0030  u16    48  s16     48  inv 12288  '.0'
+R    50 0x0032 = 0x003A  u16    58  s16     58  inv 14848  '.:'
+R    51 0x0033 = 0x0032  u16    50  s16     50  inv 12800  '.2'
+R    52 0x0034 = 0x0035  u16    53  s16     53  inv 13568  '.5'
+R    53 0x0035 = 0x0053  u16    83  s16     83  inv 21248  '.S'
+R    54 0x0036 = 0x0052  u16    82  s16     82  inv 20992  '.R'
+R    55 0x0037 = 0x002D  u16    45  s16     45  inv 11520  '.-'
+R    56 0x0038 = 0x0032  u16    50  s16     50  inv 12800  '.2'
+R    57 0x0039 = 0x0035  u16    53  s16     53  inv 13568  '.5'
+R    58 0x003A = 0x0030  u16    48  s16     48  inv 12288  '.0'
+R    59 0x003B = 0x0037  u16    55  s16     55  inv 14080  '.7'
+R    60 0x003C = 0x0032  u16    50  s16     50  inv 12800  '.2'
+R    61 0x003D = 0x0039  u16    57  s16     57  inv 14592  '.9'
+R    62 0x003E = 0x0030  u16    48  s16     48  inv 12288  '.0'
+R    63 0x003F = 0x0030  u16    48  s16     48  inv 12288  '.0'
+R    64 0x0040 = 0x0034  u16    52  s16     52  inv 13312  '.4'
+R    65 0x0041 = 0x0036  u16    54  s16     54  inv 13824  '.6'
+R    66 0x0042 = 0x002D  u16    45  s16     45  inv 11520  '.-'
+R    67 0x0043 = 0x0033  u16    51  s16     51  inv 13056  '.3'
+R    68 0x0044 = 0x0030  u16    48  s16     48  inv 12288  '.0'
+R    69 0x0045 = 0x0031  u16    49  s16     49  inv 12544  '.1'
+R    70 0x0046 = 0x0036  u16    54  s16     54  inv 13824  '.6'
+R    71 0x0047 = 0x0038  u16    56  s16     56  inv 14336  '.8'
+R    72 0x0048 = 0x0030  u16    48  s16     48  inv 12288  '.0'
+R    73 0x0049 = 0x0000  u16     0  s16      0  inv     0  '..'
+# rango 0x0100..0x013F (256..319)
+R   256 0x0100 = 0x0063  u16    99  s16     99  inv 25344  '.c'
+R   257 0x0101 = 0x021E  u16   542  s16    542  inv  7682  '..'
+R   258 0x0102 = 0x0000  u16     0  s16      0  inv     0  '..'
+R   259 0x0103 = 0x0214  u16   532  s16    532  inv  5122  '..'
+R   260 0x0104 = 0x0000  u16     0  s16      0  inv     0  '..'
+R   261 0x0105 = 0x0000  u16     0  s16      0  inv     0  '..'
+R   262 0x0106 = 0x0000  u16     0  s16      0  inv     0  '..'
+R   263 0x0107 = 0x0E69  u16  3689  s16   3689  inv 26894  '.i'
+R   264 0x0108 = 0x0038  u16    56  s16     56  inv 14336  '.8'
+R   265 0x0109 = 0x0813  u16  2067  s16   2067  inv  4872  '..'
+R   266 0x010A = 0x0000  u16     0  s16      0  inv     0  '..'
+R   267 0x010B = 0x0002  u16     2  s16      2  inv   512  '..'
+R   268 0x010C = 0x0000  u16     0  s16      0  inv     0  '..'
+R   269 0x010D = 0x0000  u16     0  s16      0  inv     0  '..'
+R   270 0x010E = 0x0000  u16     0  s16      0  inv     0  '..'
+R   271 0x010F = 0x0B90  u16  2960  s16   2960  inv 36875  '..'
+R   272 0x0110 = 0x0040  u16    64  s16     64  inv 16384  '.@'
+R   273 0x0111 = 0x0766  u16  1894  s16   1894  inv 26119  '.f'
+# rango 0x0200..0x024F (512..591)
+R   512 0x0200 = 0x0000  u16     0  s16      0  inv     0  '..'
+R   513 0x0201 = 0x0000  u16     0  s16      0  inv     0  '..'
+R   514 0x0202 = 0x0000  u16     0  s16      0  inv     0  '..'
+R   515 0x0203 = 0x0000  u16     0  s16      0  inv     0  '..'
+R   516 0x0204 = 0x0000  u16     0  s16      0  inv     0  '..'
+R   517 0x0205 = 0x0000  u16     0  s16      0  inv     0  '..'
+R   518 0x0206 = 0x0000  u16     0  s16      0  inv     0  '..'
+R   519 0x0207 = 0x0000  u16     0  s16      0  inv     0  '..'
+R   520 0x0208 = 0x0000  u16     0  s16      0  inv     0  '..'
+R   521 0x0209 = 0x0000  u16     0  s16      0  inv     0  '..'
+R   522 0x020A = 0x0000  u16     0  s16      0  inv     0  '..'
+R   523 0x020B = 0x0000  u16     0  s16      0  inv     0  '..'
+R   524 0x020C = 0x2804  u16 10244  s16  10244  inv  1064  '(.'
+R   525 0x020D = 0x100B  u16  4107  s16   4107  inv  2832  '..'
+R   526 0x020E = 0x2020  u16  8224  s16   8224  inv  8224  '  '
+R   527 0x020F = 0x0000  u16     0  s16      0  inv     0  '..'
+R   528 0x0210 = 0x0002  u16     2  s16      2  inv   512  '..'
+R   529 0x0211 = 0x0000  u16     0  s16      0  inv     0  '..'
+R   530 0x0212 = 0x14CC  u16  5324  s16   5324  inv 52244  '..'
+R   531 0x0213 = 0x04BD  u16  1213  s16   1213  inv 48388  '..'
+R   532 0x0214 = 0x0039  u16    57  s16     57  inv 14592  '.9'
+R   533 0x0215 = 0x173F  u16  5951  s16   5951  inv 16151  '.?'
+R   534 0x0216 = 0x04B8  u16  1208  s16   1208  inv 47108  '..'
+R   535 0x0217 = 0x00C6  u16   198  s16    198  inv 50688  '..'
+R   536 0x0218 = 0x173E  u16  5950  s16   5950  inv 15895  '.>'
+R   537 0x0219 = 0x00D2  u16   210  s16    210  inv 53760  '..'
+R   538 0x021A = 0x0000  u16     0  s16      0  inv     0  '..'
+R   539 0x021B = 0x096C  u16  2412  s16   2412  inv 27657  '.l'
+R   540 0x021C = 0x0A03  u16  2563  s16   2563  inv   778  '..'
+R   541 0x021D = 0x0000  u16     0  s16      0  inv     0  '..'
+R   542 0x021E = 0x0000  u16     0  s16      0  inv     0  '..'
+R   543 0x021F = 0x0033  u16    51  s16     51  inv 13056  '.3'
+R   544 0x0220 = 0x01C6  u16   454  s16    454  inv 50689  '..'
+R   545 0x0221 = 0x01B1  u16   433  s16    433  inv 45313  '..'
+R   546 0x0222 = 0x0192  u16   402  s16    402  inv 37377  '..'
+R   547 0x0223 = 0x0214  u16   532  s16    532  inv  5122  '..'
+R   548 0x0224 = 0x0002  u16     2  s16      2  inv   512  '..'
+R   549 0x0225 = 0x0000  u16     0  s16      0  inv     0  '..'
+R   550 0x0226 = 0x0000  u16     0  s16      0  inv     0  '..'
+R   551 0x0227 = 0x0000  u16     0  s16      0  inv     0  '..'
+R   552 0x0228 = 0x0A78  u16  2680  s16   2680  inv 30730  '.x'
+R   553 0x0229 = 0x0A60  u16  2656  s16   2656  inv 24586  '.`'
+R   554 0x022A = 0x04BE  u16  1214  s16   1214  inv 48644  '..'
+R   555 0x022B = 0x04BD  u16  1213  s16   1213  inv 48388  '..'
+R   556 0x022C = 0x04B9  u16  1209  s16   1209  inv 47364  '..'
+R   557 0x022D = 0x0000  u16     0  s16      0  inv     0  '..'
+R   558 0x022E = 0x007A  u16   122  s16    122  inv 31232  '.z'
+R   559 0x022F = 0x0000  u16     0  s16      0  inv     0  '..'
+R   560 0x0230 = 0x007C  u16   124  s16    124  inv 31744  '.|'
+R   561 0x0231 = 0x0000  u16     0  s16      0  inv     0  '..'
+R   562 0x0232 = 0x05D1  u16  1489  s16   1489  inv 53509  '..'
+R   563 0x0233 = 0x0000  u16     0  s16      0  inv     0  '..'
+R   564 0x0234 = 0x05F2  u16  1522  s16   1522  inv 61957  '..'
+R   565 0x0235 = 0x0000  u16     0  s16      0  inv     0  '..'
+R   566 0x0236 = 0x001E  u16    30  s16     30  inv  7680  '..'
+R   567 0x0237 = 0x001E  u16    30  s16     30  inv  7680  '..'
+R   568 0x0238 = 0x000D  u16    13  s16     13  inv  3328  '..'
+R   569 0x0239 = 0x000D  u16    13  s16     13  inv  3328  '..'
+R   570 0x023A = 0x0038  u16    56  s16     56  inv 14336  '.8'
+R   571 0x023B = 0x0025  u16    37  s16     37  inv  9472  '.%'
+R   572 0x023C = 0x0000  u16     0  s16      0  inv     0  '..'
+R   573 0x023D = 0x02B3  u16   691  s16    691  inv 45826  '..'
+R   574 0x023E = 0x00A9  u16   169  s16    169  inv 43264  '..'
+R   575 0x023F = 0x0091  u16   145  s16    145  inv 37120  '..'
+R   576 0x0240 = 0x0000  u16     0  s16      0  inv     0  '..'
+R   577 0x0241 = 0x0000  u16     0  s16      0  inv     0  '..'
+R   578 0x0242 = 0x0000  u16     0  s16      0  inv     0  '..'
+R   579 0x0243 = 0x0000  u16     0  s16      0  inv     0  '..'
+R   580 0x0244 = 0x0000  u16     0  s16      0  inv     0  '..'
+R   581 0x0245 = 0x0000  u16     0  s16      0  inv     0  '..'
+# rango 0xE000..0xE04F (57344..57423)
+R 57344 0xE000 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57345 0xE001 = 0x0578  u16  1400  s16   1400  inv 30725  '.x'
+R 57346 0xE002 = 0x0064  u16   100  s16    100  inv 25600  '.d'
+R 57347 0xE003 = 0x0030  u16    48  s16     48  inv 12288  '.0'
+R 57348 0xE004 = 0x0006  u16     6  s16      6  inv  1536  '..'
+R 57349 0xE005 = 0x0096  u16   150  s16    150  inv 38400  '..'
+R 57350 0xE006 = 0x0090  u16   144  s16    144  inv 36864  '..'
+R 57351 0xE007 = 0x0090  u16   144  s16    144  inv 36864  '..'
+R 57352 0xE008 = 0x0090  u16   144  s16    144  inv 36864  '..'
+R 57353 0xE009 = 0x0090  u16   144  s16    144  inv 36864  '..'
+R 57354 0xE00A = 0x0086  u16   134  s16    134  inv 34304  '..'
+R 57355 0xE00B = 0x0084  u16   132  s16    132  inv 33792  '..'
+R 57356 0xE00C = 0x007C  u16   124  s16    124  inv 31744  '.|'
+R 57357 0xE00D = 0x007A  u16   122  s16    122  inv 31232  '.z'
+R 57358 0xE00E = 0x006C  u16   108  s16    108  inv 27648  '.l'
+R 57359 0xE00F = 0x0005  u16     5  s16      5  inv  1280  '..'
+R 57360 0xE010 = 0x001E  u16    30  s16     30  inv  7680  '..'
+R 57361 0xE011 = 0x0005  u16     5  s16      5  inv  1280  '..'
+R 57362 0xE012 = 0x0078  u16   120  s16    120  inv 30720  '.x'
+R 57363 0xE013 = 0x0005  u16     5  s16      5  inv  1280  '..'
+R 57364 0xE014 = 0x0003  u16     3  s16      3  inv   768  '..'
+R 57365 0xE015 = 0x003C  u16    60  s16     60  inv 15360  '.<'
+R 57366 0xE016 = 0xFFE2  u16 65506  s16    -30  inv 58111  '..'
+R 57367 0xE017 = 0x003C  u16    60  s16     60  inv 15360  '.<'
+R 57368 0xE018 = 0xFFE2  u16 65506  s16    -30  inv 58111  '..'
+R 57369 0xE019 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57370 0xE01A = 0x0005  u16     5  s16      5  inv  1280  '..'
+R 57371 0xE01B = 0x007B  u16   123  s16    123  inv 31488  '.{'
+R 57372 0xE01C = 0x001E  u16    30  s16     30  inv  7680  '..'
+R 57373 0xE01D = 0x0064  u16   100  s16    100  inv 25600  '.d'
+R 57374 0xE01E = 0x000F  u16    15  s16     15  inv  3840  '..'
+R 57375 0xE01F = 0x000A  u16    10  s16     10  inv  2560  '..'
+R 57376 0xE020 = 0x0064  u16   100  s16    100  inv 25600  '.d'
+R 57377 0xE021 = 0x03E8  u16  1000  s16   1000  inv 59395  '..'
+R 57378 0xE022 = 0x0090  u16   144  s16    144  inv 36864  '..'
+R 57379 0xE023 = 0x0005  u16     5  s16      5  inv  1280  '..'
+R 57380 0xE024 = 0x0028  u16    40  s16     40  inv 10240  '.('
+R 57381 0xE025 = 0x0001  u16     1  s16      1  inv   256  '..'
+R 57382 0xE026 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57383 0xE027 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57384 0xE028 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57385 0xE029 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57386 0xE02A = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57387 0xE02B = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57388 0xE02C = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57389 0xE02D = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57390 0xE02E = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57391 0xE02F = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57392 0xE030 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57393 0xE031 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57394 0xE032 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57395 0xE033 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57396 0xE034 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57397 0xE035 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57398 0xE036 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57399 0xE037 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57400 0xE038 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57401 0xE039 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57402 0xE03A = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57403 0xE03B = 0x0064  u16   100  s16    100  inv 25600  '.d'
+# rango 0xE200..0xE22F (57856..57903)
+R 57856 0xE200 = 0x0002  u16     2  s16      2  inv   512  '..'
+R 57857 0xE201 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57858 0xE202 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57859 0xE203 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57860 0xE204 = 0x0003  u16     3  s16      3  inv   768  '..'
+R 57861 0xE205 = 0x00C8  u16   200  s16    200  inv 51200  '..'
+R 57862 0xE206 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57863 0xE207 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57864 0xE208 = 0x04B0  u16  1200  s16   1200  inv 45060  '..'
+R 57865 0xE209 = 0x1770  u16  6000  s16   6000  inv 28695  '.p'
+R 57866 0xE20A = 0x01F4  u16   500  s16    500  inv 62465  '..'
+R 57867 0xE20B = 0x0001  u16     1  s16      1  inv   256  '..'
+R 57868 0xE20C = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57869 0xE20D = 0x0001  u16     1  s16      1  inv   256  '..'
+R 57870 0xE20E = 0x0001  u16     1  s16      1  inv   256  '..'
+R 57871 0xE20F = 0x0001  u16     1  s16      1  inv   256  '..'
+R 57872 0xE210 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57873 0xE211 = 0x0001  u16     1  s16      1  inv   256  '..'
+R 57874 0xE212 = 0x0001  u16     1  s16      1  inv   256  '..'
+R 57875 0xE213 = 0x0001  u16     1  s16      1  inv   256  '..'
+R 57876 0xE214 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57877 0xE215 = 0x0001  u16     1  s16      1  inv   256  '..'
+R 57878 0xE216 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57879 0xE217 = 0x000C  u16    12  s16     12  inv  3072  '..'
+R 57880 0xE218 = 0x2710  u16 10000  s16  10000  inv  4135  ''.'
+R 57881 0xE219 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57882 0xE21A = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57883 0xE21B = 0x0007  u16     7  s16      7  inv  1792  '..'
+R 57884 0xE21C = 0x0190  u16   400  s16    400  inv 36865  '..'
+R 57885 0xE21D = 0x05DC  u16  1500  s16   1500  inv 56325  '..'
+R 57886 0xE21E = 0x0003  u16     3  s16      3  inv   768  '..'
+R 57887 0xE21F = 0x0000  u16     0  s16      0  inv     0  '..'
+R 57888 0xE220 = 0x0190  u16   400  s16    400  inv 36865  '..'
+R 57889 0xE221 = 0x1770  u16  6000  s16   6000  inv 28695  '.p'
+# rango 0xF000..0xF04F (61440..61519)
+R 61440 0xF000 = 0x0078  u16   120  s16    120  inv 30720  '.x'
+R 61441 0xF001 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 61442 0xF002 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 61443 0xF003 = 0x0096  u16   150  s16    150  inv 38400  '..'
+R 61444 0xF004 = 0x0005  u16     5  s16      5  inv  1280  '..'
+R 61445 0xF005 = 0x0004  u16     4  s16      4  inv  1024  '..'
+R 61446 0xF006 = 0x008E  u16   142  s16    142  inv 36352  '..'
+R 61447 0xF007 = 0x0014  u16    20  s16     20  inv  5120  '..'
+R 61448 0xF008 = 0x0010  u16    16  s16     16  inv  4096  '..'
+R 61449 0xF009 = 0x0025  u16    37  s16     37  inv  9472  '.%'
+R 61450 0xF00A = 0x0012  u16    18  s16     18  inv  4608  '..'
+R 61451 0xF00B = 0x000C  u16    12  s16     12  inv  3072  '..'
+R 61452 0xF00C = 0x000C  u16    12  s16     12  inv  3072  '..'
+R 61453 0xF00D = 0x0014  u16    20  s16     20  inv  5120  '..'
+R 61454 0xF00E = 0x000C  u16    12  s16     12  inv  3072  '..'
+R 61455 0xF00F = 0x000B  u16    11  s16     11  inv  2816  '..'
+R 61456 0xF010 = 0x001D  u16    29  s16     29  inv  7424  '..'
+R 61457 0xF011 = 0x000E  u16    14  s16     14  inv  3584  '..'
+R 61458 0xF012 = 0x0008  u16     8  s16      8  inv  2048  '..'
+R 61459 0xF013 = 0x0008  u16     8  s16      8  inv  2048  '..'
+R 61460 0xF014 = 0x000E  u16    14  s16     14  inv  3584  '..'
+R 61461 0xF015 = 0x000D  u16    13  s16     13  inv  3328  '..'
+R 61462 0xF016 = 0x0010  u16    16  s16     16  inv  4096  '..'
+R 61463 0xF017 = 0x0023  u16    35  s16     35  inv  8960  '.#'
+R 61464 0xF018 = 0x000D  u16    13  s16     13  inv  3328  '..'
+R 61465 0xF019 = 0x000B  u16    11  s16     11  inv  2816  '..'
+R 61466 0xF01A = 0x000A  u16    10  s16     10  inv  2560  '..'
+R 61467 0xF01B = 0x0010  u16    16  s16     16  inv  4096  '..'
+R 61468 0xF01C = 0x0178  u16   376  s16    376  inv 30721  '.x'
+R 61469 0xF01D = 0x0034  u16    52  s16     52  inv 13312  '.4'
+R 61470 0xF01E = 0x00BA  u16   186  s16    186  inv 47616  '..'
+R 61471 0xF01F = 0x010F  u16   271  s16    271  inv  3841  '..'
+R 61472 0xF020 = 0x0044  u16    68  s16     68  inv 17408  '.D'
+R 61473 0xF021 = 0x0036  u16    54  s16     54  inv 13824  '.6'
+R 61474 0xF022 = 0x010B  u16   267  s16    267  inv  2817  '..'
+R 61475 0xF023 = 0x0178  u16   376  s16    376  inv 30721  '.x'
+R 61476 0xF024 = 0x0034  u16    52  s16     52  inv 13312  '.4'
+R 61477 0xF025 = 0x00B2  u16   178  s16    178  inv 45568  '..'
+R 61478 0xF026 = 0x010E  u16   270  s16    270  inv  3585  '..'
+R 61479 0xF027 = 0x0044  u16    68  s16     68  inv 17408  '.D'
+R 61480 0xF028 = 0x0036  u16    54  s16     54  inv 13824  '.6'
+R 61481 0xF029 = 0x0100  u16   256  s16    256  inv     1  '..'
+R 61482 0xF02A = 0x2804  u16 10244  s16  10244  inv  1064  '(.'
+R 61483 0xF02B = 0x1000  u16  4096  s16   4096  inv    16  '..'
+R 61484 0xF02C = 0x0000  u16     0  s16      0  inv     0  '..'
+R 61485 0xF02D = 0x000F  u16    15  s16     15  inv  3840  '..'
+R 61486 0xF02E = 0x0004  u16     4  s16      4  inv  1024  '..'
+R 61487 0xF02F = 0x0046  u16    70  s16     70  inv 17920  '.F'
+R 61488 0xF030 = 0x00DA  u16   218  s16    218  inv 55808  '..'
+R 61489 0xF031 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 61490 0xF032 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 61491 0xF033 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 61492 0xF034 = 0x46CD  u16 18125  s16  18125  inv 52550  'F.'
+R 61493 0xF035 = 0x2020  u16  8224  s16   8224  inv  8224  '  '
+R 61494 0xF036 = 0x44EF  u16 17647  s16  17647  inv 61252  'D.'
+R 61495 0xF037 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 61496 0xF038 = 0x512A  u16 20778  s16  20778  inv 10833  'Q*'
+R 61497 0xF039 = 0x0802  u16  2050  s16   2050  inv   520  '..'
+R 61498 0xF03A = 0x7931  u16 31025  s16  31025  inv 12665  'y1'
+R 61499 0xF03B = 0x0000  u16     0  s16      0  inv     0  '..'
+R 61500 0xF03C = 0x000B  u16    11  s16     11  inv  2816  '..'
+R 61501 0xF03D = 0x00DA  u16   218  s16    218  inv 55808  '..'
+R 61502 0xF03E = 0x0000  u16     0  s16      0  inv     0  '..'
+R 61503 0xF03F = 0x0000  u16     0  s16      0  inv     0  '..'
+R 61504 0xF040 = 0x2804  u16 10244  s16  10244  inv  1064  '(.'
+R 61505 0xF041 = 0x0608  u16  1544  s16   1544  inv  2054  '..'
+R 61506 0xF042 = 0x3709  u16 14089  s16  14089  inv  2359  '7.'
+R 61507 0xF043 = 0x2804  u16 10244  s16  10244  inv  1064  '(.'
+R 61508 0xF044 = 0x0608  u16  1544  s16   1544  inv  2054  '..'
+R 61509 0xF045 = 0x3709  u16 14089  s16  14089  inv  2359  '7.'
+R 61510 0xF046 = 0x2553  u16  9555  s16   9555  inv 21285  '%S'
+R 61511 0xF047 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 61512 0xF048 = 0x4915  u16 18709  s16  18709  inv  5449  'I.'
+R 61513 0xF049 = 0x0000  u16     0  s16      0  inv     0  '..'
+R 61514 0xF04A = 0x0AE5  u16  2789  s16   2789  inv 58634  '..'
+R 61515 0xF04B = 0x0D10  u16  3344  s16   3344  inv  4109  '..'
+R 61516 0xF04C = 0x0007  u16     7  s16      7  inv  1792  '..'
+R 61517 0xF04D = 0x0008  u16     8  s16      8  inv  2048  '..'
+R 61518 0xF04E = 0x0002  u16     2  s16      2  inv   512  '..'
+R 61519 0xF04F = 0x0000  u16     0  s16      0  inv     0  '..'
+# rango 0x1195..0x11D4 (4501..4564)
+# rango 0x1389..0x13B0 (5001..5040)
+# 326 registros con datos -> C:\Users\Miguel Angel\AppData\Local\Temp\claude\fc2a91ba81b57cb1\314993aa-6284-4f2c-9d82-4f17157cfff4\scratchpad\logs\visita-261127-110231\dump-261127-110512.csv
+
+=========== PRUEBA 1/4 · Reposo
+Deja el inversor como está. Pulsa Enter cuando esté listo.
+> 
+Leyendo cada 2 s. Compara con la pantalla: tensión y SOC de batería, estado (red/batería), tensión de red y de salida. Pulsa una tecla para parar (máx. 3 min).
+--- 11:08:17
+  0x0100 SOC batería %             99 | inv 25344 | 99
+  0x0101 Tensión batería V        540 | inv  7170 | 54
+  0x0102 Corriente batería A        0 | inv     0 | 0
+  0x0204 Código de fallo            0 | inv     0 | 0
+  0x0210 Estado máquina             2 | inv   512 | inicialización
+  0x0213 Tensión red V           1210 | inv 47620 | 121
+  0x0215 Frecuencia red Hz       5921 | inv  8471 | 59.21
+  0x0216 Tensión salida V        1207 | inv 46852 | 120.7
+  0x0218 Frecuencia salida Hz    5920 | inv  8215 | 59.2
+  0x021B Carga W (¿o VA?)        2953 | inv 35083 | 2953
+--- 11:08:21
+  0x0100 SOC batería %             99 | inv 25344 | 99
+  0x0101 Tensión batería V        540 | inv  7170 | 54
+  0x0102 Corriente batería A        0 | inv     0 | 0
+  0x0204 Código de fallo            0 | inv     0 | 0
+  0x0210 Estado máquina             2 | inv   512 | inicialización
+  0x0213 Tensión red V           1211 | inv 47876 | 121.1
+  0x0215 Frecuencia red Hz       5923 | inv  8983 | 59.23
+  0x0216 Tensión salida V        1207 | inv 46852 | 120.7
+  0x0218 Frecuencia salida Hz    5924 | inv  9239 | 59.24
+  0x021B Carga W (¿o VA?)        2924 | inv 27659 | 2924
+--- 11:08:26
+  0x0100 SOC batería %             99 | inv 25344 | 99
+  0x0101 Tensión batería V        540 | inv  7170 | 54
+  0x0102 Corriente batería A        0 | inv     0 | 0
+  0x0204 Código de fallo            0 | inv     0 | 0
+  0x0210 Estado máquina             2 | inv   512 | inicialización
+  0x0213 Tensión red V           1212 | inv 48132 | 121.2
+  0x0215 Frecuencia red Hz       5925 | inv  9495 | 59.25
+  0x0216 Tensión salida V        1193 | inv 43268 | 119.3
+  0x0218 Frecuencia salida Hz    5925 | inv  9495 | 59.25
+  0x021B Carga W (¿o VA?)        3543 | inv 55053 | 3543
+--- 11:08:30
+  0x0100 SOC batería %             99 | inv 25344 | 99
+  0x0101 Tensión batería V        540 | inv  7170 | 54
+  0x0102 Corriente batería A        1 | inv   256 | 0.1
+  0x0204 Código de fallo            0 | inv     0 | 0
+  0x0210 Estado máquina             2 | inv   512 | inicialización
+  0x0213 Tensión red V           1210 | inv 47620 | 121
+  0x0215 Frecuencia red Hz       5926 | inv  9751 | 59.26
+  0x0216 Tensión salida V        1205 | inv 46340 | 120.5
+  0x0218 Frecuencia salida Hz    5926 | inv  9751 | 59.26
+  0x021B Carga W (¿o VA?)        3548 | inv 56333 | 3548
+--- 11:08:35
+  0x0100 SOC batería %             99 | inv 25344 | 99
+  0x0101 Tensión batería V        540 | inv  7170 | 54
+  0x0102 Corriente batería A        0 | inv     0 | 0
+  0x0204 Código de fallo            0 | inv     0 | 0
+  0x0210 Estado máquina             2 | inv   512 | inicialización
+  0x0213 Tensión red V           1210 | inv 47620 | 121
+  0x0215 Frecuencia red Hz       5926 | inv  9751 | 59.26
+  0x0216 Tensión salida V        1204 | inv 46084 | 120.4
+  0x0218 Frecuencia salida Hz    5926 | inv  9751 | 59.26
+  0x021B Carga W (¿o VA?)        3565 | inv 60685 | 3565
+--- 11:08:39
+  0x0100 SOC batería %             99 | inv 25344 | 99
+  0x0101 Tensión batería V        540 | inv  7170 | 54
+  0x0102 Corriente batería A        0 | inv     0 | 0
+  0x0204 Código de fallo            0 | inv     0 | 0
+  0x0210 Estado máquina             2 | inv   512 | inicialización
+  0x0213 Tensión red V           1208 | inv 47108 | 120.8
+  0x0215 Frecuencia red Hz       5926 | inv  9751 | 59.26
+  0x0216 Tensión salida V        1203 | inv 45828 | 120.3
+  0x0218 Frecuencia salida Hz    5926 | inv  9751 | 59.26
+  0x021B Carga W (¿o VA?)        3562 | inv 59917 | 3562
+--- 11:08:44
+  0x0100 SOC batería %             99 | inv 25344 | 99
+  0x0101 Tensión batería V        540 | inv  7170 | 54
+  0x0102 Corriente batería A        0 | inv     0 | 0
+  0x0204 Código de fallo            0 | inv     0 | 0
+  0x0210 Estado máquina             2 | inv   512 | inicialización
+  0x0213 Tensión red V           1208 | inv 47108 | 120.8
+  0x0215 Frecuencia red Hz       5926 | inv  9751 | 59.26
+  0x0216 Tensión salida V        1207 | inv 46852 | 120.7
+  0x0218 Frecuencia salida Hz    5927 | inv 10007 | 59.27
+  0x021B Carga W (¿o VA?)        2393 | inv 22793 | 2393
+--- 11:08:48
+  0x0100 SOC batería %             99 | inv 25344 | 99
+  0x0101 Tensión batería V        540 | inv  7170 | 54
+  0x0102 Corriente batería A    65535 | inv 65535 | -0.1
+  0x0204 Código de fallo            0 | inv     0 | 0
+  0x0210 Estado máquina             2 | inv   512 | inicialización
+  0x0213 Tensión red V           1210 | inv 47620 | 121
+  0x0215 Frecuencia red Hz       5927 | inv 10007 | 59.27
+  0x0216 Tensión salida V        1207 | inv 46852 | 120.7
+  0x0218 Frecuencia salida Hz    5927 | inv 10007 | 59.27
+  0x021B Carga W (¿o VA?)        2425 | inv 30985 | 2425
+--- 11:08:52
+  0x0100 SOC batería %             99 | inv 25344 | 99
+  0x0101 Tensión batería V        540 | inv  7170 | 54
+  0x0102 Corriente batería A        0 | inv     0 | 0
+  0x0204 Código de fallo            0 | inv     0 | 0
+  0x0210 Estado máquina             2 | inv   512 | inicialización
+  0x0213 Tensión red V           1209 | inv 47364 | 120.9
+  0x0215 Frecuencia red Hz       5926 | inv  9751 | 59.26
+  0x0216 Tensión salida V        1205 | inv 46340 | 120.5
+  0x0218 Frecuencia salida Hz    5927 | inv 10007 | 59.27
+  0x021B Carga W (¿o VA?)        2404 | inv 25609 | 2404
+--- 11:08:57
+  0x0100 SOC batería %             99 | inv 25344 | 99
+  0x0101 Tensión batería V        540 | inv  7170 | 54
+  0x0102 Corriente batería A        0 | inv     0 | 0
+  0x0204 Código de fallo            0 | inv     0 | 0
+  0x0210 Estado máquina             2 | inv   512 | inicialización
+  0x0213 Tensión red V           1209 | inv 47364 | 120.9
+  0x0215 Frecuencia red Hz       5925 | inv  9495 | 59.25
+  0x0216 Tensión salida V        1204 | inv 46084 | 120.4
+  0x0218 Frecuencia salida Hz    5924 | inv  9239 | 59.24
+  0x021B Carga W (¿o VA?)        2438 | inv 34313 | 2438
+--- 11:09:01
+  0x0100 SOC batería %             99 | inv 25344 | 99
+  0x0101 Tensión batería V        540 | inv  7170 | 54
+  0x0102 Corriente batería A        0 | inv     0 | 0
+  0x0204 Código de fallo            0 | inv     0 | 0
+  0x0210 Estado máquina             2 | inv   512 | inicialización
+  0x0213 Tensión red V           1208 | inv 47108 | 120.8
+  0x0215 Frecuencia red Hz       5924 | inv  9239 | 59.24
+  0x0216 Tensión salida V        1204 | inv 46084 | 120.4
+  0x0218 Frecuencia salida Hz    5923 | inv  8983 | 59.23
+  0x021B Carga W (¿o VA?)        2434 | inv 33289 | 2434
+--- 11:09:06
+  0x0100 SOC batería %             99 | inv 25344 | 99
+  0x0101 Tensión batería V        540 | inv  7170 | 54
+  0x0102 Corriente batería A        0 | inv     0 | 0
+  0x0204 Código de fallo            0 | inv     0 | 0
+  0x0210 Estado máquina             2 | inv   512 | inicialización
+  0x0213 Tensión red V           1208 | inv 47108 | 120.8
+  0x0215 Frecuencia red Hz       5923 | inv  8983 | 59.23
+  0x0216 Tensión salida V        1204 | inv 46084 | 120.4
+  0x0218 Frecuencia salida Hz    5923 | inv  8983 | 59.23
+  0x021B Carga W (¿o VA?)        2435 | inv 33545 | 2435
+--- 11:09:10
+  0x0100 SOC batería %             99 | inv 25344 | 99
+  0x0101 Tensión batería V        540 | inv  7170 | 54
+  0x0102 Corriente batería A        0 | inv     0 | 0
+  0x0204 Código de fallo            0 | inv     0 | 0
+  0x0210 Estado máquina             2 | inv   512 | inicialización
+  0x0213 Tensión red V           1208 | inv 47108 | 120.8
+  0x0215 Frecuencia red Hz       5924 | inv  9239 | 59.24
+  0x0216 Tensión salida V        1203 | inv 45828 | 120.3
+  0x0218 Frecuencia salida Hz    5924 | inv  9239 | 59.24
+  0x021B Carga W (¿o VA?)        2434 | inv 33289 | 2434
+¿Qué marca la PANTALLA? (texto libre: p. ej. 'bat 52.8V 85%, red 230V, carga 1450W')
+> bat 55v 99% red 120v carga 2434
+¿Coinciden los valores leídos con la pantalla? [s = sí / n = no / p = en parte]
+> s
+
+=========== PRUEBA 2/4 · Carga conocida
+Enciende una carga conocida (hervidor, secador) y apunta sus W nominales. Pulsa Enter cuando esté listo.
+> 
+Leyendo cada 2 s. Compara con la pantalla: W, VA y % de carga; corriente de batería y su signo. Pulsa una tecla para parar (máx. 3 min).
+--- 11:10:04
+  0x0101 Tensión batería V        540 | inv  7170 | 54
+  0x0102 Corriente batería A        0 | inv     0 | 0
+  0x0210 Estado máquina             2 | inv   512 | inicialización
+  0x021B Carga W (¿o VA?)        2382 | inv 19977 | 2382
+  0x021C Potencia carga VA       2497 | inv 49417 | 2497
+  0x021F Carga % (¿o FP x0.01?)    51 | inv 13056 | 51
+--- 11:10:07
+  0x0101 Tensión batería V        540 | inv  7170 | 54
+  0x0102 Corriente batería A        0 | inv     0 | 0
+  0x0210 Estado máquina             2 | inv   512 | inicialización
+  0x021B Carga W (¿o VA?)        2392 | inv 22537 | 2392
+  0x021C Potencia carga VA       2498 | inv 49673 | 2498
+  0x021F Carga % (¿o FP x0.01?)    51 | inv 13056 | 51
+¿Qué marca la PANTALLA? (texto libre: p. ej. 'bat 52.8V 85%, red 230V, carga 1450W')
+> 
+¿Coinciden los valores leídos con la pantalla? [s = sí / n = no / p = en parte]
+> 
+
+=========== PRUEBA 3/4 · Sol (si hay)
+Nada: solo si hay paneles y sol. Escribe 'saltar' si no. Pulsa Enter cuando esté listo.
+> 
+Leyendo cada 2 s. Compara con la pantalla: tensión, corriente y potencia FV; estado de carga. Pulsa una tecla para parar (máx. 3 min).
+--- 11:10:25
+  0x0102 Corriente batería A        4 | inv  1024 | 0.4
+  0x0107 Tensión FV V            3604 | inv  5134 | 360.4
+  0x0108 Corriente FV A            57 | inv 14592 | 5.7
+  0x0109 Potencia FV W           2112 | inv 16392 | 2112
+  0x010B Estado de carga            2 | inv   512 | tensión constante
+--- 11:10:28
+  0x0102 Corriente batería A        0 | inv     0 | 0
+  0x0107 Tensión FV V            3594 | inv  2574 | 359.4
+  0x0108 Corriente FV A            58 | inv 14848 | 5.8
+  0x0109 Potencia FV W           2082 | inv  8712 | 2082
+  0x010B Estado de carga            2 | inv   512 | tensión constante
+--- 11:10:31
+  0x0102 Corriente batería A    65533 | inv 65023 | -0.3
+  0x0107 Tensión FV V            3565 | inv 60685 | 356.5
+  0x0108 Corriente FV A            59 | inv 15104 | 5.9
+  0x0109 Potencia FV W           2116 | inv 17416 | 2116
+  0x010B Estado de carga            2 | inv   512 | tensión constante
+--- 11:10:35
+  0x0102 Corriente batería A    65533 | inv 65023 | -0.3
+  0x0107 Tensión FV V            3567 | inv 61197 | 356.7
+  0x0108 Corriente FV A            59 | inv 15104 | 5.9
+  0x0109 Potencia FV W           2119 | inv 18184 | 2119
+  0x010B Estado de carga            2 | inv   512 | tensión constante
+--- 11:10:38
+  0x0102 Corriente batería A        0 | inv     0 | 0
+  0x0107 Tensión FV V            3583 | inv 65293 | 358.3
+  0x0108 Corriente FV A            59 | inv 15104 | 5.9
+  0x0109 Potencia FV W           2132 | inv 21512 | 2132
+  0x010B Estado de carga            2 | inv   512 | tensión constante
+--- 11:10:41
+  0x0102 Corriente batería A        0 | inv     0 | 0
+  0x0107 Tensión FV V            3615 | inv  7950 | 361.5
+  0x0108 Corriente FV A            58 | inv 14848 | 5.8
+  0x0109 Potencia FV W           2129 | inv 20744 | 2129
+  0x010B Estado de carga            2 | inv   512 | tensión constante
+--- 11:10:45
+  0x0102 Corriente batería A        0 | inv     0 | 0
+  0x0107 Tensión FV V            3634 | inv 12814 | 363.4
+  0x0108 Corriente FV A            58 | inv 14848 | 5.8
+  0x0109 Potencia FV W           2121 | inv 18696 | 2121
+  0x010B Estado de carga            2 | inv   512 | tensión constante
+--- 11:10:48
+  0x0102 Corriente batería A        0 | inv     0 | 0
+  0x0107 Tensión FV V            3648 | inv 16398 | 364.8
+  0x0108 Corriente FV A            57 | inv 14592 | 5.7
+  0x0109 Potencia FV W           2054 | inv  1544 | 2054
+  0x010B Estado de carga            2 | inv   512 | tensión constante
+--- 11:10:51
+  0x0102 Corriente batería A        0 | inv     0 | 0
+  0x0107 Tensión FV V            3647 | inv 16142 | 364.7
+  0x0108 Corriente FV A            58 | inv 14848 | 5.8
+  0x0109 Potencia FV W           2125 | inv 19720 | 2125
+  0x010B Estado de carga            2 | inv   512 | tensión constante
+--- 11:10:55
+  0x0102 Corriente batería A        0 | inv     0 | 0
+  0x0107 Tensión FV V            3646 | inv 15886 | 364.6
+  0x0108 Corriente FV A            56 | inv 14336 | 5.6
+  0x0109 Potencia FV W           2012 | inv 56327 | 2012
+  0x010B Estado de carga            2 | inv   512 | tensión constante
+--- 11:10:58
+  0x0102 Corriente batería A    65534 | inv 65279 | -0.2
+  0x0107 Tensión FV V            3649 | inv 16654 | 364.9
+  0x0108 Corriente FV A            58 | inv 14848 | 5.8
+  0x0109 Potencia FV W           2122 | inv 18952 | 2122
+  0x010B Estado de carga            2 | inv   512 | tensión constante
+--- 11:11:01
+  0x0102 Corriente batería A        0 | inv     0 | 0
+  0x0107 Tensión FV V            3653 | inv 17678 | 365.3
+  0x0108 Corriente FV A            57 | inv 14592 | 5.7
+  0x0109 Potencia FV W           2115 | inv 17160 | 2115
+  0x010B Estado de carga            2 | inv   512 | tensión constante
+--- 11:11:05
+  0x0102 Corriente batería A        0 | inv     0 | 0
+  0x0107 Tensión FV V            3650 | inv 16910 | 365
+  0x0108 Corriente FV A            58 | inv 14848 | 5.8
+  0x0109 Potencia FV W           2119 | inv 18184 | 2119
+  0x010B Estado de carga            2 | inv   512 | tensión constante
+--- 11:11:08
+  0x0102 Corriente batería A        0 | inv     0 | 0
+  0x0107 Tensión FV V            3647 | inv 16142 | 364.7
+  0x0108 Corriente FV A            58 | inv 14848 | 5.8
+  0x0109 Potencia FV W           2122 | inv 18952 | 2122
+  0x010B Estado de carga            2 | inv   512 | tensión constante
+--- 11:11:11
+  0x0102 Corriente batería A        0 | inv     0 | 0
+  0x0107 Tensión FV V            3643 | inv 15118 | 364.3
+  0x0108 Corriente FV A            58 | inv 14848 | 5.8
+  0x0109 Potencia FV W           2128 | inv 20488 | 2128
+  0x010B Estado de carga            2 | inv   512 | tensión constante
+--- 11:11:15
+  0x0102 Corriente batería A        0 | inv     0 | 0
+  0x0107 Tensión FV V            3644 | inv 15374 | 364.4
+  0x0108 Corriente FV A            58 | inv 14848 | 5.8
+  0x0109 Potencia FV W           2124 | inv 19464 | 2124
+  0x010B Estado de carga            2 | inv   512 | tensión constante
+¿Qué marca la PANTALLA? (texto libre: p. ej. 'bat 52.8V 85%, red 230V, carga 1450W')
+> 
+¿Coinciden los valores leídos con la pantalla? [s = sí / n = no / p = en parte]
+> s
+
+=========== PRUEBA 4/4 · Corte de red (SOLO con permiso del cliente)
+Baja el magnetotérmico de entrada de red, espera ~30 s y súbelo. Escribe 'saltar' si no hay permiso. Pulsa Enter cuando esté listo.
+> saltar
+
+=========== RESUMEN
+Protocolo: Modbus RTU 9600 bd 8N1, esclavo 255, función 0x03
+N.º de serie leído 'SR-2507290046-301680' / pegatina 'SR-2507290046-301680-B01'
+  Reposo                                        sí
+  Carga conocida                                
+  Sol (si hay)                                  sí
+  Corte de red (SOLO con permiso del cliente)   saltada

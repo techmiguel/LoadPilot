@@ -53,8 +53,10 @@ inline size_t readFrame(Stream& s, uint8_t* buf, size_t cap, uint32_t firstByteM
 // -1 = nada/CRC malo/formato inesperado.
 // El inversor Sumry manda excepciones no estándar: "05 03 82 .." (sin bit 0x80 en la función) y "05 84 81 ..".
 // n==5 con bit alto en el byte 2 no puede ser una respuesta de datos (sería byte count >= 0x80 en 5 bytes).
+// slave 255: se acepta cualquier dirección en la respuesta. El SPI-10K-UP (SRNE) solo contesta al 255 y responde
+// con su dirección real (0x02); en un bus punto a punto no hay otro que pueda contestar.
 inline int parseRead(const uint8_t* rx, size_t n, uint8_t slave, uint8_t fc, uint16_t qty, uint16_t* out) {
-  if (n < 5 || crc16(rx, n) != 0 || rx[0] != slave) return -1;  // CRC sobre trama+CRC da 0 si es válida
+  if (n < 5 || crc16(rx, n) != 0 || (rx[0] != slave && slave != 255)) return -1;  // CRC de trama+CRC = 0 si vale
   if (rx[1] == (fc | 0x80) || (n == 5 && rx[1] == fc && (rx[2] & 0x80))) return rx[2];
   if (rx[1] != fc || rx[2] != 2 * qty || n != 5u + 2 * qty) return -1;
   for (uint16_t i = 0; i < qty; i++) out[i] = (rx[3 + 2 * i] << 8) | rx[4 + 2 * i];
@@ -92,9 +94,15 @@ inline bool modbusSelfTest() {
   uint8_t two[9] = {0x05, 0x03, 0x04, 0x03, 0x00, 0x09, 0x01};  // 2 registros, CRC calculado abajo
   uint16_t c = crc16(two, 7);
   two[7] = c & 0xFF; two[8] = c >> 8;
+  // SPI-10K-UP (27/11/2026): petición al 255 de 0x0100, contesta la dirección 0x02 con SOC 99.
+  const uint8_t srneReq[] = {0xFF, 0x03, 0x01, 0x00, 0x00, 0x01, 0x90, 0x28};
+  const uint8_t srneRx[] = {0x02, 0x03, 0x02, 0x00, 0x63, 0xBC, 0x6D};
   uint8_t req[8];
   uint16_t val = 0, pair[2] = {};
-  return crc16(v, sizeof v) == 0x0A84 &&
+  bool srneOk = buildRead(req, 0xFF, 0x03, 0x0100, 1) && memcmp(req, srneReq, 8) == 0 &&
+                parseRead(srneRx, sizeof srneRx, 0xFF, 0x03, 1, &val) == 0 && val == 99 &&
+                parseRead(srneRx, sizeof srneRx, 0x01, 0x03, 1, &val) == -1;
+  return srneOk && crc16(v, sizeof v) == 0x0A84 &&
          !buildRead(req, 1, 0x06, 0, 1) && !buildRead(req, 1, 0x10, 0, 1) &&
          parseRead(ok, sizeof ok, 5, 0x03, 1, &val) == 0 && val == 0x0300 && swapBytes(val) == 3 &&
          parseRead(e82, sizeof e82, 5, 0x03, 1, &val) == 0x82 &&

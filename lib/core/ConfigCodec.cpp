@@ -102,6 +102,10 @@ const char* decodeConfig(const char* json, size_t len, AppConfig& out, RelayConf
   cfg.dryRun = doc["dryRun"] | true;
   cfg.solar = doc["solar"] | false;
   cfg.batteryAh = doc["batteryAh"] | 100.0f;
+  cfg.batteryCells = doc["batteryCells"] | 8;
+  const char* socSrc = doc["socSource"] | "estimator";
+  cfg.socFromInverter = !strcmp(socSrc, "inverter");
+  if (!cfg.socFromInverter && strcmp(socSrc, "estimator")) return "configuracion: fuente de SOC desconocida";
   JsonObjectConst sf = doc["safety"];
   cfg.safety.criticalSocPct = sf["criticalSoc"] | cfg.safety.criticalSocPct;
   cfg.safety.criticalHystPct = sf["criticalHyst"] | cfg.safety.criticalHystPct;
@@ -109,6 +113,7 @@ const char* decodeConfig(const char* json, size_t len, AppConfig& out, RelayConf
   cfg.safety.maxTotalW = sf["maxTotalW"] | cfg.safety.maxTotalW;
   if (const char* e = validate(cfg.safety)) return e;
   if (!(cfg.batteryAh >= 10 && cfg.batteryAh <= 2000)) return "configuracion: capacidad de bateria fuera de rango";
+  if (cfg.batteryCells < 4 || cfg.batteryCells > 16) return "configuracion: celdas de bateria entre 4 y 16";
 
   JsonArrayConst relays = doc["relays"];
   if (relays.size() > MAX_RELAYS) return "configuracion: demasiados reles";
@@ -156,6 +161,8 @@ size_t encodeConfig(const AppConfig& cfg, char* buf, size_t size) {
   doc["dryRun"] = cfg.dryRun;
   doc["solar"] = cfg.solar;
   doc["batteryAh"] = cfg.batteryAh;
+  doc["batteryCells"] = cfg.batteryCells;
+  doc["socSource"] = cfg.socFromInverter ? "inverter" : "estimator";
   JsonObject sf = doc["safety"].to<JsonObject>();
   sf["criticalSoc"] = cfg.safety.criticalSocPct;
   sf["criticalHyst"] = cfg.safety.criticalHystPct;
