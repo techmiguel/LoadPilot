@@ -45,6 +45,26 @@ con su USB nativo, que en la placa de pruebas no tiene conector: se cablea un **
   cosa.
 - En campo: fuente de 5 V ≥ 1 A para la placa (el CH340 del inversor consume poco).
 
+### Placa perforada
+
+![Conexiones en la placa perforada](esp32s3-placa-perforada.svg)
+
+El firmware solo usa 5V, GND, GPIO19 y GPIO20. Los relés van por Wi-Fi (SmartRele), así que la placa lleva el
+devkit, el USB-A para el inversor y protección:
+
+| Pieza | Dónde | Para qué |
+|---|---|---|
+| Devkit en 2 tiras de pines hembra | | Se cambia sin desoldar |
+| Módulo USB-A hembra (VBUS, D−, D+, GND) | Al lado de GPIO19/20 | El cable de impresora del inversor |
+| F1: fusible rearmable (PTC) 500 mA | En el 5 V hacia VBUS | Un corto en el cable del inversor no tumba la placa |
+| C1 100 µF + C2 100 nF | VBUS–GND, junto al USB-A | Picos al enchufar el inversor |
+| C3 470 µF | 5V–GND, junto al devkit | Las caídas de tensión que reiniciaban la placa (*brownout*) |
+
+- D+ y D− cortos (< 5 cm) y paralelos; no hacen falta resistencias (el S3 las lleva dentro).
+- Una sola fuente: el USB de la placa con un cargador de 5 V ≥ 1 A. No metas otros 5 V por el pin 5V.
+- Los electrolíticos tienen polaridad: la raya (−) a GND.
+- Antes de enchufar, comprueba con el téster que no hay corto entre 5V y GND.
+
 **Pruebas en casa sin inversor** (entorno `esp32s3_pcsim`): no hace falta el USB-A. El Modbus va por el mismo cable
 USB de la placa hacia el simulador de la PC ([tools/srne_sim](../tools/srne_sim/README.md)), que también muestra el
 log. Para probar el host USB hace falta un aparato con CH340: el inversor, o un adaptador USB-serie CH340 con su
