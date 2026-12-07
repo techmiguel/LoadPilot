@@ -227,6 +227,16 @@ void restoreSoc() {
 void setup() {
 #if defined(USE_SIM) || defined(ARDUINO_ARCH_ESP32)
   Serial.begin(115200);  // en ESP32 con LP_INVERTER_UART, también el Modbus del simulador (va al ritmo de 9600)
+#if defined(ARDUINO_ARCH_ESP32)
+  // El log del IDF sale directo por UART0, sin pasar por LOG: la Wi-Fi repite "Set status to INIT" cada ~20 ms
+  // mientras busca un router que no está. Con el simulador por la misma UART, cualquier línea suelta puede partir
+  // una trama Modbus: ahí se calla todo.
+#if defined(LP_INVERTER_UART)
+  esp_log_level_set("*", ESP_LOG_NONE);
+#else
+  esp_log_level_set("wifi", ESP_LOG_NONE);
+#endif
+#endif
 #if defined(ARDUINO_ARCH_ESP32) && !defined(LP_INVERTER_UART) && !defined(USE_SIM)
   usbSerial.begin(srne::BAUD);
 #endif
