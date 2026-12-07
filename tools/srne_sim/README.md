@@ -17,31 +17,36 @@ pip install pyserial
 python tools/srne_sim/srne_sim.py
 ```
 
-1. Enchufa la placa ESP32-S3 (firmware del entorno `esp32s3_pcsim`), elige su puerto COM y pulsa **Conectar**.
+1. Enchufa la placa ESP32-S3 (firmware del entorno `esp32s3_pcsim`), elige su puerto COM (arriba) y pulsa **Conectar**.
    El puerto se abre con DTR y RTS apagados, así la placa no se reinicia. **Reiniciar ESP32** le da un pulso
    de reinicio normal.
-2. Los **baudios** son los del enlace con el ESP32 (por defecto 115200). Aunque el enlace vaya más rápido, la
+2. Los **baudios** (Más opciones) son los del enlace con el ESP32 (por defecto 115200). Aunque el enlace vaya más rápido, la
    respuesta tarda lo mismo que con el inversor real a 9600 bd.
 3. Mientras el simulador tiene el puerto abierto, `pio device monitor` no puede usarlo: el log del ESP32 sale en
    la pestaña **Log del ESP32** (con "Guardar en archivo…").
 
-### Mandos
+### La ventana
 
-- **RED: SÍ / NO**: con NO hay apagón (red a 0 V y 0 Hz, estado 0x0210 = 5).
-- **SOC, fotovoltaica, consumo, temperatura**.
-- **V batería**: automática con la curva 16S LiFePO4 (banco de 48 V; 99 % = 54,2 V como en la visita) o manual.
-- **Estado 0x0210**: automático "como el real" (con red marcó 2), automático "según SRNE" (4) o un código fijo,
-  para probar las hipótesis sin validar. Con un fallo activo, el automático pone 10.
-- **Fallo 0x0204**: códigos del manual (cap. 7.1); se puede escribir otro número.
-- **Física automática**: el SOC sube o baja según FV − consumo; con red, la batería recibe el sobrante FV más el
-  "cargador de red". Velocidad ×1, ×60 o ×600. "Invertir signo de I batería" sirve para probar el otro signo de
-  0x0102, que está sin validar.
-- **Escenarios**: Día soleado · Nublado · Noche · Apagón · Batería baja · Fallo · Sobrecarga.
-- **Comunicación**: desconectado, % de respuestas perdidas, % de CRC malo, retraso extra, bloque máximo (1 = como
-  el real hasta que se valide; el driver lee bloques de hasta 20) y qué hacer si piden un bloque mayor
-  (excepción 02, excepción 03 o no contestar). También el esclavo al que contesta (255) y la dirección con la que
-  responde (0x02).
-- **Valores del volcado real** vuelve a los valores de la visita. **Guardar/Cargar perfil** usa un JSON.
+Tiene el mismo estilo que la web de LoadPilot y tres tarjetas:
+
+- **El inversor** (lo que cambias): botón **Hay red / Apagón**, Batería %, Solar, Consumo, Temperatura y Fallo.
+  Debajo de Batería se ve la tensión y la corriente que resultan (curva 16S LiFePO4, 48 V; 99 % = 54,2 V).
+- **Lo que debe mostrar la web**: la pila, la línea de estado y la lista «Inversor» de la web, calculadas igual que
+  el firmware. Sirve también cuando mueves los mandos a tu gusto.
+- **Prueba guiada**: 13 pasos (red, batería, sol, apagón, batería muy baja, sobrecarga, fallo, sin comunicación).
+  Cada paso pone los valores solo; compara con la web del móvil. La misma lista para imprimir está en
+  [PRUEBA.md](PRUEBA.md) (`python srne_sim.py --prueba > PRUEBA.md` la regenera). Debajo, **situaciones rápidas**.
+
+Pestañas de abajo: **Log del ESP32**, **Tráfico Modbus**, **Registros** (los 19 que lee LoadPilot) y
+**Más opciones**:
+
+- **Comunicación**: inversor desconectado, % de respuestas perdidas, % de CRC malo, retraso extra, bloque máximo
+  (1 = como el real hasta que se valide) y qué hacer si piden un bloque mayor. También el esclavo al que contesta
+  (255) y la dirección con la que responde (0x02).
+- **Batería e inversor**: tensión automática o manual, estado 0x0210 (automático "como el real" = 2 con red,
+  "según SRNE" = 4, o un código fijo) e invertir el signo de la corriente (0x0102 está sin validar).
+- **Física**: el SOC sube o baja solo según FV − consumo (con red, la red carga con el "cargador de red"), a
+  ×1, ×60 o ×600. Baudios del enlace y **Guardar/Cargar perfil** (JSON).
 
 ### Qué hace como el real
 

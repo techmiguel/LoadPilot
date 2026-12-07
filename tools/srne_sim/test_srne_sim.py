@@ -4,6 +4,7 @@
 """
 
 import json
+import os
 import random
 
 import pytest
@@ -442,3 +443,39 @@ def test_simulador_de_punta_a_punta():
     assert log == b"[I] LoadPilot\r\n[I] SOC 99 %\r\n"
     trafico = [e[2] for e in eventos if e[0] == "trafico"]
     assert [r.escritura for r in trafico] == [False, True]
+
+
+# -- prueba guiada ------------------------------------------------------------------------------------------------
+
+
+def test_prueba_md_al_dia():
+    with open(os.path.join(s.AQUI, "PRUEBA.md"), encoding="utf-8") as f:
+        assert f.read().strip() == s.prueba_markdown().strip(), "regenera: srne_sim.py --prueba > PRUEBA.md"
+
+
+def test_lectura_web_como_la_visita(inv):
+    w = s.lectura_web(inv)
+    filas = dict(w["filas"])
+    assert w["soc"] == "99 %" and w["linea"].startswith("Con red")
+    assert filas["Tensión de batería"] == "54.2 V" and filas["Modo"] == "BYPASS" and filas["Red"] == "Sí · 121 V"
+
+
+def test_pasos_apagon_critica_fallo_y_sin_datos():
+    inv, com = s.Inversor(), s.Comunicacion()
+    por_titulo = {p["titulo"]: i for i, p in enumerate(s.PASOS)}
+    s.aplicar_paso(inv, com, por_titulo["Apagón"])
+    w = s.lectura_web(inv, com)
+    assert w["linea"] == "Corte de red · usando batería" and dict(w["filas"])["Modo"] == "BATERIA"
+    s.aplicar_paso(inv, com, por_titulo["Batería muy baja sin red"])
+    assert s.lectura_web(inv, com)["avisos"]
+    s.aplicar_paso(inv, com, por_titulo["Fallo del inversor"])
+    f = dict(s.lectura_web(inv, com)["filas"])
+    assert f["Modo"] == "FALLO" and f["Código de fallo"] == "20" and f["Temperatura"] == "88 °C"
+    s.aplicar_paso(inv, com, por_titulo["Se corta la comunicación"])
+    assert s.lectura_web(inv, com)["sin_datos"]
+    s.aplicar_paso(inv, com, por_titulo["Vuelve la comunicación"])
+    assert not com.desconectado and not inv.m.fisica
+
+
+def test_redondeo_como_la_web():
+    assert s.redondeo_web(2.5) == "3" and s.redondeo_web(-0.25, 1) == "-0.3" and s.redondeo_web(-0.04, 1) == "0.0"

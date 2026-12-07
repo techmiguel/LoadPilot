@@ -23,6 +23,7 @@ import argparse
 import codecs
 import csv
 import json
+import math
 import os
 import queue
 import random
@@ -40,7 +41,7 @@ except ImportError:  # el motor y las pruebas funcionan sin pyserial
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 VOLCADO_CSV = os.path.join(AQUI, "spi_10k_up_dump.csv")
-VERSION = "1.0"
+VERSION = "1.1"
 
 BAUD_INVERSOR = 9600  # el inversor real habla a 9600 8N1
 BITS_POR_BYTE = 10    # 1 de arranque + 8 + 1 de parada
@@ -798,7 +799,166 @@ def aplicar_perfil(d: dict, inv: Inversor, com: Comunicacion):
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Ventana
+# Prueba guiada: qué cambiar en el simulador y qué debe mostrar la web de LoadPilot
+# ---------------------------------------------------------------------------------------------------------------
+
+UMBRAL_CRITICO = 20  # Safety.h: criticalSocPct (el aviso se quita por encima de 20 + 5)
+
+
+def redondeo_web(v: float, d: int = 0) -> str:
+    """Como Number.toFixed() de la web: las mitades se redondean hacia fuera."""
+    f = 10 ** d
+    r = math.floor(abs(v) * f + 0.5) / f
+    return f"{-r if v < 0 and r else r:.{d}f}"
+
+
+def lectura_web(inv: Inversor, com: Comunicacion = None) -> dict:
+    """Lo que debe mostrar la web de LoadPilot con los registros de ahora (ESP32-S3: SOC del inversor).
+
+    Sigue a srne::decode (lib/core/SrneMap.cpp) y a la hoja «Inversor» de src/app/web_ui.html.
+    """
+    if com is not None and (com.desconectado or com.perdidas_pct >= 100):
+        return dict(sin_datos=True, soc="--", linea="Sin datos del inversor (a los 30 s)", sub="", red=None,
+                    avisos=["El inversor no responde: los relés siguen con su última orden."],
+                    filas=[("Lecturas", "sin datos")])
+    with inv.lock:
+        b = dict(inv.banco)
+    soc = b[R_SOC]
+    ibat = s16(b[R_IBAT]) / 10
+    red_v, sal_v = b[R_RED_V] / 10, b[R_SAL_V] / 10
+    estado, fallo, pct = b[R_ESTADO], b[R_FALLO], b[R_CARGA_PCT]
+    flag = 1 if estado == 4 else 0 if estado == 5 else -1  # indicio de red del inversor (0x0210, sin validar)
+    red = red_v > 80 or (flag == 1 and not ibat < -1)
+    falla = bool(fallo) or estado == 10
+    if falla:
+        modo = "FALLO"
+    elif red_v > 80 or flag == 1:
+        modo = "BYPASS"
+    elif flag == 0 or (red_v < 30 and sal_v > 80):
+        modo = "BATERIA"
+    else:
+        modo = "DESCONOCIDO"
+    temp = max(s16(b[r]) / 10 for r in (R_TEMP1, R_TEMP2, R_TEMP3))
+    sentido = " · cargando" if ibat >= 1 else " · descargando" if ibat <= -1 else ""
+    avisos_inv = [t for t, si in (("fallo", falla), ("sobrecarga", pct > 100)) if si]
+    filas = [
+        ("Batería (LoadPilot)", f"{soc} %"),
+        ("Batería (inversor)", f"{soc} %"),
+        ("Tensión de batería", redondeo_web(b[R_VBAT] / 10, 1) + " V"),
+        ("Corriente de batería", ("+" if ibat > 0 else "") + redondeo_web(ibat, 1) + " A" + sentido),
+        ("Red", ("Sí" if red else "No") + " · " + redondeo_web(red_v) + " V"),
+        ("Salida", redondeo_web(sal_v) + " V"),
+        ("Consumo", f"{b[R_CARGA_W]} W · {b[R_CARGA_VA]} VA"),
+        ("Solar", f"{b[R_PV_W]} W"),
+        ("Temperatura", redondeo_web(temp) + " °C"),
+        ("Modo", modo),
+        ("Código de fallo", str(fallo) if fallo else "0 · ninguno"),
+        ("Avisos del inversor", ", ".join(avisos_inv) or "ninguno"),
+    ]
+    avisos = ["Batería muy baja: lo no esencial está apagado."] if soc < UMBRAL_CRITICO else []
+    linea = ("Con red" if red else "Corte de red") + (" · cargando" if ibat >= 1 else
+                                                     " · usando batería" if ibat <= -1 else "")
+    return dict(sin_datos=False, soc=f"{soc} %", linea=linea, sub=f"Consumo {b[R_CARGA_W]} W", red=red,
+                avisos=avisos, filas=filas)
+
+
+# Cada paso parte de los valores de la visita (sin física) y cambia solo lo que dice "m" (mandos) y "com".
+PASOS = [
+    dict(titulo="Valores reales de la visita",
+         hacer="Nada: son los valores leídos en casa del cliente (red, batería 99 %, sol 2067 W, consumo 2412 W).",
+         nota="En la web toca «Inversor» (abajo). Si la batería no dice 99 %, en Ajustes elige 48 V y marca "
+              "«Usar el % de batería del inversor» (Más opciones)."),
+    dict(titulo="Batería a la mitad", hacer="Batería a 50 %.", m=dict(soc=50),
+         nota="El número grande de la web pasa a 50 % en 5 s. La tensión baja poco: el litio es plano."),
+    dict(titulo="Batería al 20 %", hacer="Batería a 20 %.", m=dict(soc=20),
+         nota="Justo en el límite: todavía no sale el aviso de batería muy baja (es por debajo de 20 %)."),
+    dict(titulo="Día soleado", hacer="Batería 80 %, Solar 6500 W, Consumo 1500 W.",
+         m=dict(soc=80, pv_w=6500, carga_w=1500, temp_c=42),
+         nota="Con red y sol de sobra, la batería se carga: la web dice «cargando» y la pila parpadea."),
+    dict(titulo="Noche con red", hacer="Batería 60 %, Solar 0 W, Consumo 1200 W.",
+         m=dict(soc=60, pv_w=0, carga_w=1200, temp_c=30),
+         nota="El consumo sale de la red y la red carga la batería (cargador de 1000 W)."),
+    dict(titulo="Apagón", hacer="Botón de la red → «Apagón» (Batería 60 %, Solar 0 W, Consumo 1200 W).",
+         m=dict(red=False, soc=60, pv_w=0, carga_w=1200, temp_c=30),
+         nota="La pila se pone roja. Telegram (si hay bot): «🔌 Corte de red» en menos de 1 min. "
+              "Los relés «solo con red» se apagan."),
+    dict(titulo="Apagón con sol", hacer="Sigue sin red; Solar 3000 W.",
+         m=dict(red=False, soc=60, pv_w=3000, carga_w=1200, temp_c=35),
+         nota="El sol cubre el consumo y lo que sobra carga la batería."),
+    dict(titulo="Batería muy baja sin red", hacer="Sin red, Solar 0 W, Batería 12 %, Consumo 1500 W.",
+         m=dict(red=False, soc=12, pv_w=0, carga_w=1500, temp_c=30),
+         nota="Aviso rojo en la web. Telegram: «🪫 Batería muy baja (12 %)». Los relés no esenciales se apagan."),
+    dict(titulo="Vuelve la red", hacer="Botón de la red → «Hay red»; Batería 40 %.",
+         m=dict(red=True, soc=40, pv_w=0, carga_w=1500, temp_c=30),
+         nota="Telegram: «⚡ Volvió la red». El aviso de batería se quita al pasar de 25 %."),
+    dict(titulo="Sobrecarga", hacer="Consumo 6500 W.", m=dict(soc=40, pv_w=0, carga_w=6500, temp_c=30),
+         nota="Más que la potencia de una fase (5000 VA): el inversor marca «sobrecarga»."),
+    dict(titulo="Fallo del inversor", hacer="Fallo 20 (temperatura del inversor alta) y Temperatura 88 °C.",
+         m=dict(soc=40, pv_w=0, carga_w=1500, fallo=20, temp_c=88),
+         nota="Modo FALLO con el código 20."),
+    dict(titulo="Se corta la comunicación", hacer="Pestaña «Más opciones» → marca «Inversor desconectado».",
+         m=dict(soc=40, pv_w=0, carga_w=1500, temp_c=30), com=dict(desconectado=True),
+         nota="Espera 30 s: «Sin datos del inversor» y aviso rojo. Telegram: «⚠️ No llegan datos del inversor». "
+              "Los relés siguen como estaban."),
+    dict(titulo="Vuelve la comunicación", hacer="Desmarca «Inversor desconectado».",
+         m=dict(soc=40, pv_w=0, carga_w=1500, temp_c=30),
+         nota="En 5 s vuelven los datos. Telegram: «✅ Vuelven a llegar datos del inversor»."),
+]
+
+
+def aplicar_paso(inv: Inversor, com: Comunicacion, i: int):
+    """Pone el simulador como pide el paso i (desde los valores de la visita, sin física)."""
+    p = PASOS[i]
+    inv.restaurar()
+    with inv.lock:
+        inv.m.fisica = False
+        _asignar(inv.m, p.get("m", {}))
+        inv.actualizar()
+    c = p.get("com", {})
+    com.desconectado = bool(c.get("desconectado", False))
+    com.perdidas_pct = com.crc_malo_pct = 0.0
+
+
+def prueba_markdown() -> str:
+    """La prueba guiada como lista para imprimir (tools/srne_sim/PRUEBA.md)."""
+    inv, com = Inversor(), Comunicacion()
+    out = [
+        "# Prueba guiada: simulador → web de LoadPilot (ESP32-S3)",
+        "",
+        "> Generado por `python tools/srne_sim/srne_sim.py --prueba`. No lo edites a mano: cambia `PASOS` en",
+        "> `srne_sim.py` y vuelve a generarlo. La misma prueba está en la ventana del simulador (tarjeta",
+        "> «Prueba guiada»): cada paso pone los valores solo.",
+        "",
+        "## Antes de empezar",
+        "",
+        "1. Placa con el firmware `esp32s3_pcsim` (`pio run -e esp32s3_pcsim -t upload`), enchufada a la PC.",
+        "2. Abre el simulador (`python tools/srne_sim/srne_sim.py`), elige el puerto de la placa y pulsa",
+        "   **Conectar**. En la pestaña «Log del ESP32» sale una línea `SOC=…` cada 5 s.",
+        "3. Abre la web del maestro desde el móvil (misma Wi-Fi): `http://loadpilot-s3.local` o su IP. Si la PC",
+        "   tiene una VPN activa, puede que desde la PC no abra.",
+        "4. En la web, **Ajustes**: batería **48 V** y, en «Más opciones», **Usar el % de batería del inversor**",
+        "   (son los valores de fábrica del ESP32-S3; compruébalo si guardaste ajustes antes).",
+        "5. Toca **Inversor** (abajo, junto a «Qué ha pasado»): es la lista que se compara en cada paso.",
+        "   Se actualiza cada 5 s; después de cada cambio, espera unos 10 s.",
+        "",
+        "Los valores salen de la misma cuenta que hace el firmware. La corriente puede variar ±0,1 A por redondeo.",
+        "",
+    ]
+    for i, p in enumerate(PASOS):
+        aplicar_paso(inv, com, i)
+        w = lectura_web(inv, com)
+        out += [f"## {i + 1}. {p['titulo']}", "", f"**En el simulador:** {p['hacer']}", "",
+                f"**Pantalla principal:** {w['soc']} · {w['linea']}" + (f" · {w['sub']}" if w["sub"] else ""), ""]
+        for a in w["avisos"]:
+            out += [f"**Aviso rojo:** {a}", ""]
+        out += ["| Inversor (web) | Debe decir | ✓ |", "|---|---|---|"]
+        out += [f"| {k} | {v} | ☐ |" for k, v in w["filas"]]
+        out += ["", f"_{p['nota']}_", ""]
+    return "\n".join(out)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Ventana (mismo estilo que la web de LoadPilot)
 # ---------------------------------------------------------------------------------------------------------------
 
 try:
@@ -814,10 +974,13 @@ TXT_ESTADO.update({str(k): f"fijo {k} · {v}" for k, v in ESTADOS_0210.items()})
 TXT_FALLO = [f"{k} · {v}" for k, v in FALLOS.items()]
 OPC_BLOQUE = {"exc02": "excepción 02", "exc03": "excepción 03", "silencio": "no contestar"}
 VELOCIDADES = {"×1 (tiempo real)": 1, "×60 (1 min por s)": 60, "×600 (10 min por s)": 600}
-
 MAX_LINEAS = 20000
-FUENTE = ("Segoe UI", 10)
-FUENTE_MONO = ("Consolas", 10)
+
+# Colores y letra de src/app/web_ui.html
+COL = dict(bg="#ffffff", card="#f6f7f8", tx="#111827", mu="#9ca3af", mu2="#6b7280", ln="#e5e7eb", g1="#16a34a",
+           r1="#dc2626", gris="#d1d5db", gf="#dcfce7", rf="#fde2e2", grf="#eceef1", alerta="#fef2f2", alerta_tx="#991b1b")
+LETRA = "Segoe UI"
+MONO = ("Consolas", 9)
 
 
 def nitidez_windows():
@@ -830,6 +993,14 @@ def nitidez_windows():
             pass
 
 
+def _redondeado(cv, x0, y0, x1, y1, r, **kw):
+    """Rectángulo con esquinas redondeadas en un Canvas, como las tarjetas de la web."""
+    r = max(0, min(r, (x1 - x0) / 2, (y1 - y0) / 2))
+    p = [x0 + r, y0, x1 - r, y0, x1, y0, x1, y0 + r, x1, y1 - r, x1, y1, x1 - r, y1, x0 + r, y1, x0, y1,
+         x0, y1 - r, x0, y0 + r, x0, y0]
+    return cv.create_polygon(p, smooth=True, **kw)
+
+
 class Ventana:
     def __init__(self, raiz, sim: Simulador, puerto: str = None, baud: int = 115200):
         self.r = raiz
@@ -840,174 +1011,311 @@ class Ventana:
         self._t_fisica = time.monotonic()
         self._soc_mostrado = None
         self.texto_log = TextoLog()
+        self.paso = -1
 
-        raiz.title(f"Simulador del inversor SRNE SPI-10K-UP · LoadPilot · v{VERSION}")
-        ancho = min(1420, raiz.winfo_screenwidth() - 40)
+        raiz.title(f"LoadPilot · Simulador del inversor SPI-10K-UP · v{VERSION}")
+        ancho = min(1400, raiz.winfo_screenwidth() - 40)
         alto = min(980, raiz.winfo_screenheight() - 90)
         raiz.geometry(f"{ancho}x{alto}+10+10")
-        raiz.minsize(1000, 640)
-        raiz.option_add("*Font", FUENTE)
-        ttk.Style().configure("TButton", padding=4)
-        ttk.Style().configure("Grande.TButton", font=("Segoe UI", 11, "bold"), padding=6)
+        raiz.minsize(1150, 720)
+        raiz.configure(bg=COL["bg"])
+        raiz.option_add("*Font", (LETRA, 10))
+        raiz.option_add("*TCombobox*Listbox.font", (LETRA, 10))
+        self._estilos()
 
         raiz.columnconfigure(0, weight=1)
         raiz.rowconfigure(3, weight=1)
-        self._barra(puerto, baud)
+        self._cabecera(puerto, baud)
         self._aviso()
-        self._centro()
-        self._pestanas()
+        self._cuerpo()
+        self._pestanas(baud)
         self._refrescar_mandos()
+        self._pintar_paso()
         raiz.protocol("WM_DELETE_WINDOW", self._cerrar)
         raiz.after(100, self._tic)
 
+    # -- piezas con el estilo de la web --------------------------------------------------------------------------
+    def _estilos(self):
+        e = ttk.Style()
+        e.theme_use("clam")
+        e.configure(".", background=COL["card"], foreground=COL["tx"], font=(LETRA, 10))
+        e.configure("TCombobox", fieldbackground="white", background="white", bordercolor=COL["ln"],
+                    lightcolor="white", darkcolor="white", arrowcolor=COL["mu2"], padding=5)
+        e.configure("TSpinbox", fieldbackground="white", background="white", bordercolor=COL["ln"],
+                    lightcolor="white", darkcolor="white", arrowcolor=COL["mu2"], padding=3)
+        e.configure("TCheckbutton", background=COL["card"], indicatorbackground="white",
+                    indicatorforeground=COL["tx"], focuscolor=COL["card"])
+        e.map("TCheckbutton", background=[("active", COL["card"])])
+        e.configure("TNotebook", background=COL["bg"], borderwidth=0, tabmargins=0)
+        e.configure("TNotebook.Tab", background=COL["bg"], foreground=COL["mu2"], padding=(16, 7), borderwidth=0,
+                    lightcolor=COL["bg"], bordercolor=COL["bg"], focuscolor=COL["bg"])
+        e.map("TNotebook.Tab", background=[("selected", COL["card"])], foreground=[("selected", COL["tx"])],
+              lightcolor=[("selected", COL["card"])])
+        for o in ("Vertical", "Horizontal"):
+            e.configure(f"{o}.TScrollbar", background=COL["ln"], troughcolor=COL["card"], bordercolor=COL["card"],
+                        lightcolor=COL["ln"], darkcolor=COL["ln"], arrowcolor=COL["mu2"], gripcount=0)
+
+    def _lbl(self, padre, texto="", fg=None, size=10, bold=False, **kw):
+        return tk.Label(padre, text=texto, bg=padre["bg"], fg=fg or COL["tx"],
+                        font=(LETRA, size, "bold" if bold else "normal"), **kw)
+
+    def _btn(self, padre, texto, cmd, claro=False, size=10, **kw):
+        bg = "white" if claro else COL["tx"]
+        return tk.Button(padre, text=texto, command=cmd, bg=bg, fg=COL["tx"] if claro else "white",
+                         activebackground=COL["ln"] if claro else "#374151",
+                         activeforeground=COL["tx"] if claro else "white", relief="flat", bd=0, padx=14, pady=7,
+                         cursor="hand2", font=(LETRA, size, "normal" if claro else "bold"), **kw)
+
+    def _tarjeta(self, padre, titulo=None, nota=None):
+        f = tk.Frame(padre, bg=COL["card"], padx=18, pady=14)
+        if titulo:
+            self._lbl(f, titulo, size=12, bold=True).pack(anchor="w")
+        if nota:
+            self._lbl(f, nota, fg=COL["mu2"], size=9, justify="left", wraplength=380).pack(anchor="w", pady=(0, 4))
+        return f
+
+    def _mando(self, padre, nombre, var, desde, hasta, paso, unidad):
+        fila = tk.Frame(padre, bg=COL["card"])
+        fila.pack(fill="x", pady=(10, 0))
+        self._lbl(fila, nombre).pack(side="left")
+        valor = self._lbl(fila, "", bold=True)
+        valor.pack(side="right")
+        e = tk.Scale(padre, variable=var, from_=desde, to=hasta, resolution=paso, orient="horizontal",
+                     showvalue=False, bg=COL["tx"], activebackground=COL["g1"], troughcolor=COL["ln"],
+                     highlightthickness=0, bd=0, sliderrelief="flat", width=10, sliderlength=22, cursor="hand2")
+        e.pack(fill="x", pady=(3, 0))
+
+        def pintar(*_):
+            try:
+                v = var.get()
+            except (tk.TclError, ValueError):
+                return
+            valor.configure(text=f"{v:.0f} {unidad}" if paso >= 1 else f"{v:.1f} {unidad}")
+
+        var.trace_add("write", pintar)
+        return e
+
     # -- construcción ----------------------------------------------------------------------------------------
-    def _barra(self, puerto, baud):
-        f = ttk.Frame(self.r, padding=(8, 6))
+    def _cabecera(self, puerto, baud):
+        f = tk.Frame(self.r, bg=COL["bg"], padx=20, pady=12)
         f.grid(row=0, column=0, sticky="ew")
-        ttk.Label(f, text="Puerto:").pack(side="left")
+        self._lbl(f, "LoadPilot", size=14, bold=True).pack(side="left")
+        self._lbl(f, "   simulador del inversor SPI-10K-UP", fg=COL["mu2"], size=11).pack(side="left")
+        self.l_estado = self._lbl(f, "● Sin conectar", fg=COL["r1"])
+        self.l_estado.pack(side="right", padx=(14, 0))
+        self._btn(f, "Reiniciar ESP32", self._reiniciar, claro=True).pack(side="right", padx=(6, 0))
+        self.b_conectar = self._btn(f, "Conectar", self._conectar)
+        self.b_conectar.pack(side="right", padx=(6, 0))
+        self._btn(f, "↻", self._buscar_puertos, claro=True).pack(side="right", padx=(4, 0))
         self.v_puerto = tk.StringVar(value=puerto or "")
         self.cb_puerto = ttk.Combobox(f, textvariable=self.v_puerto, width=34)
-        self.cb_puerto.pack(side="left", padx=4)
-        ttk.Button(f, text="↻", width=3, command=self._buscar_puertos).pack(side="left")
-        ttk.Label(f, text="  Baudios:").pack(side="left")
-        self.v_baud = tk.StringVar(value=str(baud))
-        ttk.Combobox(f, textvariable=self.v_baud, width=8,
-                     values=["115200", "9600", "57600", "74880", "230400", "460800", "921600"]).pack(side="left", padx=4)
-        self.b_conectar = ttk.Button(f, text="Conectar", style="Grande.TButton", command=self._conectar)
-        self.b_conectar.pack(side="left", padx=6)
-        ttk.Button(f, text="Reiniciar ESP32", command=self._reiniciar).pack(side="left", padx=2)
-        self.l_estado = ttk.Label(f, text="Sin conectar", foreground="#a00")
-        self.l_estado.pack(side="left", padx=10)
-        ttk.Button(f, text="Cargar perfil…", command=self._cargar_perfil).pack(side="right", padx=2)
-        ttk.Button(f, text="Guardar perfil…", command=self._guardar_perfil).pack(side="right", padx=2)
-        ttk.Button(f, text="Valores del volcado real", command=self._restaurar).pack(side="right", padx=2)
+        self.cb_puerto.pack(side="right")
+        self._lbl(f, "Puerto ", fg=COL["mu2"]).pack(side="right")
         self._buscar_puertos()
 
     def _aviso(self):
-        self.f_aviso = tk.Frame(self.r, bg="#c00000")
-        self.l_aviso = tk.Label(self.f_aviso, bg="#c00000", fg="white", font=("Segoe UI", 12, "bold"),
-                                anchor="w", justify="left")
-        self.l_aviso.pack(side="left", fill="x", expand=True, padx=8, pady=6)
-        tk.Button(self.f_aviso, text="Entendido", command=lambda: self.f_aviso.grid_remove()).pack(
-            side="right", padx=8, pady=4)
+        self.f_aviso = tk.Frame(self.r, bg=COL["r1"])
+        self.l_aviso = tk.Label(self.f_aviso, bg=COL["r1"], fg="white", font=(LETRA, 11, "bold"), anchor="w",
+                                justify="left")
+        self.l_aviso.pack(side="left", fill="x", expand=True, padx=20, pady=8)
+        self._btn(self.f_aviso, "Entendido", lambda: self.f_aviso.grid_remove(), claro=True).pack(
+            side="right", padx=20, pady=6)
         self.f_aviso.grid(row=1, column=0, sticky="ew")
         self.f_aviso.grid_remove()
 
-    def _escala(self, padre, fila, texto, var, desde, hasta, paso, unidad=""):
-        ttk.Label(padre, text=texto).grid(row=fila, column=0, sticky="w")
-        e = tk.Scale(padre, variable=var, from_=desde, to=hasta, resolution=paso, orient="horizontal",
-                     length=330, showvalue=True, width=14, sliderlength=26, bd=1)
-        e.grid(row=fila, column=1, sticky="ew", padx=4)
-        if unidad:
-            ttk.Label(padre, text=unidad).grid(row=fila, column=2, sticky="w")
-        return e
-
-    def _centro(self):
-        c = ttk.Frame(self.r, padding=(8, 0))
+    def _cuerpo(self):
+        c = tk.Frame(self.r, bg=COL["bg"], padx=20)
         c.grid(row=2, column=0, sticky="ew")
-        for i, w in enumerate((3, 2, 2)):
-            c.columnconfigure(i, weight=w)
+        for i in range(3):
+            c.columnconfigure(i, weight=1, uniform="col")
+        self._col_mandos(c)
+        self._col_web(c)
+        self._col_prueba(c)
 
-        # Mandos
-        m = ttk.LabelFrame(c, text="Mandos", padding=8)
-        m.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+    def _col_mandos(self, c):
+        m = self._tarjeta(c, "El inversor", "Mueve los mandos: el ESP32 lo lee en 5 s.")
+        m.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
         self.v_red = tk.BooleanVar()
-        self.b_red = tk.Button(m, font=("Segoe UI", 20, "bold"), fg="white", relief="raised", bd=3,
-                               command=lambda: self.v_red.set(not self.v_red.get()))
-        self.b_red.grid(row=0, column=0, columnspan=3, sticky="ew", pady=(0, 8))
-        self.v_soc = tk.DoubleVar()
-        self.v_pv = tk.DoubleVar()
-        self.v_carga = tk.DoubleVar()
-        self.v_temp = tk.DoubleVar()
-        self._escala(m, 1, "SOC", self.v_soc, 0, 100, 1, "%")
-        self._escala(m, 2, "Fotovoltaica", self.v_pv, 0, 10000, 50, "W")
-        self._escala(m, 3, "Consumo", self.v_carga, 0, 10000, 50, "W")
-        self._escala(m, 4, "Temperatura", self.v_temp, -10, 100, 0.5, "°C")
-        self.v_vbat_auto = tk.BooleanVar()
-        self.v_vbat = tk.DoubleVar()
-        ttk.Checkbutton(m, text="V batería automática (curva 16S LiFePO4)", variable=self.v_vbat_auto).grid(
-            row=5, column=0, columnspan=3, sticky="w", pady=(6, 0))
-        self.e_vbat = self._escala(m, 6, "V batería manual", self.v_vbat, 40, 60, 0.1, "V")
-
-        ttk.Label(m, text="Estado 0x0210").grid(row=7, column=0, sticky="w", pady=(6, 0))
-        self.v_estado = tk.StringVar()
-        ttk.Combobox(m, textvariable=self.v_estado, state="readonly", width=44,
-                     values=[TXT_ESTADO[k] for k in OPC_ESTADO]).grid(row=7, column=1, columnspan=2, sticky="w",
-                                                                      pady=(6, 0))
-        ttk.Label(m, text="Fallo 0x0204").grid(row=8, column=0, sticky="w")
+        self.b_red = tk.Button(m, font=(LETRA, 13, "bold"), relief="flat", bd=0, pady=9, cursor="hand2",
+                               fg="white", activeforeground="white", command=lambda: self.v_red.set(not self.v_red.get()))
+        self.b_red.pack(fill="x", pady=(8, 2))
+        self.v_soc, self.v_pv, self.v_carga, self.v_temp = (tk.DoubleVar() for _ in range(4))
+        self._mando(m, "Batería", self.v_soc, 0, 100, 1, "%")
+        self.l_bat = self._lbl(m, "", fg=COL["mu2"], size=9)
+        self.l_bat.pack(anchor="w")
+        self._mando(m, "Solar", self.v_pv, 0, 10000, 50, "W")
+        self._mando(m, "Consumo", self.v_carga, 0, 10000, 50, "W")
+        self._mando(m, "Temperatura", self.v_temp, -10, 100, 1, "°C")
+        fila = tk.Frame(m, bg=COL["card"])
+        fila.pack(fill="x", pady=(12, 0))
+        self._lbl(fila, "Fallo").pack(side="left")
         self.v_fallo = tk.StringVar()
-        ttk.Combobox(m, textvariable=self.v_fallo, width=44, values=TXT_FALLO).grid(
-            row=8, column=1, columnspan=2, sticky="w")
+        ttk.Combobox(fila, textvariable=self.v_fallo, values=TXT_FALLO, width=36).pack(side="right")
 
-        fis = ttk.Frame(m)
-        fis.grid(row=9, column=0, columnspan=3, sticky="ew", pady=(8, 0))
-        self.v_fisica = tk.BooleanVar()
-        ttk.Checkbutton(fis, text="Física automática", variable=self.v_fisica).grid(row=0, column=0, sticky="w")
-        self.v_vel = tk.StringVar()
-        ttk.Combobox(fis, textvariable=self.v_vel, state="readonly", width=20, values=list(VELOCIDADES)).grid(
-            row=0, column=1, sticky="w", padx=6)
-        self.v_invertir = tk.BooleanVar()
-        ttk.Checkbutton(fis, text="Invertir signo de I batería", variable=self.v_invertir).grid(
-            row=0, column=2, sticky="w")
-        ttk.Label(fis, text="Capacidad kWh").grid(row=1, column=0, sticky="w")
-        self.v_cap = tk.DoubleVar()
-        ttk.Spinbox(fis, textvariable=self.v_cap, from_=0.5, to=100, increment=0.5, width=8).grid(
-            row=1, column=1, sticky="w", padx=6)
-        ttk.Label(fis, text="Cargador de red W").grid(row=2, column=0, sticky="w")
-        self.v_cargador = tk.DoubleVar()
-        ttk.Spinbox(fis, textvariable=self.v_cargador, from_=0, to=10000, increment=100, width=8).grid(
-            row=2, column=1, sticky="w", padx=6)
+    def _col_web(self, c):
+        w = self._tarjeta(c, "Lo que debe mostrar la web", "Pantalla principal y, abajo, la lista «Inversor».")
+        w.grid(row=0, column=1, sticky="nsew", padx=8)
+        arriba = tk.Frame(w, bg=COL["card"])
+        arriba.pack(fill="x", pady=(6, 0))
+        self.cv = tk.Canvas(arriba, width=100, height=140, bg=COL["card"], highlightthickness=0)
+        self.cv.pack(side="left")
+        txt = tk.Frame(arriba, bg=COL["card"])
+        txt.pack(side="left", fill="x", expand=True, padx=(14, 0))
+        self.w_linea = self._lbl(txt, "", size=12, bold=True, anchor="w")
+        self.w_linea.pack(anchor="w")
+        self.w_sub = self._lbl(txt, "", fg=COL["mu2"], anchor="w")
+        self.w_sub.pack(anchor="w")
+        self.w_aviso = tk.Label(txt, bg=COL["alerta"], fg=COL["alerta_tx"], font=(LETRA, 9), justify="left",
+                                wraplength=240, padx=8, pady=6, anchor="w")
+        self.w_filas = tk.Frame(w, bg=COL["card"])
+        self.w_filas.pack(fill="x", pady=(8, 0))
+        self.w_filas.columnconfigure(1, weight=1)
+        self.w_kv = []
+        for i in range(13):
+            k = self._lbl(self.w_filas, "", fg=COL["mu2"], anchor="w")
+            v = self._lbl(self.w_filas, "", bold=True, anchor="e")
+            k.grid(row=i, column=0, sticky="w", pady=1)
+            v.grid(row=i, column=1, sticky="e", pady=1)
+            self.w_kv.append((k, v))
 
-        # Escenarios + comunicación
-        col = ttk.Frame(c)
-        col.grid(row=0, column=1, sticky="nsew", padx=6)
-        e = ttk.LabelFrame(col, text="Escenarios (un clic)", padding=8)
-        e.pack(fill="x")
-        for i, (clave, (nombre, _)) in enumerate(ESCENARIOS.items()):
-            ttk.Button(e, text=nombre, style="Grande.TButton", command=lambda k=clave: self._escenario(k)).grid(
-                row=i // 2, column=i % 2, sticky="ew", padx=3, pady=3)
-        e.columnconfigure(0, weight=1)
-        e.columnconfigure(1, weight=1)
+    def _col_prueba(self, c):
+        p = self._tarjeta(c, "Prueba guiada", f"{len(PASOS)} pasos. Cada paso pone los valores solo; "
+                                              "compáralos con la web. Lista para imprimir: PRUEBA.md.")
+        p.grid(row=0, column=2, sticky="nsew", padx=(8, 0))
+        self.p_num = self._lbl(p, "", fg=COL["mu2"], size=9)
+        self.p_num.pack(anchor="w", pady=(8, 0))
+        self.p_tit = self._lbl(p, "", size=13, bold=True, justify="left", wraplength=380)
+        self.p_tit.pack(anchor="w")
+        self.p_hacer = self._lbl(p, "", justify="left", wraplength=380)
+        self.p_hacer.pack(anchor="w", pady=(6, 0))
+        self.p_nota = self._lbl(p, "", fg=COL["mu2"], size=9, justify="left", wraplength=380)
+        self.p_nota.pack(anchor="w", pady=(6, 0))
+        fila = tk.Frame(p, bg=COL["card"])
+        fila.pack(fill="x", pady=(10, 0))
+        self.b_ant = self._btn(fila, "◀ Anterior", lambda: self._ir_a_paso(self.paso - 1), claro=True)
+        self.b_ant.pack(side="left")
+        self.b_sig = self._btn(fila, "", lambda: self._ir_a_paso(self.paso + 1))
+        self.b_sig.pack(side="right")
 
-        k = ttk.LabelFrame(col, text="Comunicación", padding=8)
-        k.pack(fill="x", pady=(8, 0))
-        self.v_desc = tk.BooleanVar()
-        ttk.Checkbutton(k, text="Desconectado (no contesta nada)", variable=self.v_desc).grid(
-            row=0, column=0, columnspan=2, sticky="w")
-        self.v_perd = tk.DoubleVar()
-        self.v_crcm = tk.DoubleVar()
-        self.v_retraso = tk.IntVar()
-        self.v_bloque = tk.IntVar()
-        self.v_esclavo = tk.IntVar()
-        self.v_dir = tk.IntVar()
-        filas = [("% respuestas perdidas", self.v_perd, 0, 100, 5), ("% CRC malo", self.v_crcm, 0, 100, 5),
-                 ("Retraso extra (ms)", self.v_retraso, 0, 5000, 50),
-                 ("Bloque máximo (registros)", self.v_bloque, 1, 125, 1),
-                 ("Contesta al esclavo", self.v_esclavo, 0, 255, 1),
-                 ("Dirección en la respuesta", self.v_dir, 0, 255, 1)]
-        for i, (t, var, a, b, paso) in enumerate(filas, start=1):
-            ttk.Label(k, text=t).grid(row=i, column=0, sticky="w")
-            ttk.Spinbox(k, textvariable=var, from_=a, to=b, increment=paso, width=7).grid(
-                row=i, column=1, sticky="w", padx=4, pady=1)
-        ttk.Label(k, text="Si piden un bloque mayor").grid(row=7, column=0, sticky="w")
-        self.v_si_bloque = tk.StringVar()
-        ttk.Combobox(k, textvariable=self.v_si_bloque, state="readonly", width=14,
-                     values=list(OPC_BLOQUE.values())).grid(row=7, column=1, sticky="w", padx=4)
-        ttk.Label(k, text="La respuesta tarda lo mismo que a 9600 bd.", foreground="#555").grid(
-            row=8, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        self._lbl(p, "Situaciones rápidas", fg=COL["mu2"], size=9).pack(anchor="w", pady=(16, 4))
+        g = tk.Frame(p, bg=COL["card"])
+        g.pack(fill="x")
+        botones = [(nombre, lambda k=clave: self._escenario(k)) for clave, (nombre, _) in ESCENARIOS.items()]
+        botones.append(("Valores de la visita", self._restaurar))
+        for i, (texto, cmd) in enumerate(botones):
+            self._btn(g, texto, cmd, claro=True, size=9).grid(row=i // 2, column=i % 2, sticky="ew", padx=2, pady=2)
+        g.columnconfigure(0, weight=1)
+        g.columnconfigure(1, weight=1)
 
-        # Lo que ve LoadPilot
-        v = ttk.LabelFrame(c, text="Lo que lee LoadPilot (registros)", padding=8)
-        v.grid(row=0, column=2, sticky="nsew", padx=(6, 0))
+    def _pestanas(self, baud):
+        nb = ttk.Notebook(self.r)
+        nb.grid(row=3, column=0, sticky="nsew", padx=20, pady=(12, 16))
+
+        g = tk.Frame(nb, bg=COL["card"], padx=10, pady=8)
+        nb.add(g, text="Log del ESP32")
+        bar = tk.Frame(g, bg=COL["card"])
+        bar.pack(fill="x", pady=(0, 6))
+        self._btn(bar, "Guardar en archivo…", self._guardar_log, claro=True, size=9).pack(side="left")
+        self._btn(bar, "Limpiar", lambda: self._limpiar(self.t_log), claro=True, size=9).pack(side="left", padx=6)
+        self.v_auto = tk.BooleanVar(value=True)
+        ttk.Checkbutton(bar, text="Seguir el final", variable=self.v_auto).pack(side="left", padx=6)
+        self.l_bytes_log = self._lbl(bar, "", fg=COL["mu2"], size=9)
+        self.l_bytes_log.pack(side="right")
+        self.t_log = self._texto(g)
+
+        t = tk.Frame(nb, bg=COL["card"], padx=10, pady=8)
+        nb.add(t, text="Tráfico Modbus")
+        bar = tk.Frame(t, bg=COL["card"])
+        bar.pack(fill="x", pady=(0, 6))
+        self.l_cont = self._lbl(bar, "", fg=COL["mu2"], size=9)
+        self.l_cont.pack(side="left")
+        self._btn(bar, "Limpiar", lambda: self._limpiar(self.t_trafico), claro=True, size=9).pack(side="right")
+        self.v_pausa = tk.BooleanVar()
+        ttk.Checkbutton(bar, text="Pausar", variable=self.v_pausa).pack(side="right", padx=8)
+        self.t_trafico = self._texto(t)
+        self.t_trafico.tag_configure("exc", foreground="#b45309")
+        self.t_trafico.tag_configure("sin", foreground=COL["mu"])
+        self.t_trafico.tag_configure("esc", foreground="white", background=COL["r1"])
+        self.t_trafico.tag_configure("crc", foreground="#a21caf")
+
+        r = tk.Frame(nb, bg=COL["card"], padx=14, pady=10)
+        nb.add(r, text="Registros")
         self.l_regs = {}
+        por_col = (len(REGS_VIVOS) + 1) // 2
         for i, (reg, nombre, *_r) in enumerate(REGS_VIVOS):
-            ttk.Label(v, text=f"0x{reg:04X}", foreground="#777", font=FUENTE_MONO).grid(row=i, column=0, sticky="w")
-            ttk.Label(v, text=nombre).grid(row=i, column=1, sticky="w", padx=4)
-            l = ttk.Label(v, text="", font=("Consolas", 10, "bold"))
-            l.grid(row=i, column=2, sticky="w")
+            col, fila = 3 * (i // por_col), i % por_col
+            tk.Label(r, text=f"0x{reg:04X}", bg=COL["card"], fg=COL["mu"], font=MONO).grid(row=fila, column=col, sticky="w")
+            self._lbl(r, nombre, fg=COL["mu2"]).grid(row=fila, column=col + 1, sticky="w", padx=8)
+            l = self._lbl(r, "", bold=True)
+            l.grid(row=fila, column=col + 2, sticky="w", padx=(0, 40))
             self.l_regs[reg] = l
-        self.l_bat = ttk.Label(v, text="", foreground="#05a")
-        self.l_bat.grid(row=len(REGS_VIVOS), column=0, columnspan=3, sticky="w", pady=(6, 0))
+
+        self._opciones(nb, baud)
+
+    def _opciones(self, nb, baud):
+        o = tk.Frame(nb, bg=COL["card"], padx=14, pady=10)
+        nb.add(o, text="Más opciones")
+        for i in range(3):
+            o.columnconfigure(i, weight=1, uniform="op")
+
+        def grupo(col, titulo):
+            f = tk.Frame(o, bg=COL["card"])
+            f.grid(row=0, column=col, sticky="nw", padx=(0, 24))
+            self._lbl(f, titulo, bold=True).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 4))
+            return f
+
+        def fila(f, n, texto, w):
+            self._lbl(f, texto, fg=COL["mu2"]).grid(row=n, column=0, sticky="w", pady=2)
+            w.grid(row=n, column=1, sticky="w", padx=8, pady=2)
+
+        def spin(f, var, a, b, paso):
+            return ttk.Spinbox(f, textvariable=var, from_=a, to=b, increment=paso, width=8)
+
+        k = grupo(0, "Comunicación")
+        self.v_desc = tk.BooleanVar()
+        ttk.Checkbutton(k, text="Inversor desconectado (no contesta nada)", variable=self.v_desc).grid(
+            row=1, column=0, columnspan=2, sticky="w", pady=2)
+        self.v_perd, self.v_crcm = tk.DoubleVar(), tk.DoubleVar()
+        self.v_retraso, self.v_bloque, self.v_esclavo, self.v_dir = (tk.IntVar() for _ in range(4))
+        fila(k, 2, "% respuestas perdidas", spin(k, self.v_perd, 0, 100, 5))
+        fila(k, 3, "% CRC malo", spin(k, self.v_crcm, 0, 100, 5))
+        fila(k, 4, "Retraso extra (ms)", spin(k, self.v_retraso, 0, 5000, 50))
+        fila(k, 5, "Bloque máximo (registros)", spin(k, self.v_bloque, 1, 125, 1))
+        self.v_si_bloque = tk.StringVar()
+        fila(k, 6, "Si piden un bloque mayor", ttk.Combobox(k, textvariable=self.v_si_bloque, state="readonly",
+                                                            width=14, values=list(OPC_BLOQUE.values())))
+        fila(k, 7, "Contesta al esclavo", spin(k, self.v_esclavo, 0, 255, 1))
+        fila(k, 8, "Dirección en la respuesta", spin(k, self.v_dir, 0, 255, 1))
+
+        b = grupo(1, "Batería e inversor")
+        self.v_vbat_auto, self.v_vbat = tk.BooleanVar(), tk.DoubleVar()
+        ttk.Checkbutton(b, text="Tensión automática (curva 16S LiFePO4)", variable=self.v_vbat_auto).grid(
+            row=1, column=0, columnspan=2, sticky="w", pady=2)
+        self.e_vbat = spin(b, self.v_vbat, 40, 60, 0.1)
+        fila(b, 2, "Tensión manual (V)", self.e_vbat)
+        self.v_estado = tk.StringVar()
+        fila(b, 3, "Estado 0x0210", ttk.Combobox(b, textvariable=self.v_estado, state="readonly", width=34,
+                                                 values=[TXT_ESTADO[k] for k in OPC_ESTADO]))
+        self.v_invertir = tk.BooleanVar()
+        ttk.Checkbutton(b, text="Invertir el signo de la corriente (0x0102 sin validar)",
+                        variable=self.v_invertir).grid(row=4, column=0, columnspan=2, sticky="w", pady=2)
+
+        f = grupo(2, "Física y archivo")
+        self.v_fisica, self.v_vel = tk.BooleanVar(), tk.StringVar()
+        ttk.Checkbutton(f, text="Física: la batería se carga y descarga sola", variable=self.v_fisica).grid(
+            row=1, column=0, columnspan=2, sticky="w", pady=2)
+        fila(f, 2, "Velocidad", ttk.Combobox(f, textvariable=self.v_vel, state="readonly", width=18,
+                                             values=list(VELOCIDADES)))
+        self.v_cap, self.v_cargador = tk.DoubleVar(), tk.DoubleVar()
+        fila(f, 3, "Capacidad (kWh)", spin(f, self.v_cap, 0.5, 100, 0.5))
+        fila(f, 4, "Cargador de red (W)", spin(f, self.v_cargador, 0, 10000, 100))
+        self.v_baud = tk.StringVar(value=str(baud))
+        fila(f, 5, "Baudios del enlace", ttk.Combobox(f, textvariable=self.v_baud, width=10, values=[
+            "115200", "9600", "57600", "74880", "230400", "460800", "921600"]))
+        botones = tk.Frame(f, bg=COL["card"])
+        botones.grid(row=6, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        self._btn(botones, "Guardar perfil…", self._guardar_perfil, claro=True, size=9).pack(side="left")
+        self._btn(botones, "Cargar perfil…", self._cargar_perfil, claro=True, size=9).pack(side="left", padx=6)
 
         todas = (self.v_red, self.v_soc, self.v_pv, self.v_carga, self.v_temp, self.v_vbat_auto, self.v_vbat,
                  self.v_estado, self.v_fallo, self.v_fisica, self.v_vel, self.v_invertir, self.v_cap,
@@ -1016,41 +1324,12 @@ class Ventana:
         for var in todas:
             var.trace_add("write", lambda *_: self._aplicar())
 
-    def _pestanas(self):
-        nb = ttk.Notebook(self.r)
-        nb.grid(row=3, column=0, sticky="nsew", padx=8, pady=8)
-
-        t = ttk.Frame(nb)
-        nb.add(t, text="Tráfico Modbus")
-        bar = ttk.Frame(t)
-        bar.pack(fill="x")
-        self.l_cont = ttk.Label(bar, text="", font=FUENTE_MONO)
-        self.l_cont.pack(side="left", padx=4)
-        ttk.Button(bar, text="Limpiar", command=lambda: self._limpiar(self.t_trafico)).pack(side="right")
-        self.v_pausa = tk.BooleanVar()
-        ttk.Checkbutton(bar, text="Pausar", variable=self.v_pausa).pack(side="right", padx=6)
-        self.t_trafico = self._texto(t)
-        self.t_trafico.tag_configure("exc", foreground="#b36b00")
-        self.t_trafico.tag_configure("sin", foreground="#888")
-        self.t_trafico.tag_configure("esc", foreground="white", background="#c00000")
-        self.t_trafico.tag_configure("crc", foreground="#a0a")
-
-        g = ttk.Frame(nb)
-        nb.add(g, text="Log del ESP32")
-        bar = ttk.Frame(g)
-        bar.pack(fill="x")
-        ttk.Button(bar, text="Guardar en archivo…", command=self._guardar_log).pack(side="left", padx=2)
-        ttk.Button(bar, text="Limpiar", command=lambda: self._limpiar(self.t_log)).pack(side="left", padx=2)
-        self.v_auto = tk.BooleanVar(value=True)
-        ttk.Checkbutton(bar, text="Seguir el final", variable=self.v_auto).pack(side="left", padx=8)
-        self.l_bytes_log = ttk.Label(bar, text="")
-        self.l_bytes_log.pack(side="right", padx=4)
-        self.t_log = self._texto(g)
-
     def _texto(self, padre):
-        f = ttk.Frame(padre)
+        f = tk.Frame(padre, bg=COL["card"])
         f.pack(fill="both", expand=True)
-        t = tk.Text(f, font=FUENTE_MONO, wrap="none", height=12, undo=False)
+        t = tk.Text(f, font=MONO, wrap="none", height=10, undo=False, bg="white", fg=COL["tx"], relief="flat",
+                    bd=0, padx=8, pady=6, highlightthickness=1, highlightbackground=COL["ln"],
+                    highlightcolor=COL["ln"])
         sy = ttk.Scrollbar(f, orient="vertical", command=t.yview)
         sx = ttk.Scrollbar(f, orient="horizontal", command=t.xview)
         t.configure(yscrollcommand=sy.set, xscrollcommand=sx.set)
@@ -1063,7 +1342,7 @@ class Ventana:
 
     # -- mandos ↔ modelo ---------------------------------------------------------------------------------------
     def _refrescar_mandos(self):
-        """Modelo → ventana (al arrancar, tras un escenario o un perfil)."""
+        """Modelo → ventana (al arrancar, tras un escenario, un paso o un perfil)."""
         self._sinc = True
         try:
             m, com = self.inv.m, self.com
@@ -1094,6 +1373,7 @@ class Ventana:
             self._sinc = False
         self.e_vbat.configure(state="disabled" if self.inv.m.vbat_auto else "normal")
         self._pintar_red()
+        self._pintar_lecturas()
 
     @staticmethod
     def _num(var, defecto):
@@ -1140,19 +1420,49 @@ class Ventana:
                                     com.si_bloque_grande)
         self.e_vbat.configure(state="disabled" if m.vbat_auto else "normal")
         self._pintar_red()
+        self._pintar_lecturas()
 
     def _pintar_red(self):
         if self.v_red.get():
-            self.b_red.configure(text="RED: SÍ", bg="#1e8c3a", activebackground="#24a446")
+            self.b_red.configure(text="⚡  Hay red", bg=COL["g1"], activebackground="#15803d")
         else:
-            self.b_red.configure(text="RED: NO  (apagón)", bg="#c00000", activebackground="#e00000")
+            self.b_red.configure(text="Apagón  ·  sin red", bg=COL["r1"], activebackground="#b91c1c")
+
+    # -- prueba guiada -----------------------------------------------------------------------------------------
+    def _ir_a_paso(self, i):
+        if not 0 <= i < len(PASOS):
+            return
+        self.paso = i
+        aplicar_paso(self.inv, self.com, i)
+        self._refrescar_mandos()
+        self._pintar_paso()
+
+    def _pintar_paso(self):
+        if self.paso < 0:
+            self.p_num.configure(text="Sin empezar")
+            self.p_tit.configure(text="Comprueba que la web lee bien al inversor")
+            self.p_hacer.configure(text="Conecta el puerto, abre la web en el móvil y toca «Inversor» (abajo). "
+                                        "Luego pulsa «Empezar».")
+            self.p_nota.configure(text="También puedes mover los mandos a tu gusto: la tarjeta del centro dice "
+                                       "siempre lo que debe salir en la web.")
+            self.b_sig.configure(text="Empezar ▶")
+            self.b_ant.configure(state="disabled")
+            return
+        p = PASOS[self.paso]
+        self.p_num.configure(text=f"Paso {self.paso + 1} de {len(PASOS)}")
+        self.p_tit.configure(text=p["titulo"])
+        self.p_hacer.configure(text="En el simulador: " + p["hacer"])
+        self.p_nota.configure(text="".join(ch for ch in p["nota"] if ord(ch) <= 0xFFFF))  # Tk no pinta emojis
+        self.b_ant.configure(state="normal" if self.paso > 0 else "disabled")
+        ultimo = self.paso == len(PASOS) - 1
+        self.b_sig.configure(text="Terminado ✓" if ultimo else "Siguiente ▶", state="disabled" if ultimo else "normal")
 
     # -- acciones ----------------------------------------------------------------------------------------------
     def _buscar_puertos(self):
         puertos = listar_puertos()
         self.cb_puerto.configure(values=[f"{d} — {desc}" for d, desc in puertos])
         if not self.v_puerto.get() and puertos:
-            ch340 = [p for p in puertos if "CH340" in p[1].upper() or "CH34" in p[1].upper()]
+            ch340 = [p for p in puertos if "CH34" in p[1].upper()]
             d, desc = (ch340 or puertos)[0]
             self.v_puerto.set(f"{d} — {desc}")
 
@@ -1174,11 +1484,10 @@ class Ventana:
     def _estado_conexion(self):
         if self.sim.conectado:
             self.b_conectar.configure(text="Desconectar")
-            self.l_estado.configure(text=f"Conectado a {self.sim.puerto.port} a {self.sim.baud} bd",
-                                    foreground="#070")
+            self.l_estado.configure(text=f"● Conectado a {self.sim.puerto.port}", fg=COL["g1"])
         else:
             self.b_conectar.configure(text="Conectar")
-            self.l_estado.configure(text="Sin conectar", foreground="#a00")
+            self.l_estado.configure(text="● Sin conectar", fg=COL["r1"])
 
     def _reiniciar(self):
         try:
@@ -1270,7 +1579,7 @@ class Ventana:
             elif ev[0] == "error":
                 self.sim.desconectar()
                 self._estado_conexion()
-                self.l_estado.configure(text=ev[1], foreground="#a00")
+                self.l_estado.configure(text="● " + ev[1], fg=COL["r1"])
             elif ev[0] == "desconectado":
                 self._estado_conexion()
         if log:
@@ -1278,6 +1587,21 @@ class Ventana:
             self._recortar(self.t_log)
             if self.v_auto.get():
                 self.t_log.see("end")
+
+    def _pintar_pila(self, w):
+        """La pila de la web: borde verde con red, rojo sin red, gris sin datos; relleno = SOC."""
+        cv = self.cv
+        cv.delete("all")
+        color, relleno = ((COL["gris"], COL["grf"]) if w["sin_datos"] else
+                          (COL["g1"], COL["gf"]) if w["red"] else (COL["r1"], COL["rf"]))
+        _redondeado(cv, 36, 2, 64, 12, 4, fill=color)
+        _redondeado(cv, 8, 10, 92, 136, 20, fill=COL["card"], outline=color, width=3)
+        if not w["sin_datos"]:
+            soc = max(0, min(100, int(w["soc"].split()[0])))
+            alto = 118 * soc / 100
+            if alto > 2:
+                _redondeado(cv, 13, 131 - alto, 87, 131, 14, fill=relleno, outline="")
+        cv.create_text(50, 74, text=w["soc"].replace(" ", ""), font=(LETRA, 20), fill=COL["tx"])
 
     def _pintar_lecturas(self):
         with self.inv.lock:
@@ -1288,8 +1612,9 @@ class Ventana:
             l.configure(text=texto_valor(reg, banco.get(reg, 0)))
         p = c.get("p_bat", 0)
         estado = "cargando" if p > 1 else "descargando" if p < -1 else "en reposo"
-        extra = "  ·  SIN SALIDA (batería vacía)" if c.get("sin_salida") else ""
-        self.l_bat.configure(text=f"Batería: {p:+.0f} W ({estado}), SOC interno {soc:.2f} %{extra}")
+        extra = " · ¡sin salida, batería vacía!" if c.get("sin_salida") else ""
+        self.l_bat.configure(text=f"{c.get('vbat', 0):.1f} V · {c.get('i_bat', 0):+.1f} A · {estado} "
+                                  f"({p:+.0f} W){extra}")
         if int(soc + 0.5) != self._soc_mostrado:  # la física movió el SOC
             self._sinc = True
             try:
@@ -1297,10 +1622,26 @@ class Ventana:
                 self.v_soc.set(self._soc_mostrado)
             finally:
                 self._sinc = False
+
+        w = lectura_web(self.inv, self.com)
+        self._pintar_pila(w)
+        self.w_linea.configure(text=w["linea"], fg=COL["mu2"] if w["sin_datos"] else
+                               COL["g1"] if w["red"] else COL["r1"])
+        self.w_sub.configure(text=w["sub"])
+        if w["avisos"]:
+            self.w_aviso.configure(text="\n".join(w["avisos"]))
+            self.w_aviso.pack(anchor="w", fill="x", pady=(8, 0))
+        else:
+            self.w_aviso.pack_forget()
+        for i, (k, v) in enumerate(self.w_kv):
+            fila = w["filas"][i] if i < len(w["filas"]) else ("", "")
+            k.configure(text=fila[0])
+            v.configure(text=fila[1])
+
         k = self.sim.esclavo.cont
-        self.l_cont.configure(text=(f"peticiones {k['peticiones']}  ok {k['respuestas']}  excepciones "
-                                    f"{k['excepciones']}  ignoradas {k['ignoradas']}  perdidas {k['perdidas']}  "
-                                    f"CRC malo {k['crc_malo']}  escrituras {k['escrituras']}"))
+        self.l_cont.configure(text=(f"peticiones {k['peticiones']} · ok {k['respuestas']} · excepciones "
+                                    f"{k['excepciones']} · ignoradas {k['ignoradas']} · perdidas {k['perdidas']} · "
+                                    f"CRC malo {k['crc_malo']} · escrituras {k['escrituras']}"))
         self.l_bytes_log.configure(text=f"{self.sim.bytes_log} bytes de log")
 
     def _cerrar(self):
@@ -1366,7 +1707,13 @@ def main(argv=None) -> int:
     p.add_argument("--velocidad", type=int, default=None, help="multiplicador del tiempo (1, 60, 600)")
     p.add_argument("--duracion", type=float, default=0, help="segundos antes de salir (0 = hasta Ctrl+C)")
     p.add_argument("--listar-puertos", action="store_true", help="lista los puertos serie y sale")
+    p.add_argument("--prueba", action="store_true", help="imprime la prueba guiada (PRUEBA.md) y sale")
     a = p.parse_args(argv)
+
+    if a.prueba:
+        sys.stdout.reconfigure(encoding="utf-8")
+        print(prueba_markdown())
+        return 0
 
     if a.listar_puertos:
         for d, desc in listar_puertos():
