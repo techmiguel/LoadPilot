@@ -81,9 +81,13 @@ class TelegramBot {
   const char* token_;
   TgChat chats_[MAX_CHATS];
   uint8_t nChats_ = 0;
+#if defined(ARDUINO_ARCH_ESP8266)
   BearSSL::WiFiClientSecure* tls_ = nullptr;
   BearSSL::X509List* ca_ = nullptr;
   BearSSL::Session session_;  // se conserva entre conexiones (reanudación TLS)
+#else
+  WiFiClientSecure* tls_ = nullptr;  // mbedTLS: con la RAM del ESP32 no hacen falta los ajustes del D1 Mini
+#endif
   uint16_t rxBuffer_ = 2048;
   long long offset_ = 0;
   uint32_t nextPollMs_ = 0, nextConnectMs_ = 0, backoffS_ = 0, fastUntilMs_ = 0, lowMemory_ = 0;

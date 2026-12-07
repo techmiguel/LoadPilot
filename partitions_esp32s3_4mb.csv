@@ -1,0 +1,9 @@
+# LoadPilot ESP32-S3 con 4 MB (vale para cualquier S3): dos ranuras OTA de 1,75 MB y LittleFS de 384 KB
+# (historial de 7 días ~235 KB + configuración). Con 8/16 MB se puede ampliar LittleFS.
+# Name,   Type, SubType, Offset,   Size
+nvs,      data, nvs,     0x9000,   0x5000
+otadata,  data, ota,     0xe000,   0x2000
+app0,     app,  ota_0,   0x10000,  0x1C0000
+app1,     app,  ota_1,   0x1D0000, 0x1C0000
+spiffs,   data, spiffs,  0x390000, 0x60000
+coredump, data, coredump,0x3F0000, 0x10000

@@ -216,7 +216,7 @@ async function status(){
  const rs=s.relays||[];$('relcap').hidden=!rs.length;$('norel').hidden=!!rs.length;
  $('relays').innerHTML=rs.map((r,k)=>{const g=brief(r),c=cfg&&cfg.relays[k],kd=c&&KIND[c.template];
   return `<button class="card" onclick="openRelay(${k})"><i class="dot ${g.on?'on':''}"></i><div><b>${esc(r.name)}</b><span class="${g.warn?'warn':''}">${g.warn?'No responde':esc(g.line||(kd?kd[0]:''))}</span></div><em class="${g.on?'on':''}">${g.on?'Encendido':'Apagado'}</em></button>`}).join('');
- $('meta').textContent='Versión '+s.version+' · '+(s.time?new Date(s.time*1000).toLocaleString():'sin hora')+' · memoria '+s.heap+' B';
+ $('meta').textContent='Versión '+s.version+' · '+(s.time?new Date(s.time*1000).toLocaleString():'sin hora')+' · memoria '+s.heap+' B'+(s.inverterInfo?' · '+s.inverterInfo:'');
  $('cfver').textContent='Versión '+s.version;$('settime').hidden=!!s.time;
  if(sel>=0&&$('sh-rl').classList.contains('open'))fillRelay();
 }

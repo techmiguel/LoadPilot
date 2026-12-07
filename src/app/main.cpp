@@ -5,13 +5,9 @@
 // OTA y modo seguro (ADR 0016), historial y API web (history_web.cpp). docs/PLAN.md §10.
 #include <Arduino.h>
 #include <ArduinoOTA.h>
-#include <ESP8266WebServer.h>
-#include <ESP8266WiFi.h>
-#include <ESP8266mDNS.h>
-#include <SoftwareSerial.h>
-#include <TZ.h>
 #include <time.h>
 
+#include "Board.h"
 #include "BootGuard.h"
 #include "ConfigCodec.h"
 #include "Controller.h"
@@ -27,6 +23,8 @@
 #include "SmartReleHttp.h"
 #include "SocEstimator.h"
 #include "StaPolicy.h"
+#include "SrneDriver.h"
+#include "SrneMap.h"
 #include "SumryDriver.h"
 #include "app.h"
 #include "fw_update.h"
@@ -50,11 +48,25 @@ constexpr char SOC_PATH[] = "/soc.txt";
 // Los mensajes salen por Serial1 = D4, por la web (/log) y por el USB: tras el intercambio, el pin TX del USB
 // (GPIO1) queda libre y se usa con un puerto por software solo de transmisión (sin interrupciones de recepción).
 // Con el simulado, por el USB normal.
+// ESP32-S3 (ADR 0023): el log siempre por el USB de la placa (UART0). El inversor, por el host USB (CH340 del
+// SPI-10K-UP) o, con LP_INVERTER_UART, por esa misma UART0 hacia el simulador de la PC (tools/srne_sim), que separa
+// las tramas Modbus del texto del log.
 #ifdef USE_SIM
 SimDriver sim;
 InverterDriver& inverter = sim;
 LogBuffer<LOG_SIZE> LOG(Serial);
+#elif defined(ARDUINO_ARCH_ESP32)
+#if defined(LP_INVERTER_UART)
+SrneDriver spi(Serial);
 #else
+#include "UsbSerialHost.h"
+UsbSerialHost usbSerial;
+SrneDriver spi(usbSerial);
+#endif
+InverterDriver& inverter = spi;
+LogBuffer<LOG_SIZE> LOG(Serial);
+#else
+#include <SoftwareSerial.h>
 SumryDriver sumry(Serial);
 InverterDriver& inverter = sumry;
 EspSoftwareSerial::UART usbLog;
@@ -67,7 +79,7 @@ struct Tee : Print {  // escribe en dos salidas a la vez
 } logOut;
 LogBuffer<LOG_SIZE> LOG(logOut);
 #endif
-ESP8266WebServer web(80);  // rutas en history_web.cpp
+LpWebServer web(80);  // rutas en history_web.cpp
 
 AppConfig cfg;
 NetSettings net;
@@ -98,12 +110,15 @@ uint32_t minHeap = UINT32_MAX;
 // Dónde se quedó el programa si el último reinicio fue un fallo (excepción o watchdog): con el firmware.elf de esa
 // compilación, `xtensa-lx106-elf-addr2line -e firmware.elf <epc>` dice la línea.
 String resetDetail() {
+#if defined(ARDUINO_ARCH_ESP8266)
   const rst_info* r = ESP.getResetInfoPtr();
-  if (!r || (r->reason != REASON_EXCEPTION_RST && r->reason != REASON_SOFT_WDT_RST && r->reason != REASON_WDT_RST))
-    return String();
+  if (!board::resetWasFault()) return String();
   char b[48];
   snprintf_P(b, sizeof b, PSTR(" (exc %u, epc 0x%08x)"), unsigned(r->exccause), unsigned(r->epc1));
   return b;
+#else
+  return String();  // shortcut: el ESP32 guarda el volcado del fallo en su partición coredump; leerlo si hace falta
+#endif
 }
 
 String describe(const Action& a) {
@@ -114,6 +129,22 @@ String describe(const Action& a) {
     case ActionType::OnFor: return "ENCENDIDO " + String(a.onS / 60) + " min";
   }
   return "?";
+}
+
+String inverterInfo() {
+  String out;
+#if defined(ARDUINO_ARCH_ESP32) && !defined(USE_SIM)
+  const srne::Identity& id = spi.identity();
+  if (id.valid) {
+    char b[64];
+    snprintf(b, sizeof b, "n.º %s · v%u.%02u", id.serial, id.versions[0] / 100, id.versions[0] % 100);
+    out = b;
+  }
+#if !defined(LP_INVERTER_UART)
+  out += String(out.length() ? " · " : "") + "USB: " + usbSerial.stateText();
+#endif
+#endif
+  return out;
 }
 
 int16_t minuteOfDay() {
@@ -130,17 +161,17 @@ void setupWifi() {
   bool ownAp = strlen(LP_AP_PASS) >= 8;
   WiFi.mode(ownAp ? WIFI_AP_STA : WIFI_STA);
   if (ownAp) {
-    String ssid = "LoadPilot-" + String(ESP.getChipId(), HEX);
+    String ssid = "LoadPilot-" + String(board::chipId(), HEX);
     WiFi.softAP(ssid, LP_AP_PASS);
     LOG.printf("# Wi-Fi propia: %s -> %s\n", ssid.c_str(), WiFi.softAPIP().toString().c_str());
   }
   WiFi.setAutoReconnect(true);
-  WiFi.setSleepMode(WIFI_NONE_SLEEP);  // con el módem dormido no se oye a los relés por ESP-NOW
+  board::wifiNoSleep();
   if (net.ssid[0]) WiFi.begin(net.ssid, net.wifiPass);
   uint32_t before = ESP.getFreeHeap();
   if (!radio.begin(espnow)) LOG.println(F("# ESP-NOW: no se pudo iniciar (solo HTTP)"));
   LOG.printf_P(PSTR("# ESP-NOW: %d B de RAM · heap %u\n"), int(before) - int(ESP.getFreeHeap()), ESP.getFreeHeap());
-  configTime(TZ_America_Havana, "pool.ntp.org", "time.google.com");
+  configTzTime(board::TZ_HAVANA, "pool.ntp.org", "time.google.com");
   MDNS.begin("loadpilot");  // loadpilot.local para OTA, y para buscar relés por nombre (.local)
 }
 
@@ -162,7 +193,12 @@ void setupOta() {
   ArduinoOTA.setPassword(LP_OTA_PASS);
   ArduinoOTA.onStart([] { LOG.println("# OTA: actualizando; los relés siguen con su última intención"); });
   ArduinoOTA.onError([](ota_error_t e) { LOG.printf("# OTA: error %u\n", e); });
+#if defined(ARDUINO_ARCH_ESP8266)
   ArduinoOTA.begin(false);  // mDNS ya iniciado en setupWifi()
+#else
+  ArduinoOTA.setMdnsEnabled(false);
+  ArduinoOTA.begin();
+#endif
 }
 
 void loadConfig() {
@@ -189,8 +225,11 @@ void restoreSoc() {
 // ---------------------------------------------------------------- arranque
 
 void setup() {
-#ifdef USE_SIM
-  Serial.begin(115200);
+#if defined(USE_SIM) || defined(ARDUINO_ARCH_ESP32)
+  Serial.begin(115200);  // en ESP32 con LP_INVERTER_UART, también el Modbus del simulador (va al ritmo de 9600)
+#if defined(ARDUINO_ARCH_ESP32) && !defined(LP_INVERTER_UART) && !defined(USE_SIM)
+  usbSerial.begin(srne::BAUD);
+#endif
 #else
   Serial.begin(2400);  // 8N1
   Serial.swap();       // a partir de aquí Serial habla con el inversor, no con el USB
@@ -200,7 +239,7 @@ void setup() {
   delay(500);
   uint32_t boots = bootguard::begin();
   LOG.printf("\n%s · %s · reinicio: %s%s · arranques seguidos: %u\n", LP_FW_MARKER, inverter.name(),
-                ESP.getResetReason().c_str(), resetDetail().c_str(), boots);
+                board::resetReason().c_str(), resetDetail().c_str(), boots);
   LOG.printf_P(PSTR("# heap al arrancar: %u\n"), ESP.getFreeHeap());
   bootFwReport = fwtrace::takeReport();
   if (*bootFwReport) LOG.printf("# %s\n", bootFwReport);
@@ -217,7 +256,8 @@ void setup() {
     LOG.println("# MODO SEGURO: sin reglas ni relés; solo Wi-Fi y OTA para instalar otro firmware");
     return;
   }
-  if (!modbusSelfTest() || !SumryDriver::selfTest() || !SimDriver::selfTest() || !DigestAuth::selfTest()) {
+  if (!modbusSelfTest() || !SumryDriver::selfTest() || !srne::selfTest() || !SimDriver::selfTest() ||
+      !DigestAuth::selfTest()) {
     LOG.println("# FALLO autoprueba: detenido (solo OTA)");
     safeMode = true;
     return;
@@ -247,7 +287,7 @@ void setup() {
   ctl = new Controller(cfg.dryRun ? static_cast<RelayLink&>(dryLink) : *router, cfg.safety);
   ctl->setRelays(relayCfg, cfg.nRelays);
 
-  LOG.printf("# en marcha · heap %u (bloque %u)\n", ESP.getFreeHeap(), ESP.getMaxFreeBlockSize());
+  LOG.printf("# en marcha · heap %u (bloque %u)\n", ESP.getFreeHeap(), board::maxFreeBlock());
 }
 
 // ---------------------------------------------------------------- bucle
@@ -269,7 +309,11 @@ void runStation() {
       break;
     case StaPolicy::Do::ProbeChannel:
       WiFi.scanDelete();
+#if defined(ARDUINO_ARCH_ESP8266)
       WiFi.scanNetworks(true, false, sta.knownChannel());
+#else
+      WiFi.scanNetworks(true, false, false, 300, sta.knownChannel());  // solo el canal del router
+#endif
       break;
     case StaPolicy::Do::ConnectFast:
       LOG.printf_P(PSTR("# Wi-Fi: el router vuelve a estar (canal %u)\n"), sta.knownChannel());
@@ -306,16 +350,16 @@ struct Rec {
 };
 uint32_t restarts() {
   Rec r{};
-  ESP.rtcUserMemoryRead(SLOT, reinterpret_cast<uint32_t*>(&r), sizeof r);
+  board::rtcRead(SLOT, &r, sizeof r);
   return r.magic == MAGIC ? r.restarts : 0;  // tras un corte de luz la memoria trae basura
 }
 void setRestarts(uint32_t n) {
   Rec r{MAGIC, n};
-  ESP.rtcUserMemoryWrite(SLOT, reinterpret_cast<uint32_t*>(&r), sizeof r);
+  board::rtcWrite(SLOT, &r, sizeof r);
 }
 bool probe() {
   IPAddress ip;
-  if (WiFi.hostByName("api.telegram.org", ip, 4000) != 1) return false;
+  if (!board::hostByName("api.telegram.org", ip, 4000)) return false;
   WiFiClient c;
   c.setTimeout(3000);
   bool ok = c.connect(ip, 443);
@@ -375,11 +419,11 @@ void save(uint32_t now) {
     r.id[i] = idOf(i);
     r.h[i] = ctl->held(i, now);
   }
-  ESP.rtcUserMemoryWrite(SLOT, reinterpret_cast<uint32_t*>(&r), sizeof r);
+  board::rtcWrite(SLOT, &r, sizeof r);
 }
 void restore(uint32_t now) {
   Rec r{};
-  ESP.rtcUserMemoryRead(SLOT, reinterpret_cast<uint32_t*>(&r), sizeof r);
+  board::rtcRead(SLOT, &r, sizeof r);
   if (r.magic != MAGIC) return;
   for (uint8_t i = 0; i < ctl->size(); i++)
     if (r.id[i] == idOf(i) && r.h[i].mode) {
@@ -537,7 +581,7 @@ void controlStep(uint32_t now) {
 }
 
 void loop() {
-  MDNS.update();
+  board::mdnsUpdate();
   ArduinoOTA.handle();
   web.handleClient();
   uint32_t now = millis();
@@ -573,7 +617,7 @@ void loop() {
   if (heap < minHeap) minHeap = heap;
   if (now - lastSummary >= SUMMARY_MS) {
     lastSummary = now;
-#ifndef USE_SIM
+#if !defined(USE_SIM) && defined(ARDUINO_ARCH_ESP8266)
     // Si el inversor no contesta: ¿silencio (cable, MAX3232 sin alimentación) o basura (ruido)? ¿errores de UART?
     if (!inverterFresh) {
       bool frame = Serial.hasRxError(), over = Serial.hasOverrun();  // leerlos los borra: una vez
@@ -581,10 +625,15 @@ void loop() {
                    sumry.lastRxBytes() ? "basura: ruido o velocidad" : "silencio: cable, MAX3232 o inversor",
                    frame ? "errores de trama " : "", over ? "desbordamiento" : "", !frame && !over ? "sin errores" : "");
     }
+#elif !defined(USE_SIM)
+    if (!inverterFresh || !spi.identity().valid) LOG.printf("# inversor: %s\n", inverterInfo().c_str());
+    if (!inverterFresh)
+      LOG.printf_P(PSTR("# inversor sin datos: última lectura %u bytes (%s)\n"), unsigned(spi.lastRxBytes()),
+                   spi.lastRxBytes() ? "basura: ruido o velocidad" : "silencio: cable USB o inversor");
 #endif
     LOG.printf("# resumen: lecturas %u, fallidas %u (%.1f%%), heap %u (mín %u, bloque %u), pila libre %u, Wi-Fi %s %s\n",
                   statReads, statFails, statReads ? 100.0f * statFails / statReads : 0.0f, heap,
-                  minHeap, ESP.getMaxFreeBlockSize(), ESP.getFreeContStack(), WiFi.status() == WL_CONNECTED ? "OK" : "sin conexión",
+                  minHeap, board::maxFreeBlock(), board::freeStack(), WiFi.status() == WL_CONNECTED ? "OK" : "sin conexión",
                   WiFi.localIP().toString().c_str());
   }
 }

@@ -1,6 +1,6 @@
 // Estado compartido del firmware del maestro entre main.cpp y history_web.cpp.
 #pragma once
-#include <ESP8266WebServer.h>
+#include "Board.h"
 
 #include "AppConfig.h"
 #include "Controller.h"
@@ -14,7 +14,7 @@
 
 constexpr size_t LOG_SIZE = 1024;  // últimos mensajes servidos en /log (RAM del D1 Mini)
 extern LogBuffer<LOG_SIZE> LOG;
-extern ESP8266WebServer web;
+extern LpWebServer web;
 extern AppConfig cfg;
 extern NetSettings net;  // Wi-Fi, Telegram y contraseña de relés (main.cpp, /net.json)
 extern RelayConfig relayCfg[MAX_RELAYS];
@@ -55,7 +55,8 @@ void telegramText(const String& text);  // aviso libre a los chats autorizados (
 extern const char LP_FW_MARKER[];  // "LOADPILOT-FW:<placa>:<versión>" (telegram.cpp)
 void telegramNotify(const Event& e);
 extern const char* bootFwReport;  // si el arranque anterior cortó una actualización: dónde (fw_update.h)
-String resetDetail();  // " (exc N, epc 0x…)" si el último reinicio fue un fallo (main.cpp)
+String resetDetail();
+String inverterInfo();  // "n.º SR-… · v8.20 · USB: inversor conectado" (vacío si el driver no da nada)  // " (exc N, epc 0x…)" si el último reinicio fue un fallo (main.cpp)
 
 // Rutas web: / registro, /api/status, /api/history, /api/events, /api/config (solo lectura por ahora).
 void webRoutesBegin();

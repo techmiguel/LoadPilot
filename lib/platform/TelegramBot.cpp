@@ -1,7 +1,7 @@
 #include "TelegramBot.h"
 
 #include <ArduinoJson.h>
-#include <ESP8266WiFi.h>
+#include "Board.h"
 #include <time.h>
 
 #include "TelegramCa.h"
@@ -88,12 +88,13 @@ bool TelegramBot::ensureConnected() {
   // (medido en placa: el primero gasta ~19,5 KB; los siguientes, con la sesión reanudada, ~6,5 KB). Mejor no
   // conectar y reintentar: el control de los relés sigue funcionando sin Telegram.
   uint32_t need = connectedOnce_ ? RECONNECT_HEAP : FIRST_CONNECT_HEAP;
-  if (ESP.getFreeHeap() < need || ESP.getMaxFreeBlockSize() < MIN_BLOCK) {
+  if (ESP.getFreeHeap() < need || board::maxFreeBlock() < MIN_BLOCK) {
     lastError_ = F("poca memoria para conectar con Telegram: se reintenta en 1 min (ver resumen en /log)");
     lowMemory_++;
     nextConnectMs_ = millis() + 60000;
     return false;
   }
+#if defined(ARDUINO_ARCH_ESP8266)
   if (!ca_) ca_ = new BearSSL::X509List(TELEGRAM_ROOT_CA);
   tls_ = new BearSSL::WiFiClientSecure();
   tls_->setTrustAnchors(ca_);
@@ -104,6 +105,11 @@ bool TelegramBot::ensureConnected() {
   // Reanudación de sesión: tras el primer saludo completo, los siguientes evitan el cálculo criptográfico pesado
   // (~1,5 s sin ceder la CPU, que con reconexiones frecuentes acababa disparando el watchdog).
   tls_->setSession(&session_);
+#else
+  tls_ = new WiFiClientSecure();
+  tls_->setCACert(TELEGRAM_ROOT_CA);
+  tls_->setTimeout(IO_TIMEOUT_MS);
+#endif
   if (tls_->connect(HOST, 443)) {
     tls_->setNoDelay(true);  // sin Nagle: la cabecera y el cuerpo de cada petición salen sin esperar confirmaciones
     backoffS_ = 0;
@@ -111,7 +117,11 @@ bool TelegramBot::ensureConnected() {
     return true;
   }
   char err[96];
+#if defined(ARDUINO_ARCH_ESP8266)
   tls_->getLastSSLError(err, sizeof err);
+#else
+  tls_->lastError(err, sizeof err);
+#endif
   lastError_ = String("TLS: ") + err;
   release();
   if (rxBuffer_ < 4096) rxBuffer_ = 4096;  // por si el servidor no admite fragmentos de 2 KB

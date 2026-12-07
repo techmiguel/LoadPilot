@@ -42,6 +42,7 @@ size_t encodeStatus(const StatusView& v, char* buf, size_t size) {
   doc["reads"] = v.reads;
   doc["fails"] = v.fails;
   doc["heap"] = v.freeHeap;
+  if (v.inverterInfo && *v.inverterInfo) doc["inverterInfo"] = v.inverterInfo;
 
   JsonObject inv = doc["inverter"].to<JsonObject>();
   if (v.state) {

@@ -1,7 +1,7 @@
-// Radio ESP-NOW del ESP8266 para EspNowMaster (ADR 0019). Lo que llega se guarda en una cola desde la llamada del
+// Radio ESP-NOW (ESP8266 y ESP32) para EspNowMaster (ADR 0019). Lo que llega se guarda en una cola desde la llamada del
 // SDK y se entrega a EspNowMaster::receive() en pump()/poll(), fuera de esa llamada.
 #pragma once
-#include <Arduino.h>
+#include "Board.h"
 
 #include "EspNowMaster.h"
 

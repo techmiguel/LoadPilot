@@ -7,7 +7,7 @@
 //     hablan ESP-NOW (de uno en uno, con progreso).
 // Los textos y teclados están en lib/core/TelegramUi (probados en PC); el cliente TLS en lib/platform/TelegramBot.
 // Funciona también en modo seguro (ctl == nullptr): estado y firmware del maestro, para recuperarlo a distancia.
-#include <ESP8266WiFi.h>
+#include "Board.h"
 #include <LittleFS.h>
 
 #include <memory>
@@ -51,7 +51,7 @@ struct Download {
 
 bool toFile(const uint8_t* d, size_t n, void* ctx) {
   Download& dl = *static_cast<Download*>(ctx);
-  if (!dl.got && n && d[0] != 0xE9) dl.headOk = false;  // cabecera de imagen de ESP8266
+  if (!dl.got && n && d[0] != 0xE9) dl.headOk = false;  // cabecera de imagen de ESP (8266 y 32)
   dl.info.feed(d, n);
   dl.hash.update(d, n);
   dl.got += n;
@@ -205,9 +205,14 @@ void onDocument(const TgUpdate& u) {
   if (job.queue || espnow.otaState() == EspNowMaster::Ota::Running || espnow.otaState() == EspNowMaster::Ota::Rebooting)
     return void(bot.sendTo(u.chat, F("Hay una actualización de relés en curso: espera a que termine.")));
   dropFw();
+#if defined(ARDUINO_ARCH_ESP8266)
   FSInfo fs;
   LittleFS.info(fs);
-  uint32_t room = fs.totalBytes > fs.usedBytes + 16384 ? fs.totalBytes - fs.usedBytes - 16384 : 0;
+  const uint32_t total = fs.totalBytes, used = fs.usedBytes;
+#else
+  const uint32_t total = LittleFS.totalBytes(), used = LittleFS.usedBytes();
+#endif
+  uint32_t room = total > used + 16384 ? total - used - 16384 : 0;
   if (!u.docSize || u.docSize > 1024 * 1024UL || u.docSize > room)
     return void(bot.sendTo(u.chat, "No cabe: " + String(u.docSize / 1024) + " KB (hay " + String(room / 1024) + " KB libres)."));
   bot.sendTo(u.chat, "📥 Descargando " + u.docName + " (" + String(u.docSize / 1024) +
@@ -226,7 +231,7 @@ void onDocument(const TgUpdate& u) {
   }
   if (!dl->headOk) {
     dropFw();
-    return void(bot.sendTo(u.chat, F("No es un firmware de ESP8266.")));
+    return void(bot.sendTo(u.chat, F("No es un firmware de " LOADPILOT_BOARD ".")));
   }
   fw.valid = true;
   fw.kind = dl->info.kind();
@@ -528,12 +533,11 @@ void telegramNotify(const Event& e) {
   if (e.type != EventType::Boot) return bot.notify(String(buf));
   // Con el panel fijo: así aparece (o se actualiza con los nombres de los relés) en cada arranque.
   // Reinicio normal (encendido, pedido, actualización): solo la versión. Por un fallo, se dice y va el detalle técnico.
-  rst_info* ri = ESP.getResetInfoPtr();
-  bool fault = ri->reason == REASON_WDT_RST || ri->reason == REASON_EXCEPTION_RST || ri->reason == REASON_SOFT_WDT_RST;
+  bool fault = board::resetWasFault();
   String msg = String(buf) + F(" Versión " LOADPILOT_VERSION ".");
   if (*bootFwReport) msg += String(F("\n")) + bootFwReport;
   if (fault)
-    msg += String(F("\nSe reinició por un fallo interno; ya funciona. Detalle: ")) + ESP.getResetReason() + resetDetail() +
+    msg += String(F("\nSe reinició por un fallo interno; ya funciona. Detalle: ")) + board::resetReason() + resetDetail() +
            F(" · memoria ") + String(ESP.getFreeHeap()) + F(" B");
   bot.notify(msg, true);
 }

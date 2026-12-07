@@ -214,6 +214,18 @@ el maestro entra en **modo seguro** (sin reglas ni relés; web, OTA y Telegram a
 
 ---
 
+## 8b. Maestro ESP32-S3 con el inversor SPI-10K-UP
+
+El maestro del cliente es un ESP32-S3 que lee el inversor por su USB (cableado en [hardware.md](hardware.md)). La web,
+los relés y Telegram son los mismos. En **Ajustes** elige la batería de **48 V** y, si la batería tiene BMS conectado
+al inversor, marca en "Más opciones" **Usar el % de batería del inversor**.
+
+- Grabar: `pio run -e esp32s3 -t upload`.
+- Probar en casa sin inversor: `pio run -e esp32s3_pcsim -t upload` y abrir el simulador
+  (`python tools/srne_sim/srne_sim.py`, [instrucciones](../tools/srne_sim/README.md)). En la ventana se cambian red,
+  batería, sol y consumo, y se ve el log del maestro.
+- La web dice abajo el n.º de serie del inversor y el estado del USB ("inversor conectado", "sin inversor"…).
+
 ## 9. Problemas frecuentes
 
 | Síntoma | Causa probable | Qué hacer |

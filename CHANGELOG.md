@@ -2,6 +2,16 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones [SemVer](https://semver.org/lang/es/).
 
+## [Sin publicar] · 0.5.0 (rama esp32s3-spi)
+### Añadido
+- **Maestro ESP32-S3 para el inversor SPI-10K-UP del cliente** (ADR 0023): lee el inversor por su USB (el ESP32-S3
+  hace de host USB del CH340 que lleva dentro), Modbus SRNE a 9600 bd. Misma web, relés por ESP-NOW y Telegram que
+  el D1 Mini. Entornos `esp32s3`, `esp32s3_pcsim` (con el simulador de la PC) y `esp32s3_sim`.
+- **Simulador del inversor en la PC** (`tools/srne_sim`): ventana con red, batería, sol, consumo, escenarios y
+  fallos de comunicación; contesta como el inversor real y muestra el log del maestro.
+- **Batería de 48 V** y **SOC del inversor** (si la batería tiene BMS) en Ajustes.
+- La web muestra el n.º de serie del inversor y el estado del USB.
+
 ## [Sin publicar] · 0.4.1
 ### Añadido
 - **Tras reiniciar el maestro, los relés siguen igual**: antes de ordenar nada pregunta a cada relé qué hace; si ya es

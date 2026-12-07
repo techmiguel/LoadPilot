@@ -40,6 +40,7 @@ struct StatusView {
   const SystemState* state = nullptr;
   float socVoltage = NAN;  // SOC solo por tensión (para comparar)
   uint32_t reads = 0, fails = 0, freeHeap = 0;
+  const char* inverterInfo = nullptr;  // identidad y enlace del inversor (SPI-10K-UP: n.º de serie, USB)
   bool espnowBadKey = false;  // llegan mensajes ESP-NOW con otra clave: un relé tiene otra contraseña
   uint8_t nRelays = 0;
   RelayView relays[MAX_RELAYS];

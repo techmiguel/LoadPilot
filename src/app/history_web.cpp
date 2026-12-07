@@ -4,6 +4,7 @@
 
 #include <memory>
 
+#include "Board.h"
 #include "ConfigCodec.h"
 #include "DaySummary.h"
 #include "LittleFsBlockFile.h"
@@ -189,6 +190,9 @@ void buildStatusView(StatusView& v) {
   v.reads = statReads;
   v.fails = statFails;
   v.freeHeap = ESP.getFreeHeap();
+  static String info;  // vive mientras se codifica la respuesta
+  info = inverterInfo();
+  v.inverterInfo = info.c_str();
   v.nRelays = ctl ? ctl->size() : 0;
   for (uint8_t i = 0; i < v.nRelays; i++) {
     v.relays[i].name = relayCfg[i].name;
@@ -222,7 +226,7 @@ void handleStatus() {
   std::unique_ptr<char[]> buf(new char[1536]);
   size_t n = buf ? encodeStatus(v, buf.get(), 1536) : 0;
   web.sendHeader("Cache-Control", "no-store");
-  if (n) web.send(200, "application/json", buf.get(), n);
+  if (n) web.send_P(200, "application/json", buf.get(), n);
   else web.send(500, "text/plain", "estado demasiado grande");
 }
 
@@ -298,7 +302,7 @@ void handleConfig() {
   if (!guard()) return;
   std::unique_ptr<char[]> buf(new char[2048]);
   size_t n = buf ? encodeConfig(cfg, buf.get(), 2048) : 0;
-  if (n) web.send(200, "application/json", buf.get(), n);
+  if (n) web.send_P(200, "application/json", buf.get(), n);
   else web.send(500, "text/plain", "configuracion demasiado grande");
 }
 
@@ -324,7 +328,7 @@ void handleNet() {
   char buf[256];
   String ap = WiFi.getMode() & WIFI_AP ? WiFi.softAPSSID() : String();
   size_t n = encodeNetPublic(net, ap.c_str(), buf, sizeof buf);
-  if (n) web.send(200, "application/json", buf, n);
+  if (n) web.send_P(200, "application/json", buf, n);
   else web.send(500, "text/plain", "ajustes demasiado grandes");
 }
 
@@ -482,6 +486,11 @@ void webRoutesBegin() {
     web.sendHeader("Location", "/#update");
     web.send(302, "text/plain", "");
   });
+#if defined(ARDUINO_ARCH_ESP8266)
   web.collectHeaders("Cookie");  // para la sesión
+#else
+  static const char* keys[] = {"Cookie"};
+  web.collectHeaders(keys, 1);  // para la sesión
+#endif
   web.begin();
 }

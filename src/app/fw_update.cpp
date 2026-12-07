@@ -1,7 +1,11 @@
 #include "fw_update.h"
 
-#include <Arduino.h>
+#include "Board.h"
+#if defined(ARDUINO_ARCH_ESP8266)
 #include <Updater.h>
+#else
+#include <Update.h>
+#endif
 #include <string.h>
 
 namespace fwtrace {
@@ -15,18 +19,18 @@ char report[160] = "";
 
 void mark(Stage s, uint32_t bytes, uint32_t total) {
   Rec r{s == None ? 0 : MAGIC, s, bytes, total, ESP.getFreeHeap()};
-  ESP.rtcUserMemoryWrite(SLOT, reinterpret_cast<uint32_t*>(&r), sizeof r);
+  board::rtcWrite(SLOT, &r, sizeof r);
 }
 
 bool active() {
   Rec r{};
-  ESP.rtcUserMemoryRead(SLOT, reinterpret_cast<uint32_t*>(&r), sizeof r);
+  board::rtcRead(SLOT, &r, sizeof r);
   return r.magic == MAGIC;
 }
 
 const char* takeReport() {
   Rec r{};
-  ESP.rtcUserMemoryRead(SLOT, reinterpret_cast<uint32_t*>(&r), sizeof r);
+  board::rtcRead(SLOT, &r, sizeof r);
   if (r.magic != MAGIC) return report;
   mark(None, 0);
   static const char* const what[] = {"", "descargando de Telegram", "recibiendo por la web",
@@ -64,7 +68,7 @@ bool FwWriter::write(const uint8_t* d, size_t n) {
   if (error_) return false;
   if (!n) return true;
   if (!started_) {
-    if (d[0] != 0xE9) return error_ = "no es un firmware de ESP8266", false;
+    if (d[0] != 0xE9) return error_ = "no es un firmware de " LOADPILOT_BOARD, false;
     uint32_t room = (ESP.getFreeSketchSpace() - 0x1000) & 0xFFFFF000;
     if (size_ > room || !Update.begin(size_ ? size_ : room)) return error_ = "no cabe o no se pudo preparar la flash", false;
     started_ = true;
