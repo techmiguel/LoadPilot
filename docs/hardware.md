@@ -68,6 +68,12 @@ devkit, el USB-A para el inversor y protección:
   serigrafía. Antes de enchufar el inversor, con la placa alimentada: VBUS respecto a GND del módulo = +5 V (si da
   −5 V están cruzados); D− y D+ casi 0 V.
 - Cable de impresora USB A–B normal (≤ 1,8 m), directo: A en la placa, B en el inversor.
+- Hay **dos CH340**: el del devkit (su micro-USB, alimentación y log) y el de dentro del inversor (visita: COM nuevo
+  `1A86:7523` que respondió con el n.º de serie de la pegatina). El cable del inversor nunca va al micro-USB del devkit:
+  serían dos aparatos USB frente a frente.
+- Prueba final sin inversor (firmware `esp32s3`): un ratón o un pendrive en el USB-A → la hoja «Inversor» de la web
+  dice «USB: aparato USB que no es un CH340». Eso confirma 5 V, GND, D+ y D−. Fuente de los pines: Espressif,
+  «USB OTG Console» (GPIO19 = D−, GPIO20 = D+).
 
 **Pruebas en casa sin inversor** (entorno `esp32s3_pcsim`): no hace falta el USB-A. El Modbus va por el mismo cable
 USB de la placa hacia el simulador de la PC ([tools/srne_sim](../tools/srne_sim/README.md)), que también muestra el

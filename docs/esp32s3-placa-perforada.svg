@@ -1,14 +1,41 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1010 1090" font-family="Segoe UI, system-ui, sans-serif" font-size="13">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1010 1470" font-family="Segoe UI, system-ui, sans-serif" font-size="13">
   <title>LoadPilot ESP32-S3: conexiones en la placa perforada</title>
   <defs>
     <pattern id="agujeros" width="20" height="20" patternUnits="userSpaceOnUse" x="30" y="80">
       <circle cx="10" cy="10" r="2.6" fill="#c8a565"/>
     </pattern>
   </defs>
-  <rect width="1010" height="1090" fill="#ffffff"/>
+  <rect width="1010" height="1470" fill="#ffffff"/>
   <text x="30" y="36" font-size="20" font-weight="600" fill="#111827">LoadPilot ESP32-S3 · placa perforada</text>
-  <text x="30" y="60" fill="#6b7280">Vista desde arriba. Los cables van por debajo; aquí se dibujan encima para verlos. Cada punto = un agujero (2,54 mm).</text>
+  <text x="30" y="60" fill="#6b7280">Hay dos CH340: uno en el devkit (su micro-USB) y otro dentro del inversor. Cada uno tiene su USB.</text>
 
+  <!-- ===== Los dos USB ===== -->
+  <text x="30" y="98" font-size="16" font-weight="600" fill="#111827">Dos USB distintos, cada uno con su CH340</text>
+  <g font-size="12.5" text-anchor="middle">
+    <rect x="30" y="112" width="120" height="58" rx="8" fill="#f3f4f6" stroke="#9ca3af"/>
+    <text x="90" y="137" font-weight="600" fill="#111827">Cargador 5 V</text><text x="90" y="155" fill="#374151">(o la PC)</text>
+    <rect x="200" y="112" width="120" height="58" rx="8" fill="#dbeafe" stroke="#60a5fa"/>
+    <text x="260" y="137" font-weight="600" fill="#111827">CH340</text><text x="260" y="155" fill="#374151">del devkit</text>
+    <rect x="370" y="112" width="110" height="58" rx="8" fill="#1f2937"/>
+    <text x="425" y="146" font-weight="600" fill="#ffffff">ESP32-S3</text>
+    <rect x="570" y="112" width="130" height="58" rx="8" fill="#f3e3bf" stroke="#d6bd8a"/>
+    <text x="635" y="137" font-weight="600" fill="#111827">USB-A hembra</text><text x="635" y="155" fill="#374151">placa perforada</text>
+    <rect x="790" y="112" width="190" height="58" rx="8" fill="#e5e7eb" stroke="#9ca3af"/>
+    <text x="885" y="137" font-weight="600" fill="#111827">Inversor (USB-B)</text><text x="885" y="155" fill="#374151">con su CH340 dentro</text>
+  </g>
+  <g stroke="#374151" stroke-width="2.5" fill="none">
+    <path d="M150 141 H200"/><path d="M320 141 H370"/><path d="M480 141 H570"/><path d="M700 141 H790"/>
+  </g>
+  <g font-size="11" text-anchor="middle" fill="#374151">
+    <text x="175" y="188">micro-USB</text><text x="345" y="188">UART0</text>
+    <text x="525" y="188">GPIO19 / 20</text><text x="525" y="202">(USB nativo)</text>
+    <text x="745" y="188">cable de</text><text x="745" y="202">impresora</text>
+  </g>
+  <text x="175" y="226" text-anchor="middle" font-size="12" font-weight="600" fill="#1d4ed8">alimentación y log</text>
+  <text x="680" y="226" text-anchor="middle" font-size="12" font-weight="600" fill="#15803d">lectura del inversor (el S3 hace de PC y da los 5 V)</text>
+  <text x="30" y="252" font-size="12.5" fill="#b91c1c">✗ El cable del inversor no va al micro-USB del devkit: ahí ya hay un CH340, y dos aparatos USB no se hablan entre sí.</text>
+
+  <g transform="translate(0 190)">
   <!-- placa -->
   <rect x="30" y="80" width="700" height="560" rx="8" fill="#f3e3bf" stroke="#d6bd8a"/>
   <rect x="30" y="80" width="700" height="560" rx="8" fill="url(#agujeros)"/>
@@ -22,7 +49,7 @@
   <text x="210" y="378" text-anchor="middle" fill="#d1d5db" font-size="11">sobre 2 tiras</text>
   <text x="210" y="392" text-anchor="middle" fill="#d1d5db" font-size="11">de pines hembra</text>
   <rect x="185" y="560" width="50" height="32" rx="3" fill="#9ca3af" stroke="#6b7280"/>
-  <text x="210" y="668" text-anchor="middle" fill="#374151" font-size="12">↑ USB de la placa (CH340): alimentación 5 V y log</text>
+  <text x="30" y="668" fill="#374151" font-size="12">↑ micro-USB del devkit (su CH340): solo alimentación 5 V y log. El inversor NO va aquí.</text>
   <g fill="#e0b33c" stroke="#8a6d1d" stroke-width="0.8">
     <rect x="115" y="125" width="10" height="10"/><rect x="115" y="145" width="10" height="10"/><rect x="115" y="165" width="10" height="10"/><rect x="115" y="185" width="10" height="10"/><rect x="115" y="205" width="10" height="10"/><rect x="115" y="225" width="10" height="10"/><rect x="115" y="245" width="10" height="10"/><rect x="115" y="265" width="10" height="10"/><rect x="115" y="285" width="10" height="10"/><rect x="115" y="305" width="10" height="10"/><rect x="115" y="325" width="10" height="10"/><rect x="115" y="345" width="10" height="10"/><rect x="115" y="365" width="10" height="10"/><rect x="115" y="385" width="10" height="10"/><rect x="115" y="405" width="10" height="10"/><rect x="115" y="425" width="10" height="10"/><rect x="115" y="445" width="10" height="10"/><rect x="115" y="465" width="10" height="10"/><rect x="115" y="485" width="10" height="10"/><rect x="115" y="505" width="10" height="10"/><rect x="115" y="525" width="10" height="10"/><rect x="115" y="545" width="10" height="10"/>
     <rect x="295" y="125" width="10" height="10"/><rect x="295" y="145" width="10" height="10"/><rect x="295" y="165" width="10" height="10"/><rect x="295" y="185" width="10" height="10"/><rect x="295" y="205" width="10" height="10"/><rect x="295" y="225" width="10" height="10"/><rect x="295" y="245" width="10" height="10"/><rect x="295" y="265" width="10" height="10"/><rect x="295" y="285" width="10" height="10"/><rect x="295" y="305" width="10" height="10"/><rect x="295" y="325" width="10" height="10"/><rect x="295" y="345" width="10" height="10"/><rect x="295" y="365" width="10" height="10"/><rect x="295" y="385" width="10" height="10"/><rect x="295" y="405" width="10" height="10"/><rect x="295" y="425" width="10" height="10"/><rect x="295" y="445" width="10" height="10"/><rect x="295" y="465" width="10" height="10"/><rect x="295" y="485" width="10" height="10"/><rect x="295" y="505" width="10" height="10"/><rect x="295" y="525" width="10" height="10"/><rect x="295" y="545" width="10" height="10"/>
@@ -107,14 +134,15 @@
     <g font-size="12.5" fill="#374151">
       <text y="354">1. Busca 5V, GND, 19 y 20 en la</text>
       <text y="372">   serigrafía de tu devkit. Aquí están</text>
-      <text y="390">   como en el ESP32-S3-DevKitC-1.</text>
-      <text y="414">2. Electrolíticos: la raya (−) a GND,</text>
-      <text y="432">   la pata larga (+) al cable rojo.</text>
-      <text y="456">3. Una sola fuente: el USB de la</text>
-      <text y="474">   placa con un cargador 5 V ≥ 1 A.</text>
-      <text y="492">   No metas otros 5 V por el pin 5V.</text>
-      <text y="516">4. Comprueba con el téster que no</text>
-      <text y="534">   hay corto entre 5V y GND.</text>
+      <text y="390">   como en el ESP32-S3-DevKitC-1;</text>
+      <text y="408">   en el tuyo pueden ir en otro sitio.</text>
+      <text y="432">2. Electrolíticos: la raya (−) a GND,</text>
+      <text y="450">   la pata larga (+) al cable rojo.</text>
+      <text y="474">3. Una sola fuente: el micro-USB del</text>
+      <text y="492">   devkit con un cargador 5 V ≥ 1 A.</text>
+      <text y="510">   No metas otros 5 V por el pin 5V.</text>
+      <text y="534">4. Comprueba con el téster que no</text>
+      <text y="552">   hay corto entre 5V y GND.</text>
     </g>
   </g>
 
@@ -174,6 +202,7 @@
       <text y="108">4</text><text x="40" y="108">GND</text><line x1="140" y1="104" x2="190" y2="104" stroke="#111827" stroke-width="5"/><text x="210" y="108">GND</text>
       <text y="132">El orden de las patitas cambia de un módulo a otro:</text>
       <text y="148">suelda según lo que pone en su serigrafía (VCC/VBUS, D−, D+, GND).</text>
+      <text y="166" font-size="11" fill="#6b7280">Fuentes: Espressif, «USB OTG Console» (GPIO19 = D−, GPIO20 = D+); estándar USB 2.0 (pines 1–4).</text>
     </g>
   </g>
 
@@ -192,5 +221,17 @@
       <text y="144">   Si marca −5 V están cruzados: corrígelo antes.</text>
       <text y="162">• D− y D+ contra GND → casi 0 V, nunca 5 V.</text>
     </g>
+  </g>
+  </g>
+
+  <!-- ===== Prueba final ===== -->
+  <line x1="30" y1="1322" x2="980" y2="1322" stroke="#e5e7eb" stroke-width="2"/>
+  <text x="30" y="1350" font-size="16" font-weight="600" fill="#111827">Prueba final en casa, sin inversor (firmware esp32s3)</text>
+  <g font-size="12.5" fill="#374151">
+    <text x="30" y="1374">1. Téster en el módulo: VBUS respecto a GND = +5 V. Si da −5 V, corrige antes de seguir.</text>
+    <text x="30" y="1394">2. Enchufa un ratón o un pendrive en el USB-A.</text>
+    <text x="30" y="1414">3. Web, hoja «Inversor»: «USB: aparato USB que no es un CH340» = 5 V, GND, D+ y D− bien.</text>
+    <text x="30" y="1432">    Si sigue «USB: sin inversor (USB vacío)»: D+ y D− cruzados o sin 5 V.</text>
+    <text x="30" y="1452">4. Cambia el ratón por el cable de impresora al inversor: «USB: inversor conectado».</text>
   </g>
 </svg>
