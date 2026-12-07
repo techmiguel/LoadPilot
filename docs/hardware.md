@@ -64,6 +64,10 @@ devkit, el USB-A para el inversor y protección:
 - Una sola fuente: el USB de la placa con un cargador de 5 V ≥ 1 A. No metas otros 5 V por el pin 5V.
 - Los electrolíticos tienen polaridad: la raya (−) a GND.
 - Antes de enchufar, comprueba con el téster que no hay corto entre 5V y GND.
+- El módulo va en el borde, con la boca hacia fuera. Su orden de patitas cambia según el fabricante: suelda según su
+  serigrafía. Antes de enchufar el inversor, con la placa alimentada: VBUS respecto a GND del módulo = +5 V (si da
+  −5 V están cruzados); D− y D+ casi 0 V.
+- Cable de impresora USB A–B normal (≤ 1,8 m), directo: A en la placa, B en el inversor.
 
 **Pruebas en casa sin inversor** (entorno `esp32s3_pcsim`): no hace falta el USB-A. El Modbus va por el mismo cable
 USB de la placa hacia el simulador de la PC ([tools/srne_sim](../tools/srne_sim/README.md)), que también muestra el
