@@ -36,6 +36,20 @@
 #include "secrets.example.h"
 #endif
 
+// Dos maestros con el mismo bot se quitan los mensajes (getUpdates) y con el mismo nombre se pisan en mDNS/OTA:
+// el ESP32-S3 usa su propio bot (LP_TG_TOKEN_S3) y su propio nombre (platformio.ini).
+#if defined(ARDUINO_ARCH_ESP32)
+#ifndef LP_TG_TOKEN_S3
+#define LP_TG_TOKEN_S3 ""
+#endif
+#define TG_TOKEN LP_TG_TOKEN_S3
+#else
+#define TG_TOKEN LP_TG_TOKEN
+#endif
+#ifndef LP_HOSTNAME
+#define LP_HOSTNAME "loadpilot"
+#endif
+
 constexpr uint32_t READ_PERIOD_MS = 5000;
 constexpr uint32_t STALE_MS = 30000;          // sin datos del inversor: no se toman decisiones nuevas
 constexpr uint32_t SOC_SAVE_MS = 5 * 60000UL;
@@ -157,7 +171,7 @@ int16_t minuteOfDay() {
 
 void setupWifi() {
   WiFi.persistent(false);  // las credenciales vienen de secrets.h, no se guardan en flash
-  WiFi.hostname("loadpilot");
+  WiFi.hostname(LP_HOSTNAME);
   bool ownAp = strlen(LP_AP_PASS) >= 8;
   WiFi.mode(ownAp ? WIFI_AP_STA : WIFI_STA);
   if (ownAp) {
@@ -171,13 +185,19 @@ void setupWifi() {
   uint32_t before = ESP.getFreeHeap();
   if (!radio.begin(espnow)) LOG.println(F("# ESP-NOW: no se pudo iniciar (solo HTTP)"));
   LOG.printf_P(PSTR("# ESP-NOW: %d B de RAM · heap %u\n"), int(before) - int(ESP.getFreeHeap()), ESP.getFreeHeap());
+#if defined(ARDUINO_ARCH_ESP32)
+  // Por IP (Google y Cloudflare): con nombres, el DNS de SNTP puede quedar pendiente, y WiFi.hostByName() de
+  // Arduino 3.2 vacía la caché DNS sin el candado de lwIP: llama a SNTP desde loop() -> assert y reinicio (visto en placa).
+  configTzTime(board::TZ_HAVANA, "216.239.35.0", "162.159.200.1");
+#else
   configTzTime(board::TZ_HAVANA, "pool.ntp.org", "time.google.com");
-  MDNS.begin("loadpilot");  // loadpilot.local para OTA, y para buscar relés por nombre (.local)
+#endif
+  MDNS.begin(LP_HOSTNAME);  // <nombre>.local para OTA, y para buscar relés por nombre (.local)
 }
 
 // Ajustes de conexión: los de /net.json (guardados desde la web) o, sin fichero, los de secrets.h.
 void loadNet() {
-  netDefaults(net, LP_WIFI_SSID, LP_WIFI_PASS, LP_TG_TOKEN, LP_TG_CHATS, LP_SMARTRELE_PASS);
+  netDefaults(net, LP_WIFI_SSID, LP_WIFI_PASS, TG_TOKEN, LP_TG_CHATS, LP_SMARTRELE_PASS);
   String json;
   if (!persist::read(NET_PATH, json)) return;
   if (const char* err = applyNetJson(json.c_str(), json.length(), net)) LOG.printf("# /net.json RECHAZADO: %s\n", err);
@@ -189,7 +209,7 @@ void setupOta() {
     LOG.println("# OTA desactivada (LP_OTA_PASS vacía)");
     return;
   }
-  ArduinoOTA.setHostname("loadpilot");
+  ArduinoOTA.setHostname(LP_HOSTNAME);
   ArduinoOTA.setPassword(LP_OTA_PASS);
   ArduinoOTA.onStart([] { LOG.println("# OTA: actualizando; los relés siguen con su última intención"); });
   ArduinoOTA.onError([](ota_error_t e) { LOG.printf("# OTA: error %u\n", e); });

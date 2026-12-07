@@ -102,8 +102,8 @@ const char* decodeConfig(const char* json, size_t len, AppConfig& out, RelayConf
   cfg.dryRun = doc["dryRun"] | true;
   cfg.solar = doc["solar"] | false;
   cfg.batteryAh = doc["batteryAh"] | 100.0f;
-  cfg.batteryCells = doc["batteryCells"] | 8;
-  const char* socSrc = doc["socSource"] | "estimator";
+  cfg.batteryCells = doc["batteryCells"] | cfg.batteryCells;
+  const char* socSrc = doc["socSource"] | (cfg.socFromInverter ? "inverter" : "estimator");
   cfg.socFromInverter = !strcmp(socSrc, "inverter");
   if (!cfg.socFromInverter && strcmp(socSrc, "estimator")) return "configuracion: fuente de SOC desconocida";
   JsonObjectConst sf = doc["safety"];

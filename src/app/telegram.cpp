@@ -484,6 +484,8 @@ bool telegramOpen() { return bot.isOpen(); }
 
 void telegramBegin() {
   bot.setChats(net.tgChats);
+  // Sin esta línea, "el bot no contesta" no se distingue de "no hay token" (p. ej. firmware anterior al token)
+  LOG.printf_P(PSTR("# telegram: %s\n"), net.tgToken[0] ? "activado" : "sin token (desactivado)");
   LittleFS.remove(FW_PATH);  // un firmware a medias de antes del reinicio no se ofrece
 }
 

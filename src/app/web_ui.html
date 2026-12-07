@@ -83,6 +83,7 @@ svg.c{width:100%;height:60px;display:block;margin-top:6px;overflow:visible}svg.c
 .file{display:block;margin:0;padding:22px 14px;border:1.5px dashed #e5e7eb;border-radius:14px;text-align:center;color:var(--mu2);font-size:14px;cursor:pointer}
 .file input{display:none}.file.ok{border-color:var(--g2);color:var(--tx)}
 .bar{height:6px;border-radius:3px;background:var(--ln);margin:14px 0 0;overflow:hidden;visibility:hidden}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:11px 2px;border-bottom:1px solid var(--ln);font-size:15px}.kv span{color:var(--mu2)}.kv b{font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
 .bar i{display:block;height:100%;width:0;background:var(--g1);transition:width .2s}
 </style></head><body>
 <main>
@@ -92,7 +93,7 @@ svg.c{width:100%;height:60px;display:block;margin-top:6px;overflow:visible}svg.c
 <p class="cap" id="relcap" hidden>Relés</p>
 <div id="relays"></div>
 <p class="note" id="norel" hidden>Aún no hay relés. <button class="lk" onclick="openAdd()">Añadir uno</button></p>
-<div class="links"><button class="lk" onclick="openSheet('hi')">Últimas 24 h</button><button class="lk" onclick="openSheet('ev')">Qué ha pasado</button></div>
+<div class="links"><button class="lk" onclick="openSheet('hi')">Últimas 24 h</button><button class="lk" onclick="openSheet('ev')">Qué ha pasado</button><button class="lk" onclick="openSheet('iv')">Inversor</button></div>
 </main>
 <div id="ov" onclick="closeSheet()"></div>
 
@@ -120,6 +121,8 @@ svg.c{width:100%;height:60px;display:block;margin-top:6px;overflow:visible}svg.c
 <details><summary>¿No aparece?</summary><p class="note" style="text-align:left">Comprueba que el relé tiene SmartRele 1.4 o más nuevo y que está a unos metros del maestro. Desenchúfalo y vuelve a enchufarlo: al arrancar se anuncia. Si es más antiguo, escribe su dirección:</p>
 <input id="addhost" placeholder="IP o smartrele-xxxxxx.local"><button class="btn ghost" onclick="addManual()">Añadir con esta dirección</button></details>
 </section>
+
+<section class="sh" id="sh-iv"><div class="grab"></div><h2>Inversor</h2><p class="note">Lo que LoadPilot lee ahora · se actualiza cada 5 s</p><div id="ivl"></div><p class="meta" id="ivmeta"></p></section>
 
 <section class="sh" id="sh-hi"><div class="grab"></div><h2>Últimas 24 h</h2><p class="note" id="hisub"></p>
 <div class="ch"><div class="chh">Red<span id="v-grid"></span></div><svg class="c" id="c-grid" viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Cuándo hubo red"></svg><p class="chs" id="s-grid"></p></div>
@@ -219,7 +222,16 @@ async function status(){
  $('meta').textContent='Versión '+s.version+' · '+(s.time?new Date(s.time*1000).toLocaleString():'sin hora')+' · memoria '+s.heap+' B'+(s.inverterInfo?' · '+s.inverterInfo:'');
  $('cfver').textContent='Versión '+s.version;$('settime').hidden=!!s.time;
  if(sel>=0&&$('sh-rl').classList.contains('open'))fillRelay();
+ if($('sh-iv').classList.contains('open'))fillInv();
 }
+function fillInv(){if(!st)return;const i=st.inverter||{},o=st.soc||{},u=(v,d,x)=>v==null?'–':n(v,d)+' '+x;
+ const rows=[['Batería (LoadPilot)',u(o.combined,0,'%')],['Batería (inversor)',u(o.inverter,0,'%')],['Batería (por tensión)',u(o.voltage,0,'%')],
+  ['Tensión de batería',u(i.batV,1,'V')],['Corriente de batería',i.batA==null?'–':(i.batA>0?'+':'')+n(i.batA,1)+' A'+(i.batA>=1?' · cargando':i.batA<=-1?' · descargando':'')],
+  ['Red',i.grid==null?'–':(i.grid?'Sí':'No')+' · '+u(i.gridV,0,'V')],['Salida',u(i.outV,0,'V')],['Consumo',u(i.loadW,0,'W')+(i.loadVA!=null?' · '+n(i.loadVA)+' VA':'')],
+  ['Solar',u(i.pvW,0,'W')],['Temperatura',u(i.tempC,0,'°C')],['Modo',i.mode||'–'],['Código de fallo',i.fault==null?'–':i.fault?String(i.fault):'0 · ninguno'],['Avisos del inversor',i.alarms==null?'–':['fallo','sobrecarga','batería baja','temperatura alta'].filter((t,b)=>i.alarms>>b&1).join(', ')||'ninguno'],
+  ['Lecturas',st.inverterOk?'bien':'sin datos']];
+ $('ivl').innerHTML=rows.map(r=>`<div class="kv"><span>${r[0]}</span><b>${esc(r[1])}</b></div>`).join('');
+ $('ivmeta').textContent=(st.inverterInfo||'')+' · '+st.reads+' lecturas, '+st.fails+' fallidas'}
 function openRelay(k){sel=k;fillRelay();openSheet('rl')}
 async function fillRelay(){const r=st&&st.relays[sel];if(!r)return;const g=brief(r),c=cfg&&cfg.relays[sel],k=c&&KIND[c.template];
  $('rlname').textContent=r.name;$('rlstate').textContent=g.on?'Encendido':'Apagado';$('rlstate').className='big'+(g.on?' on':'');
@@ -232,7 +244,7 @@ async function fillRelay(){const r=st&&st.relays[sel];if(!r)return;const g=brief
 async function force(a){if(await post('api/force',{relay:sel,action:a,minutes:120})){closeSheet();status()}}
 function openSheet(k){closeSheet(true);$('ov').classList.add('open');$('sh-'+k).classList.add('open');
  if(k==='up')$('upsub').textContent='Versión instalada: '+(st?st.version:'…');
- if(k==='hi')chart();if(k==='ev')events();if(k==='cf')loadCfg().then(renderSys);if(k==='net')loadNet()}
+ if(k==='hi')chart();if(k==='iv')fillInv();if(k==='ev')events();if(k==='cf')loadCfg().then(renderSys);if(k==='net')loadNet()}
 function closeSheet(keep){if(!keep)sel=-1;clearInterval(scanT);$('ov').classList.remove('open');document.querySelectorAll('.sh.open').forEach(s=>s.classList.remove('open'))}
 async function loadCfg(){try{cfg=await (await get('api/config')).json();cfg.relays=cfg.relays||[]}catch(e){}}
 async function saveCfg(c){if(await post('api/config',c,true)){closeSheet();toast('Guardado. El maestro se reinicia…');setTimeout(()=>location.reload(),12000);return true}return false}

@@ -139,6 +139,8 @@ una configuración.
 ## 7. Telegram
 
 1. En Telegram, habla con **@BotFather**, envía `/newbot` y guarda el token en `LP_TG_TOKEN`.
+   **Cada maestro necesita su propio bot.** Si dos maestros usan el mismo token, se quitan los mensajes y ninguno
+   contesta bien. El maestro ESP32-S3 (sección 8b) lee el token de `LP_TG_TOKEN_S3`, no de `LP_TG_TOKEN`.
 2. Flashea, escribe cualquier cosa a tu bot y busca tu número de chat en el registro de la web
    ("chat no autorizado: …"). Ponlo en **Ajustes → Wi-Fi y Telegram → chats autorizados** (o en `LP_TG_CHATS` y vuelve a
    flashear).
@@ -218,12 +220,19 @@ el maestro entra en **modo seguro** (sin reglas ni relés; web, OTA y Telegram a
 
 El maestro del cliente es un ESP32-S3 que lee el inversor por su USB (cableado en [hardware.md](hardware.md)). La web,
 los relés y Telegram son los mismos. En **Ajustes** elige la batería de **48 V** y, si la batería tiene BMS conectado
-al inversor, marca en "Más opciones" **Usar el % de batería del inversor**.
+al inversor, marca en "Más opciones" **Usar el % de batería del inversor**. En una placa nueva (sin ajustes
+guardados) ya vienen así: 48 V y el % del inversor.
 
+- En la red se llama `loadpilot-s3.local` (el D1 de casa es `loadpilot.local`).
+- Telegram: crea otro bot con @BotFather (`/newbot`) y pon su token en `LP_TG_TOKEN_S3` de `include/secrets.h`
+  (o en la web: Ajustes → Wi-Fi y Telegram). Los chats autorizados son los mismos (`LP_TG_CHATS`).
+- En la web, **Inversor** (abajo) muestra todo lo que lee: batería (%, V, A), red, salida, consumo, solar,
+  temperatura, modo y fallo.
 - Grabar: `pio run -e esp32s3 -t upload`.
 - Probar en casa sin inversor: `pio run -e esp32s3_pcsim -t upload` y abrir el simulador
   (`python tools/srne_sim/srne_sim.py`, [instrucciones](../tools/srne_sim/README.md)). En la ventana se cambian red,
-  batería, sol y consumo, y se ve el log del maestro.
+  batería, sol y consumo, se ve el log del maestro y lo que debe mostrar la web. Para comprobarlo paso a paso:
+  [prueba guiada](../tools/srne_sim/PRUEBA.md).
 - La web dice abajo el n.º de serie del inversor y el estado del USB ("inversor conectado", "sin inversor"…).
 
 ## 9. Problemas frecuentes
