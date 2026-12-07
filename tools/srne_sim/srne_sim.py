@@ -1362,7 +1362,7 @@ def main(argv=None) -> int:
     p.add_argument("--baud", type=int, default=115200, help="baudios del enlace con el ESP32 (115200)")
     p.add_argument("--scenario", help=f"escenario inicial: {', '.join(ESCENARIOS)}")
     p.add_argument("--perfil", help="perfil JSON guardado desde la ventana")
-    p.add_argument("--fisica", action="store_true", help="activar la física (SOC según FV − consumo)")
+    p.add_argument("--fisica", action="store_true", help="activar la física (SOC según FV - consumo)")
     p.add_argument("--velocidad", type=int, default=None, help="multiplicador del tiempo (1, 60, 600)")
     p.add_argument("--duracion", type=float, default=0, help="segundos antes de salir (0 = hasta Ctrl+C)")
     p.add_argument("--listar-puertos", action="store_true", help="lista los puertos serie y sale")
