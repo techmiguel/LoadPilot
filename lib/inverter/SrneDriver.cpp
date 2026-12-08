@@ -3,7 +3,11 @@
 #include "modbus_ro.h"
 
 int SrneDriver::request(uint16_t reg, uint16_t qty, uint16_t* out) {
-  delay(GAP_MS);
+  uint32_t t0 = millis();
+  do {
+    if (idle_) idle_();
+    delay(1);
+  } while (millis() - t0 < GAP_MS);
   return readRegs(link_, slave_, 0x03, reg, qty, out, 2, &lastRx_);
 }
 
@@ -24,6 +28,8 @@ bool SrneDriver::readBlock(const srne::Block& b, uint8_t index, srne::Regs& regs
     if (request(reg, 1, buf) == 0) {
       regs.set(reg, buf[0]);
       any = true;
+    } else if (lastRx_ == 0) {
+      break;  // silencio: no hay nadie al otro lado (a un registro que no existe contesta con una excepción)
     }
   }
   if (!any) blockOk_ |= 1 << index;
@@ -52,7 +58,10 @@ bool SrneDriver::read(InverterState& state) {
   }
   srne::Regs regs;
   bool any = false;
-  for (uint8_t i = 0; i < srne::N_LIVE_BLOCKS; i++) any |= readBlock(srne::LIVE[i], i, regs);
+  for (uint8_t i = 0; i < srne::N_LIVE_BLOCKS; i++) {
+    any |= readBlock(srne::LIVE[i], i, regs);
+    if (!any && lastRx_ == 0) return false;  // sin inversor: no seguir esperando bloque tras bloque
+  }
   if (!any) return false;
   InverterState s;
   if (!srne::decode(regs, s)) return false;

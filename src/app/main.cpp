@@ -156,6 +156,11 @@ String inverterInfo() {
   }
 #if !defined(LP_INVERTER_UART)
   out += String(out.length() ? " · " : "") + "USB: " + usbSerial.stateText();
+  if (usbSerial.state() == UsbSerialHost::State::Unsupported) {  // prueba del puerto con un ratón: se ve qué enumeró
+    char id[16];
+    snprintf(id, sizeof id, " (%04X:%04X)", usbSerial.vid(), usbSerial.pid());
+    out += id;
+  }
 #endif
 #endif
   return out;
@@ -259,6 +264,9 @@ void setup() {
 #endif
 #if defined(ARDUINO_ARCH_ESP32) && !defined(LP_INVERTER_UART) && !defined(USE_SIM)
   usbSerial.begin(srne::BAUD);
+#endif
+#if !defined(USE_SIM)
+  spi.setIdle([] { web.handleClient(); });  // un ciclo registro a registro dura segundos: la web no espera
 #endif
 #else
   Serial.begin(2400);  // 8N1
@@ -499,7 +507,12 @@ void controlStep(uint32_t now) {
   statReads++;
   static InverterState lastInv;  // última lectura buena
   static bool haveInv = false;
-  if (inverter.read(s.inv)) {
+#if defined(ARDUINO_ARCH_ESP32) && !defined(USE_SIM) && !defined(LP_INVERTER_UART)
+  bool linkUp = usbSerial.state() == UsbSerialHost::State::Ready;  // sin CH340 en el USB no hay a quién preguntar
+#else
+  bool linkUp = true;
+#endif
+  if (linkUp && inverter.read(s.inv)) {
     soc->update(s.inv, now);
     lastOkMs = now;
     lastInv = s.inv;
