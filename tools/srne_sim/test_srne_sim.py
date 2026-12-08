@@ -479,3 +479,15 @@ def test_pasos_apagon_critica_fallo_y_sin_datos():
 
 def test_redondeo_como_la_web():
     assert s.redondeo_web(2.5) == "3" and s.redondeo_web(-0.25, 1) == "-0.3" and s.redondeo_web(-0.04, 1) == "0.0"
+
+
+def test_archivo_log_hora_por_linea_y_cambios_del_simulador(tmp_path):
+    a = s.ArchivoLog(str(tmp_path))
+    a.texto("SOC=80% bat=")
+    a.texto("52.1V\n# inversor OK\nmedia")
+    a.estado("Con red · SOC 80 %")
+    a.estado("Con red · SOC 80 %")  # sin cambios: no se repite
+    a.cerrar()
+    lineas = open(a.ruta, encoding="utf-8").read().splitlines()
+    assert [l[9:] for l in lineas] == ["SOC=80% bat=52.1V", "# inversor OK", "## sim · Con red · SOC 80 %", "media"]
+    assert all(l[2] == ":" and l[5] == ":" for l in lineas)

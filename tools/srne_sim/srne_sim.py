@@ -673,6 +673,40 @@ class TextoLog:
         return self.dec.decode(datos).replace("\r", "").replace("\x00", "")
 
 
+class ArchivoLog:
+    """Guarda solo, en logs/ del repo (o junto al .exe), el log del ESP32 con la hora de la PC en cada línea y una
+    línea «## sim» cada vez que cambia lo que el simulador le cuenta al maestro: así se ve qué hizo el maestro ante
+    cada cambio sin tener que pulsar «Guardar»."""
+
+    def __init__(self, carpeta: str = None):
+        if carpeta is None:
+            raiz = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            carpeta = os.path.join(raiz if os.path.exists(os.path.join(raiz, "platformio.ini")) else os.getcwd(), "logs")
+        os.makedirs(carpeta, exist_ok=True)
+        self.ruta = os.path.join(carpeta, time.strftime("sim-%y%m%d-%H%M%S.log"))
+        self.f = open(self.ruta, "a", encoding="utf-8")
+        self.resto = ""
+        self.ultimo_estado = None
+
+    def texto(self, t: str):
+        lineas = (self.resto + t).split("\n")
+        self.resto = lineas.pop()
+        for l in lineas:
+            self.f.write(time.strftime("%H:%M:%S ") + l + "\n")
+        self.f.flush()
+
+    def estado(self, e: str):
+        if e != self.ultimo_estado:
+            self.ultimo_estado = e
+            self.f.write(time.strftime("%H:%M:%S ") + "## sim · " + e + "\n")
+            self.f.flush()
+
+    def cerrar(self):
+        if self.resto:
+            self.texto("\n")
+        self.f.close()
+
+
 # ---------------------------------------------------------------------------------------------------------------
 # Simulador: puerto serie + hilo de lectura
 # ---------------------------------------------------------------------------------------------------------------
@@ -1012,6 +1046,10 @@ class Ventana:
         self._soc_mostrado = None
         self.texto_log = TextoLog()
         self.paso = -1
+        try:
+            self.archivo = ArchivoLog()
+        except OSError:
+            self.archivo = None
 
         raiz.title(f"LoadPilot · Simulador del inversor SPI-10K-UP · v{VERSION}")
         ancho = min(1400, raiz.winfo_screenwidth() - 40)
@@ -1031,6 +1069,8 @@ class Ventana:
         self._pestanas(baud)
         self._refrescar_mandos()
         self._pintar_paso()
+        if self.archivo:
+            self.t_log.insert("end", f"# Este log se guarda solo en {self.archivo.ruta}\n")
         raiz.protocol("WM_DELETE_WINDOW", self._cerrar)
         raiz.after(100, self._tic)
 
@@ -1554,6 +1594,9 @@ class Ventana:
                 self.inv.paso(ahora - self._t_fisica)
                 self._t_fisica = ahora
                 self._pintar_lecturas()
+                if self.archivo:
+                    w = lectura_web(self.inv, self.com)
+                    self.archivo.estado(f"{w['linea']} · SOC {w['soc']}" + (f" · {w['sub']}" if w['sub'] else ""))
         finally:
             self.r.after(100, self._tic)
 
@@ -1583,6 +1626,8 @@ class Ventana:
             elif ev[0] == "desconectado":
                 self._estado_conexion()
         if log:
+            if self.archivo:
+                self.archivo.texto("".join(log))
             self.t_log.insert("end", "".join(log))
             self._recortar(self.t_log)
             if self.v_auto.get():
@@ -1646,6 +1691,8 @@ class Ventana:
 
     def _cerrar(self):
         self.sim.desconectar()
+        if self.archivo:
+            self.archivo.cerrar()
         self.r.destroy()
 
 
@@ -1664,6 +1711,8 @@ def modo_sin_ventana(sim: Simulador, puerto: str, baud: int, duracion: float) ->
     print(f"Simulador SRNE en {puerto} a {baud} bd. Red {'SÍ' if m.red else 'NO'}, SOC {m.soc:.0f} %, "
           f"FV {m.pv_w:.0f} W, consumo {m.carga_w:.0f} W, fallo {m.fallo}. Ctrl+C para salir.", flush=True)
     texto = TextoLog()
+    archivo = ArchivoLog()
+    print(f"El log se guarda en {archivo.ruta}", flush=True)
     inicio = t_ant = time.monotonic()
     escrituras = 0
     try:
@@ -1674,7 +1723,9 @@ def modo_sin_ventana(sim: Simulador, puerto: str, baud: int, duracion: float) ->
                 ev = None
             if ev is not None:
                 if ev[0] == "log":
-                    sys.stdout.write(texto.texto(ev[1]))
+                    t = texto.texto(ev[1])
+                    archivo.texto(t)
+                    sys.stdout.write(t)
                 elif ev[0] == "trafico":
                     res = ev[2]
                     escrituras += res.escritura
@@ -1692,6 +1743,7 @@ def modo_sin_ventana(sim: Simulador, puerto: str, baud: int, duracion: float) ->
         pass
     finally:
         sim.desconectar()
+        archivo.cerrar()
         print(f"\n[simulador] contadores: {sim.esclavo.cont}")
     return 1 if escrituras else 0
 

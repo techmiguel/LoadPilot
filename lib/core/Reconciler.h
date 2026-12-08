@@ -63,6 +63,8 @@ class Reconciler {
   }
 
   bool isManual(uint8_t i) const { return st_[i].manual; }
+  // Lo que se le dejó ordenado (o, si aún no se le ordenó nada, lo que se le oyó): pedirlo otra vez no envía nada.
+  Action current(uint8_t i) const { return st_[i].sentValid ? st_[i].sent : st_[i].seen; }
   // Termina una anulación manual ya (p. ej. el usuario fuerza el relé por Telegram): se reenvía la intención.
   void clearManual(uint8_t i) {
     st_[i].manual = false;

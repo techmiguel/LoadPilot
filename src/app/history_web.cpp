@@ -318,6 +318,7 @@ void handleConfigSet() {
   if (!persist::write(CONFIG_PATH, body)) return reply(500, "no se pudo guardar");
   historyEvent(EventType::ConfigChange);
   historyFlush();
+  if (web.arg("restart") == "0") return reply(200, "guardada; se aplica en el próximo reinicio");  // «Guardar todo»
   restartAtMs = millis() + 1500;
   reply(200, "guardada; el maestro se reinicia para aplicarla");
 }
@@ -344,6 +345,7 @@ void handleNetSet() {
   if (!n || !persist::write(NET_PATH, String(buf))) return reply(500, "no se pudo guardar");
   historyEvent(EventType::ConfigChange);
   historyFlush();
+  if (web.arg("restart") == "0") return reply(200, "guardado; se aplica en el próximo reinicio");  // «Guardar todo»
   restartAtMs = millis() + 1500;
   reply(200, "guardado; el maestro se reinicia para conectarse");
 }

@@ -228,6 +228,34 @@ void test_grid_return_beats_forced_off() {
   TEST_ASSERT_EQUAL(1, ctl.grid());
 }
 
+// Sin datos del inversor (ADR 0006) las reglas no tocan nada, pero Encender/Apagar a mano sí llega al relé,
+// respetando el tiempo mínimo apagado (protección del motor). Visto en placa: "Encender" no hacía nada.
+void test_frozen_passes_manual_orders_only() {
+  SimRelay link;
+  RelayConfig cfg[1] = {fixed(Action::off())};
+  cfg[0].minOffS = 120;
+  Controller ctl(link);
+  ctl.setRelays(cfg, 1);
+  uint32_t t = 0;
+  for (; t <= 1 * MIN; t += 5 * S) ctl.tickFrozen(t);  // sin datos: lo que ejecuta el relé se queda
+  TEST_ASSERT_EQUAL(int(ActionType::Off), int(link.running[0].type));
+  ctl.force(0, Action::on(), 2 * 3600, t);
+  for (uint32_t end = t + 10 * S; t <= end; t += 5 * S) ctl.tickFrozen(t);
+  TEST_ASSERT_EQUAL(int(ActionType::On), int(link.running[0].type));  // adoptado hace "24 días": sin espera
+  ctl.force(0, Action::off(), 2 * 3600, t);
+  for (uint32_t end = t + 10 * S; t <= end; t += 5 * S) ctl.tickFrozen(t);
+  TEST_ASSERT_EQUAL(int(ActionType::Off), int(link.running[0].type));
+  ctl.force(0, Action::on(), 2 * 3600, t);
+  for (uint32_t end = t + 60 * S; t <= end; t += 5 * S) ctl.tickFrozen(t);
+  TEST_ASSERT_EQUAL(int(ActionType::Off), int(link.running[0].type));  // aún dentro de los 120 s apagado
+  TEST_ASSERT_EQUAL(int(Reason::MinOffTime), int(ctl.command(0).reason));
+  for (uint32_t end = t + 90 * S; t <= end; t += 5 * S) ctl.tickFrozen(t);
+  TEST_ASSERT_EQUAL(int(ActionType::On), int(link.running[0].type));
+  ctl.force(0, Action::on(), 0, t);  // se libera: sin datos, el relé sigue como está
+  for (uint32_t end = t + 1 * MIN; t <= end; t += 5 * S) ctl.tickFrozen(t);
+  TEST_ASSERT_EQUAL(int(ActionType::On), int(link.running[0].type));
+}
+
 void test_grid_return_beats_manual_change() {
   SimRelay link;
   RelayConfig cfg[1] = {templates::essentialRationing("Rele 1", NORMAL, AUSTERE, 40)};
@@ -463,5 +491,6 @@ int main(int, char**) {
   RUN_TEST(test_master_restart_waits_for_relay_before_sending);
   RUN_TEST(test_master_restart_keeps_outage_rule);
   RUN_TEST(test_held_state_survives_restart);
+  RUN_TEST(test_frozen_passes_manual_orders_only);
   return UNITY_END();
 }

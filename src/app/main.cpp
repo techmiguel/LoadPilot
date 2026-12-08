@@ -491,12 +491,26 @@ void watchEspNow() {
   }
 }
 
-void controlStep(uint32_t now) {
-  static uint32_t lastOkMs = 0;
-  static bool stale = true;
+// "> relé: orden · motivo" cada vez que cambia lo que se le manda a un relé (también sin datos del inversor).
+void logCommands() {
   static Action lastAction[MAX_RELAYS];
   static Reason lastReason[MAX_RELAYS];
   static bool printed[MAX_RELAYS] = {};
+  for (uint8_t i = 0; i < ctl->size(); i++) {
+    const Command& c = ctl->command(i);
+    if (printed[i] && c.action == lastAction[i] && c.reason == lastReason[i]) continue;
+    printed[i] = true;
+    lastAction[i] = c.action;
+    lastReason[i] = c.reason;
+    LOG.printf("> %s: %s · %s%s%s\n", relayCfg[i].name, describe(c.action).c_str(), toString(c.reason),
+                  c.rule >= 0 ? (" " + String(c.rule + 1)).c_str() : "", cfg.dryRun ? " [observación]" : "");
+    historyEvent(EventType::RelayChange, i, &c);
+  }
+}
+
+void controlStep(uint32_t now) {
+  static uint32_t lastOkMs = 0;
+  static bool stale = true;
 
 #ifdef USE_SIM
   sim.gridOn = (now / 600000UL) % 2 == 0;  // red 10 min sí, 10 min no
@@ -540,7 +554,9 @@ void controlStep(uint32_t now) {
   uint8_t relaysOn = 0;
   for (uint8_t i = 0; i < ctl->size(); i++)
     if (ctl->reconciler().isEnergized(i)) relaysOn |= 1 << i;
-  if (stale) {  // los relés siguen ejecutando su última intención (ADR 0006)
+  if (stale) {  // los relés siguen ejecutando su última intención (ADR 0006); solo pasa lo pedido a mano
+    ctl->tickFrozen(now);
+    logCommands();
     historyTick(s, false, relaysOn);
     return;
   }
@@ -610,16 +626,7 @@ void controlStep(uint32_t now) {
   LOG.printf("SOC=%.1f%% (tensión %.0f%%) bat=%.1fV %+.0fA carga=%.0fW red=%.0fV %s hora=%s\n", s.socPct,
                 soc->voltageSoc(), s.inv.batteryVoltageV, s.inv.batteryCurrentA, s.inv.loadPowerW,
                 s.inv.gridVoltageV, toString(s.inv.mode), s.minuteOfDay < 0 ? "?" : (String(s.minuteOfDay / 60) + ":" + (s.minuteOfDay % 60 < 10 ? "0" : "") + String(s.minuteOfDay % 60)).c_str());
-  for (uint8_t i = 0; i < ctl->size(); i++) {
-    const Command& c = ctl->command(i);
-    if (printed[i] && c.action == lastAction[i] && c.reason == lastReason[i]) continue;
-    printed[i] = true;
-    lastAction[i] = c.action;
-    lastReason[i] = c.reason;
-    LOG.printf("> %s: %s · %s%s%s\n", relayCfg[i].name, describe(c.action).c_str(), toString(c.reason),
-                  c.rule >= 0 ? (" " + String(c.rule + 1)).c_str() : "", cfg.dryRun ? " [observación]" : "");
-    historyEvent(EventType::RelayChange, i, &c);
-  }
+  logCommands();
   historyTick(s, true, relaysOn);
 }
 

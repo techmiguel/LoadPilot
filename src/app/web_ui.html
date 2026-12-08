@@ -78,6 +78,9 @@ svg.c{width:100%;height:60px;display:block;margin-top:6px;overflow:visible}svg.c
 .ev i{flex:none;width:8px;height:8px;border-radius:50%;background:#d1d5db;align-self:center}.ev i.g{background:var(--g1)}.ev i.r{background:var(--r1)}
 .ev small{display:block;font-size:12px;color:var(--mu)}
 .meta{font-size:12px;color:var(--mu);text-align:center;margin-top:18px}
+#sv{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:440px;z-index:8;background:#fff;border-top:1px solid var(--bg2);box-shadow:0 -6px 20px rgba(17,24,39,.12);padding:10px 16px calc(10px + env(safe-area-inset-bottom));display:flex;gap:10px;align-items:center}
+#sv[hidden]{display:none}#sv span{flex:1;font-size:14px;font-weight:600}#sv .btn{width:auto;margin:0;padding:11px 16px}
+body.dirty .sh,body.dirty main{padding-bottom:calc(86px + env(safe-area-inset-bottom))}
 #msg{position:fixed;left:50%;bottom:calc(40px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--tx);color:#fff;padding:10px 18px;border-radius:99px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9;max-width:90vw;text-align:center}
 #msg.show{opacity:1}
 .file{display:block;margin:0;padding:22px 14px;border:1.5px dashed #e5e7eb;border-radius:14px;text-align:center;color:var(--mu2);font-size:14px;cursor:pointer}
@@ -110,7 +113,7 @@ svg.c{width:100%;height:60px;display:block;margin-top:6px;overflow:visible}svg.c
 <label>¿Qué hace?</label><div class="kinds" id="ed-kinds"></div>
 <div id="ed-opts"></div>
 <details id="ed-more"><summary>Más opciones</summary><div id="ed-adv"></div></details>
-<button class="btn" id="ed-save">Guardar</button>
+<button class="btn" id="ed-save">Listo</button>
 <button class="btn ghost danger" id="ed-del">Quitar este relé</button>
 </section>
 
@@ -138,13 +141,12 @@ svg.c{width:100%;height:60px;display:block;margin-top:6px;overflow:visible}svg.c
 <div id="events"></div>
 </section>
 
-<section class="sh" id="sh-cf"><div class="grab"></div><h2>Ajustes</h2><p class="note">Al guardar, el maestro se reinicia (unos 10 s)</p>
+<section class="sh" id="sh-cf"><div class="grab"></div><h2>Ajustes</h2><p class="note">Cambia todo lo que quieras (también relés y Wi-Fi) y pulsa «Guardar todo»: el maestro se reinicia una sola vez (unos 10 s)</p>
 <label class="chk"><input type="checkbox" id="c-dry"><span>Solo observar<small>Decide, pero no mueve los relés. Para probar.</small></span></label>
 <label class="chk"><input type="checkbox" id="c-solar"><span>Tengo paneles solares</span></label>
 <div class="inl">Batería de <input id="c-ah" type="number" min="10" max="2000"> Ah a <select id="c-cells"><option value="8">24 V</option><option value="16">48 V</option></select></div>
 <div class="inl">Apagar lo no esencial con menos de <input id="c-crit" type="number" min="0" max="90"> %</div>
 <details><summary>Más opciones</summary><label class="chk"><input type="checkbox" id="c-socinv"><span>Usar el % de batería del inversor<small>Solo si la batería tiene BMS conectado al inversor. Si no, LoadPilot lo calcula.</small></span></label><div class="inl">No pasar de <input id="c-maxw" type="number" min="100"> W entre todos los relés</div></details>
-<button class="btn" id="c-save">Guardar</button>
 <div class="menu" style="margin-top:22px">
 <button class="card" onclick="openAdd()"><div><b>Añadir relé</b><span>Busca los relés nuevos que tengas cerca</span></div></button>
 <button class="card" onclick="openSheet('net')"><div><b>Wi-Fi y Telegram</b><span>Internet, avisos y contraseña de los relés</span></div></button>
@@ -160,7 +162,7 @@ svg.c{width:100%;height:60px;display:block;margin-top:6px;overflow:visible}svg.c
 <label for="n-tok">Telegram: token del bot</label><input id="n-tok" type="password" maxlength="63" autocomplete="off">
 <label for="n-chats">Telegram: chats autorizados (separados por comas)</label><input id="n-chats" maxlength="95" inputmode="numeric" autocomplete="off">
 <label for="n-rpass">Contraseña de los relés</label><input id="n-rpass" type="password" maxlength="32" autocomplete="new-password">
-<button class="btn" id="n-save">Guardar</button>
+<button class="btn" id="n-save">Listo</button>
 </section>
 
 <section class="sh" id="sh-up"><div class="grab"></div><h2>Actualizar LoadPilot</h2><p class="note" id="upsub"></p>
@@ -173,6 +175,7 @@ svg.c{width:100%;height:60px;display:block;margin-top:6px;overflow:visible}svg.c
 <section class="sh" id="sh-in"><div class="grab"></div><h2>Entrar</h2><p class="note">Contraseña del maestro</p>
 <form id="login"><input type="password" id="pw" autocomplete="current-password"><button class="btn">Entrar</button></form>
 </section>
+<div id="sv" hidden><span id="svt">Cambios sin guardar</span><button class="btn ghost" id="sv-no">Descartar</button><button class="btn" id="sv-go">Guardar todo</button></div>
 <div id="msg" role="status"></div>
 <script>
 const $=id=>document.getElementById(id);
@@ -247,23 +250,38 @@ function openSheet(k){closeSheet(true);$('ov').classList.add('open');$('sh-'+k).
  if(k==='hi')chart();if(k==='iv')fillInv();if(k==='ev')events();if(k==='cf')loadCfg().then(renderSys);if(k==='net')loadNet()}
 function closeSheet(keep){if(!keep)sel=-1;clearInterval(scanT);$('ov').classList.remove('open');document.querySelectorAll('.sh.open').forEach(s=>s.classList.remove('open'))}
 async function loadCfg(){try{cfg=await (await get('api/config')).json();cfg.relays=cfg.relays||[]}catch(e){}}
-async function saveCfg(c){if(await post('api/config',c,true)){closeSheet();toast('Guardado. El maestro se reinicia…');setTimeout(()=>location.reload(),12000);return true}return false}
+// ---------- cambios pendientes: se apuntan aquí y «Guardar todo» los guarda juntos (un solo reinicio) ----------
+let pend=null,netPend=null;
+const work=()=>pend||(pend=JSON.parse(JSON.stringify(cfg)));
+const cfgDirty=()=>!!pend&&!!cfg&&JSON.stringify(pend)!==JSON.stringify(cfg),netDirty=()=>!!netPend&&Object.keys(netPend).length>0;
+function dirty(){const c=cfgDirty(),w=netDirty(),on=c||w;$('sv').hidden=!on;document.body.classList.toggle('dirty',on);
+ $('svt').textContent='Cambios sin guardar'}
+function noted(){dirty();toast('Apuntado. Pulsa «Guardar todo» al terminar.')}
+async function saveAll(){const c=cfgDirty(),w=netDirty();if(!c&&!w){pend=netPend=null;return dirty()}
+ if(w&&(netPend.ssid!=null||netPend.wifiPass)&&!confirm('El maestro se reiniciará y se conectará a «'+((netPend.ssid??(net&&net.ssid))||'ninguna red')+'».'+(net&&net.ap?' Si no lo consigue, entra a su Wi-Fi propia «'+net.ap+'» y abre http://192.168.4.1':'')))return;
+ $('sv-go').disabled=true;
+ const ok=(!w||await post('api/net'+(c?'?restart=0':''),netPend,true))&&(!c||await post('api/config',pend,true));  // el último reinicia
+ $('sv-go').disabled=false;if(!ok)return;
+ pend=netPend=null;dirty();closeSheet();toast('Guardado. El maestro se reinicia…');setTimeout(()=>location.reload(),w?15000:12000)}
+$('sv-go').onclick=saveAll;
+$('sv-no').onclick=()=>{if(!confirm('¿Descartar los cambios sin guardar?'))return;pend=netPend=null;dirty();closeSheet();toast('Cambios descartados')};
+window.onbeforeunload=()=>cfgDirty()||netDirty()?true:undefined;
 
 // ---------- añadir un relé: el maestro escucha los que hay cerca ----------
 let scanT=0;
 const sameHost=(a,b)=>String(a).toLowerCase().replace(/\.local$/,'')===String(b).toLowerCase().replace(/\.local$/,'');
 const shortName=f=>f.name&&!sameHost(f.name,f.host)?f.name:'SmartRele '+f.host.slice(-6).toUpperCase();
 async function openAdd(){await loadCfg();if(!cfg)return;openSheet('add');
- const mx=st&&st.maxRelays||8;if(cfg.relays.length>=mx){$('addnote').textContent='Esta placa admite '+mx+' relés. Quita uno para añadir otro.';$('addwait').hidden=true;$('found').innerHTML='';return}
+ const mx=st&&st.maxRelays||8;if(work().relays.length>=mx){$('addnote').textContent='Esta placa admite '+mx+' relés. Quita uno para añadir otro.';$('addwait').hidden=true;$('found').innerHTML='';return}
  $('addwait').hidden=false;scan.last='';scan();scanT=setInterval(scan,3000)}
 async function scan(){let l;try{l=await (await get('api/nearby')).json()}catch(e){return}
- l=l.filter(f=>!cfg.relays.some(r=>sameHost(r.host,f.host)));
+ l=l.filter(f=>!work().relays.some(r=>sameHost(r.host,f.host)));
  const key=JSON.stringify(l);if(key===scan.last)return;scan.last=key;  // sin redibujar si nada cambió: el dedo no falla
  $('found').innerHTML=l.map((f,k)=>`<button class="card" ${f.lock==='other'?'disabled':''} data-k="${k}"><i class="dot ${f.lock==='other'?'':'on'}"></i><div><b>${esc(shortName(f))}</b><span>${f.lock==='other'?'Tiene otra contraseña: quítasela en su web o pon la misma que en Ajustes → Wi-Fi y Telegram':'Toca para añadirlo'}</span></div></button>`).join('');
  $('found').querySelectorAll('button:not([disabled])').forEach(b=>b.onclick=()=>{const f=l[+b.dataset.k];newRelay(f.host,f.lock==='open',f.name&&!sameHost(f.name,f.host)?f.name:'')})}
 function addManual(){const h=$('addhost').value.trim();if(!h)return toast('Escribe la dirección del relé');newRelay(h,false,'')}
 function newRelay(host,open,name){ei=-1;ed={name,host,open,nominalW:0,template:''};showEdit()}  // sin elegir: que lo decida la persona
-function editRelay(k){loadCfg().then(()=>{if(!cfg.relays[k])return;ei=k;ed=JSON.parse(JSON.stringify(cfg.relays[k]));showEdit()})}
+function editRelay(k){loadCfg().then(()=>{const r=cfg.relays[k],j=r?work().relays.findIndex(x=>sameHost(x.host,r.host)):-1;if(j<0)return toast('Ese relé se quita al guardar');ei=j;ed=JSON.parse(JSON.stringify(work().relays[j]));showEdit()})}
 
 // ---------- editar un relé ----------
 const DEF={essential:{normal:{type:'cycle',on:3600,off:10800},austere:{type:'cycle',on:3600,off:18000},socLow:40,hyst:5,offFirst:false,socOff:0},
@@ -312,27 +330,28 @@ function cleanRelay(e){const o={name:e.name,host:e.host,nominalW:e.nominalW,temp
  f.forEach(k=>o[k]=e[k]);if(e.template==='outage'&&e.sched)Object.assign(o,{sched:'on',startMin:e.startMin??1140,endMin:e.endMin??420});
  if(e.template==='essential'&&e.sched)Object.assign(o,{sched:e.sched,startMin:e.startMin,endMin:e.endMin,socMin:e.socMin??30});return o}
 $('ed-save').onclick=async()=>{readEdit();if(!ed.name)return toast('Ponle un nombre');if(!ed.template)return toast('Elige qué hace');if(!ed.host)return toast('Falta la dirección del relé (Más opciones)');
- const c=JSON.parse(JSON.stringify(cfg));if(ei<0)c.relays.push(cleanRelay(ed));else c.relays[ei]=cleanRelay(ed);saveCfg(c)};
-$('ed-del').onclick=()=>{if(!confirm('¿Quitar «'+ed.name+'»? El relé se queda como esté ahora.'))return;const c=JSON.parse(JSON.stringify(cfg));c.relays.splice(ei,1);saveCfg(c)};
+ const c=work();if(ei<0)c.relays.push(cleanRelay(ed));else c.relays[ei]=cleanRelay(ed);closeSheet();noted()};
+$('ed-del').onclick=()=>{if(!confirm('¿Quitar «'+ed.name+'»? El relé se queda como esté ahora.'))return;work().relays.splice(ei,1);closeSheet();noted()};
 
 // ---------- ajustes generales ----------
-function renderSys(){if(!cfg)return;$('c-dry').checked=cfg.dryRun;$('c-solar').checked=!!cfg.solar;$('c-ah').value=cfg.batteryAh;$('c-cells').value=String(cfg.batteryCells===16?16:8);$('c-socinv').checked=cfg.socSource==='inverter';$('c-crit').value=cfg.safety.criticalSoc;$('c-maxw').value=cfg.safety.maxTotalW}
-$('c-save').onclick=()=>{if(!cfg)return;const c=JSON.parse(JSON.stringify(cfg));c.dryRun=$('c-dry').checked;c.solar=$('c-solar').checked;c.batteryAh=+$('c-ah').value;c.batteryCells=+$('c-cells').value;c.socSource=$('c-socinv').checked?'inverter':'estimator';
- c.safety=Object.assign(c.safety||{},{criticalSoc:+$('c-crit').value,maxTotalW:+$('c-maxw').value});saveCfg(c)};
+function renderSys(){if(!cfg)return;const c=pend||cfg;$('c-dry').checked=c.dryRun;$('c-solar').checked=!!c.solar;$('c-ah').value=c.batteryAh;$('c-cells').value=String(c.batteryCells===16?16:8);$('c-socinv').checked=c.socSource==='inverter';$('c-crit').value=c.safety.criticalSoc;$('c-maxw').value=c.safety.maxTotalW}
+function readSys(){if(!cfg)return;const c=work();c.dryRun=$('c-dry').checked;c.solar=$('c-solar').checked;c.batteryAh=+$('c-ah').value;c.batteryCells=+$('c-cells').value;c.socSource=$('c-socinv').checked?'inverter':'estimator';
+ c.safety=Object.assign(c.safety||{},{criticalSoc:+$('c-crit').value,maxTotalW:+$('c-maxw').value});dirty()}
+['c-dry','c-solar','c-ah','c-cells','c-socinv','c-crit','c-maxw'].forEach(id=>$(id).addEventListener('change',readSys));
 // ---------- conexión: los secretos nunca llegan a la página; solo se envía lo que se cambia ----------
 let net=null;
 async function loadNet(){try{net=await (await get('api/net')).json()}catch(e){return}
- $('n-ssid').value=net.ssid;$('n-chats').value=net.tgChats;
+ $('n-ssid').value=netPend&&netPend.ssid!=null?netPend.ssid:net.ssid;$('n-chats').value=netPend&&netPend.tgChats!=null?netPend.tgChats:net.tgChats;
  const ph=(id,set,none)=>{$(id).value='';$(id).placeholder=set?'Sin cambios':none};
- ph('n-wpass',net.wifiPass,'Sin contraseña');ph('n-tok',net.tgToken,'Sin bot');ph('n-rpass',net.relayPass,'Sin contraseña')}
+ const np=k=>netPend&&netPend[k]!=null;
+ ph('n-wpass',net.wifiPass||np('wifiPass'),'Sin contraseña');ph('n-tok',net.tgToken||np('tgToken'),'Sin bot');ph('n-rpass',net.relayPass||np('relayPass'),'Sin contraseña')}
 $('n-save').onclick=async()=>{if(!net)return;
  const b={},ssid=$('n-ssid').value.trim(),w=$('n-wpass').value,chats=$('n-chats').value.replace(/\s/g,'');
- if(ssid!==net.ssid)b.ssid=ssid;if(w)b.wifiPass=w;if($('n-tok').value)b.tgToken=$('n-tok').value.trim();
- if(chats!==net.tgChats)b.tgChats=chats;if($('n-rpass').value)b.relayPass=$('n-rpass').value;
+ if(ssid!==(netPend&&netPend.ssid!=null?netPend.ssid:net.ssid))b.ssid=ssid;if(w)b.wifiPass=w;if($('n-tok').value)b.tgToken=$('n-tok').value.trim();
+ if(chats!==(netPend&&netPend.tgChats!=null?netPend.tgChats:net.tgChats))b.tgChats=chats;if($('n-rpass').value)b.relayPass=$('n-rpass').value;
  if(!Object.keys(b).length)return toast('No hay cambios');
  if(w&&w.length<8)return toast('La contraseña de la Wi-Fi necesita 8 caracteres o más');
- if((b.ssid!=null||b.wifiPass)&&!confirm('El maestro se reiniciará y se conectará a «'+(ssid||'ninguna red')+'».'+(net.ap?' Si no lo consigue, entra a su Wi-Fi propia «'+net.ap+'» y abre http://192.168.4.1':'')))return;
- if(await post('api/net',b)){closeSheet();toast('Guardado. Reiniciando…');setTimeout(()=>location.reload(),15000)}};
+ netPend=Object.assign(netPend||{},b);if(b.ssid===net.ssid)delete netPend.ssid;if(b.tgChats===net.tgChats)delete netPend.tgChats;closeSheet();noted()};
 $('settime').onclick=()=>post('api/time',{epoch:Math.floor(Date.now()/1000)}).then(status);
 $('login').onsubmit=async e=>{e.preventDefault();if(await post('api/login',{pass:$('pw').value},true)){closeSheet();$('pw').value='';loadCfg().then(status)}};
 document.onkeydown=e=>{if(e.key==='Escape')closeSheet()};

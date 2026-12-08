@@ -55,6 +55,13 @@ class Safety {
     changedMs_[i] = nowMs - 0x7FFFFFFFu;  // hace ~24 días: los tiempos mínimos ya se cumplieron
   }
   bool approvedOn(uint8_t i) const { return i < MAX_RELAYS && known_[i] && energized(approved_[i]); }
+  // Orden aprobada fuera de apply (sin datos del inversor solo pasa lo pedido a mano): cuenta para los tiempos mínimos.
+  void note(uint8_t i, const Action& a, uint32_t nowMs) {
+    if (i >= MAX_RELAYS) return;
+    if (!known_[i] || energized(a) != energized(approved_[i])) changedMs_[i] = nowMs;
+    approved_[i] = a;
+    known_[i] = true;
+  }
 
  private:
   SafetyConfig cfg_;

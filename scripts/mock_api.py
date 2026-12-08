@@ -17,6 +17,7 @@ from urllib.parse import parse_qs, urlparse
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONFIG = json.loads((ROOT / "data/config.json").read_text(encoding="utf-8"))
 FORCED = {}
+SAVES = []  # escrituras de config/net con su ?restart, para comprobar «Guardar todo» (GET /api/_saves)
 # Relés que "se oyen" cerca (GET /api/nearby): uno de fábrica sin contraseña y otro con otra contraseña.
 NEARBY = [{"host": "smartrele-cc0005", "name": "smartrele-cc0005", "fw": "1.4.1", "lock": "open"},
           {"host": "smartrele-dd0006", "name": "Patio", "fw": "1.4.1", "lock": "other"}]
@@ -124,6 +125,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, (ROOT / "src/app/web_ui.html").read_text(encoding="utf-8"), "text/html")
         elif u.path == "/api/status":
             self.send(200, json.dumps(status()))
+        elif u.path == "/api/_saves":
+            self.send(200, json.dumps(SAVES))
         elif u.path == "/api/config":
             self.send(200, json.dumps(CONFIG))
         elif u.path == "/api/net":
@@ -163,6 +166,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not self.logged_in():
             return self.deny()
+        if path in ("/api/config", "/api/net"):
+            SAVES.append(self.path)
         if path == "/api/config":
             if body.get("schema") != 1:
                 return self.reply(400, "configuracion: version de esquema no soportada")

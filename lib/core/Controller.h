@@ -86,6 +86,29 @@ class Controller {
     rec_.send(link_, n_, desired, nowMs);
   }
 
+  // Sin datos del inversor (ADR 0006): las reglas no deciden y cada relé sigue con su última orden, pero lo que el
+  // usuario pide a mano (Encender/Apagar) sí llega, respetando los tiempos mínimos (protección del motor). Sin datos
+  // no hay protección de batería ni límite de potencia que evaluar: manda el usuario.
+  void tickFrozen(uint32_t nowMs) {
+    rec_.poll(link_, n_, nowMs);
+    for (uint8_t i = 0; i < n_; i++) adopt(i, nowMs);
+    Action desired[MAX_RELAYS];
+    for (uint8_t i = 0; i < n_; i++) {
+      if (forced_[i] && !manual_[i] && int32_t(nowMs - forcedUntilMs_[i]) >= 0) forced_[i] = false;
+      desired[i] = rec_.current(i);
+      if (!forced_[i] || desired[i] == forcedAction_[i]) continue;
+      bool flips = safety_.approvedOn(i) != energized(forcedAction_[i]);
+      if (flips && safety_.lockLeftS(i, cfgs_[i], nowMs)) {
+        cmd_[i].reason = safety_.approvedOn(i) ? Reason::MinOnTime : Reason::MinOffTime;
+        continue;
+      }
+      desired[i] = forcedAction_[i];
+      safety_.note(i, desired[i], nowMs);
+      cmd_[i] = {desired[i], -1, Reason::Forced};
+    }
+    rec_.send(link_, n_, desired, nowMs);
+  }
+
   // Lo que el usuario ordenó a mano, para que sobreviva a un reinicio del maestro (la app lo guarda en memoria RTC).
   struct Held {
     uint8_t mode = 0;  // 0 automático · 1 forzado un tiempo · 2 manual (automático desactivado)
