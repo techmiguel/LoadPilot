@@ -1,11 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1010 1470" font-family="Segoe UI, system-ui, sans-serif" font-size="13">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1010 1662" font-family="Segoe UI, system-ui, sans-serif" font-size="13">
   <title>LoadPilot ESP32-S3: conexiones en la placa perforada</title>
   <defs>
     <pattern id="agujeros" width="20" height="20" patternUnits="userSpaceOnUse" x="30" y="80">
       <circle cx="10" cy="10" r="2.6" fill="#c8a565"/>
     </pattern>
   </defs>
-  <rect width="1010" height="1470" fill="#ffffff"/>
+  <rect width="1010" height="1662" fill="#ffffff"/>
   <text x="30" y="36" font-size="20" font-weight="600" fill="#111827">LoadPilot ESP32-S3 · placa perforada</text>
   <text x="30" y="60" fill="#6b7280">Hay dos CH340: uno en el devkit (su micro-USB) y otro dentro del inversor. Cada uno tiene su USB.</text>
 
@@ -224,14 +224,49 @@
   </g>
   </g>
 
-  <!-- ===== Prueba final ===== -->
+  <!-- ===== Bocas vistas de frente (estándar USB) ===== -->
   <line x1="30" y1="1322" x2="980" y2="1322" stroke="#e5e7eb" stroke-width="2"/>
-  <text x="30" y="1350" font-size="16" font-weight="600" fill="#111827">Prueba final en casa, sin inversor (firmware esp32s3)</text>
+  <text x="30" y="1350" font-size="16" font-weight="600" fill="#111827">Bocas vistas de frente (estándar USB)</text>
+  <!-- USB-A hembra: lengüeta arriba, pin 1 a la izquierda -->
+  <rect x="60" y="1370" width="200" height="72" rx="4" fill="#d1d5db" stroke="#6b7280" stroke-width="2"/>
+  <rect x="70" y="1380" width="180" height="52" rx="2" fill="#1f2937"/>
+  <rect x="78" y="1383" width="164" height="24" rx="2" fill="#f9fafb"/>
+  <rect x="95" y="1398" width="18" height="9" fill="#d97706"/><rect x="135" y="1398" width="18" height="9" fill="#d97706"/>
+  <rect x="175" y="1398" width="18" height="9" fill="#d97706"/><rect x="215" y="1398" width="18" height="9" fill="#d97706"/>
+  <g font-size="12.5" font-weight="600" text-anchor="middle">
+    <text x="104" y="1462" fill="#dc2626">1</text><text x="144" y="1462" fill="#6b7280">2</text>
+    <text x="184" y="1462" fill="#16a34a">3</text><text x="224" y="1462" fill="#111827">4</text>
+    <text x="104" y="1478" fill="#dc2626">VBUS</text><text x="144" y="1478" fill="#6b7280">D−</text>
+    <text x="184" y="1478" fill="#16a34a">D+</text><text x="224" y="1478" fill="#111827">GND</text>
+  </g>
   <g font-size="12.5" fill="#374151">
-    <text x="30" y="1374">1. Téster en el módulo: VBUS respecto a GND = +5 V. Si da −5 V, corrige antes de seguir.</text>
-    <text x="30" y="1394">2. Enchufa un ratón o un pendrive en el USB-A.</text>
-    <text x="30" y="1414">3. Web, hoja «Inversor»: «USB: aparato USB que no es un CH340» = 5 V, GND, D+ y D− bien.</text>
-    <text x="30" y="1432">    Si sigue «USB: sin inversor (USB vacío)»: D+ y D− cruzados o sin 5 V.</text>
-    <text x="30" y="1452">4. Cambia el ratón por el cable de impresora al inversor: «USB: inversor conectado».</text>
+    <text x="290" y="1380" font-weight="600" fill="#111827">USB-A hembra de la placa</text>
+    <text x="290" y="1398">Mirando la boca de frente, con la lengüeta arriba:</text>
+    <text x="290" y="1416">pin 1 VBUS a la izquierda … pin 4 GND a la derecha.</text>
+    <text x="290" y="1440">Conector suelto (sin módulo): téster en continuidad,</text>
+    <text x="290" y="1458">toca cada lámina y busca qué patita de atrás pita.</text>
+  </g>
+  <!-- USB-B hembra del inversor: pines 2 y 1 arriba, 3 y 4 abajo -->
+  <path d="M830 1384 L842 1372 H882 L894 1384 V1444 H830 Z" fill="#d1d5db" stroke="#6b7280" stroke-width="2"/>
+  <rect x="845" y="1390" width="34" height="38" rx="2" fill="#f9fafb" stroke="#9ca3af"/>
+  <rect x="848" y="1395" width="10" height="9" fill="#d97706"/><rect x="866" y="1395" width="10" height="9" fill="#d97706"/>
+  <rect x="848" y="1414" width="10" height="9" fill="#d97706"/><rect x="866" y="1414" width="10" height="9" fill="#d97706"/>
+  <g font-size="12" font-weight="600">
+    <text x="824" y="1403" text-anchor="end" fill="#6b7280">2 D−</text><text x="824" y="1422" text-anchor="end" fill="#16a34a">3 D+</text>
+    <text x="900" y="1403" fill="#dc2626">1 VBUS</text><text x="900" y="1422" fill="#111827">4 GND</text>
+  </g>
+  <text x="862" y="1462" text-anchor="middle" font-size="12.5" font-weight="600" fill="#111827">USB-B del inversor</text>
+  <text x="862" y="1478" text-anchor="middle" font-size="12" fill="#374151">no se toca: el cable va directo</text>
+  <text x="30" y="1500" font-size="11" fill="#6b7280">Numeración y colores del estándar USB 2.0 (USB-IF): 1 VBUS rojo · 2 D− blanco · 3 D+ verde · 4 GND negro.</text>
+
+  <!-- ===== Prueba final ===== -->
+  <line x1="30" y1="1514" x2="980" y2="1514" stroke="#e5e7eb" stroke-width="2"/>
+  <text x="30" y="1542" font-size="16" font-weight="600" fill="#111827">Prueba final en casa, sin inversor (firmware esp32s3)</text>
+  <g font-size="12.5" fill="#374151">
+    <text x="30" y="1566">1. Téster en el módulo: VBUS respecto a GND = +5 V. Si da −5 V, corrige antes de seguir.</text>
+    <text x="30" y="1586">2. Enchufa un ratón o un pendrive en el USB-A.</text>
+    <text x="30" y="1606">3. Web, hoja «Inversor»: «USB: aparato USB que no es un CH340» = 5 V, GND, D+ y D− bien.</text>
+    <text x="30" y="1624">    Si sigue «USB: sin inversor (USB vacío)»: D+ y D− cruzados o sin 5 V.</text>
+    <text x="30" y="1644">4. Cambia el ratón por el cable de impresora al inversor: «USB: inversor conectado».</text>
   </g>
 </svg>
