@@ -1,4 +1,5 @@
 // Pruebas del mapa SRNE del SPI-10K-UP (lib/core/SrneMap), con datos reales de la visita del 27/11/2026.
+#include <string.h>
 #include <unity.h>
 
 #include "Rules.h"
@@ -119,6 +120,21 @@ void test_identity_rejects_garbage() {
   TEST_ASSERT_EQUAL_STRING("SR", id.serial);  // sin espacios al final
 }
 
+void test_raw_text_signed_missing_and_truncated() {
+  srne::Regs r;
+  r.set(0x0100, 99);
+  r.set(0x0102, 0xFFE2);  // -3,0 A
+  r.set(0x0220, 0xFF9C);  // -10,0 °C
+  char buf[256];
+  srne::rawText(r, buf, sizeof buf);
+  TEST_ASSERT_NOT_NULL(strstr(buf, "0100=99 0101=? 0102=-30 "));
+  TEST_ASSERT_NOT_NULL(strstr(buf, "0220=-100"));
+  char small[20];
+  size_t n = srne::rawText(r, small, sizeof small);
+  TEST_ASSERT_EQUAL_STRING("0100=99 0101=?", small);  // cortado en un registro entero
+  TEST_ASSERT_EQUAL(14, n);
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_self_test_passes);
@@ -129,5 +145,6 @@ int main(int, char**) {
   RUN_TEST(test_fault_and_overload);
   RUN_TEST(test_missing_registers_are_nan_and_battery_voltage_required);
   RUN_TEST(test_identity_rejects_garbage);
+  RUN_TEST(test_raw_text_signed_missing_and_truncated);
   return UNITY_END();
 }

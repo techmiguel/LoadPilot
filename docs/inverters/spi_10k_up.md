@@ -48,8 +48,11 @@ Datos crudos: [`spi_10k_up_dump.csv`](spi_10k_up_dump.csv) (volcado completo) y
 cuando vale 4 (red) o 5 (inversor) hasta validar la prueba de corte.
 
 ### Pendiente para la próxima visita
+
+Lista de la visita, paso a paso: [visita-2.md](visita-2.md).
+
 - **Corte de red** (con permiso del cliente): cómo cambian 0x0210 y 0x0213 al bajar y subir el magnetotérmico.
 - Signo de 0x0102 cargando (sol, sin consumo) y descargando (de noche, con carga).
 - Temperaturas 0x0220–0x0222 frente a la pantalla.
-- ¿Acepta lecturas en bloque? (`tools_usb_probe` lo prueba solo.)
+- ¿Acepta lecturas en bloque? (el firmware lo prueba solo: `bloques` en la línea `# srne:` del log.)
 - ¿La batería tiene BMS comunicado con el inversor? Decide la fuente del SOC (Ajustes → Batería).

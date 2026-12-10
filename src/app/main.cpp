@@ -523,6 +523,11 @@ void controlStep(uint32_t now) {
   static bool haveInv = false;
 #if defined(ARDUINO_ARCH_ESP32) && !defined(USE_SIM) && !defined(LP_INVERTER_UART)
   bool linkUp = usbSerial.state() == UsbSerialHost::State::Ready;  // sin CH340 en el USB no hay a quién preguntar
+  static UsbSerialHost::State lastUsb = UsbSerialHost::State::Off;
+  if (usbSerial.state() != lastUsb) {  // enchufar/desenchufar se ve al momento en el log (visita: docs/inverters/visita-2.md)
+    lastUsb = usbSerial.state();
+    LOG.printf("# USB: %s (%04X:%04X)\n", usbSerial.stateText(), usbSerial.vid(), usbSerial.pid());
+  }
 #else
   bool linkUp = true;
 #endif
@@ -676,7 +681,16 @@ void loop() {
                    frame ? "errores de trama " : "", over ? "desbordamiento" : "", !frame && !over ? "sin errores" : "");
     }
 #elif !defined(USE_SIM)
-    if (!inverterFresh || !spi.identity().valid) LOG.printf("# inversor: %s\n", inverterInfo().c_str());
+    static bool idShown = false;  // con el n.º de serie leído, una vez: el log de la visita dice a qué equipo se habló
+    if (!inverterFresh || !spi.identity().valid || !idShown) LOG.printf("# inversor: %s\n", inverterInfo().c_str());
+    idShown |= spi.identity().valid;
+    if (inverterFresh) {  // crudo, para validar en campo contra la pantalla (docs/inverters/visita-2.md)
+      char raw[200];
+      srne::rawText(spi.lastRegs(), raw, sizeof raw);
+      const uint8_t bm = spi.blockMask();
+      LOG.printf("# srne: %s · bloques %c%c%c%c\n", raw, bm & 1 ? 'B' : '1', bm & 2 ? 'B' : '1', bm & 4 ? 'B' : '1',
+                 bm & 8 ? 'B' : '1');
+    }
     if (!inverterFresh)
       LOG.printf_P(PSTR("# inversor sin datos: última lectura %u bytes (%s)\n"), unsigned(spi.lastRxBytes()),
                    spi.lastRxBytes() ? "basura: ruido o velocidad" : "silencio: cable USB o inversor");

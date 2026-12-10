@@ -19,6 +19,8 @@ class SrneDriver : public InverterDriver {
   size_t lastRxBytes() const { return lastRx_; }
   // Bloques que el inversor acepta enteros (bit i = LIVE[i]); el resto se lee registro a registro.
   uint8_t blockMask() const { return blockOk_; }
+  // Último ciclo leído, en crudo (para el log de validación en campo).
+  const srne::Regs& lastRegs() const { return last_; }
   // Se llama durante las pausas entre peticiones: el ciclo completo dura segundos (registro a registro) y la web
   // tiene que seguir contestando mientras tanto.
   void setIdle(void (*idle)()) { idle_ = idle; }
@@ -39,4 +41,5 @@ class SrneDriver : public InverterDriver {
   bool idTried_ = false;
   void (*idle_)() = nullptr;
   srne::Identity id_;
+  srne::Regs last_;
 };

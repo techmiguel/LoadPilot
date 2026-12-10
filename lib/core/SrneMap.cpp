@@ -1,6 +1,8 @@
 #include "SrneMap.h"
 
 #include <math.h>
+#include <stdio.h>
+#include <string.h>
 
 namespace srne {
 
@@ -48,6 +50,24 @@ bool Regs::get(uint16_t reg, uint16_t& value) const {
   if (i < 0 || !(ok & (1UL << i))) return false;
   value = v[i];
   return true;
+}
+
+size_t rawText(const Regs& r, char* buf, size_t size) {
+  size_t n = 0;
+  if (size) buf[0] = 0;
+  for (uint16_t reg : USED) {
+    uint16_t v;
+    bool signedReg = reg == BAT_A || (reg >= TEMP0 && reg <= TEMP2);
+    int k = !r.get(reg, v) ? snprintf(buf + n, size - n, "%s%04X=?", n ? " " : "", reg)
+            : signedReg  ? snprintf(buf + n, size - n, "%s%04X=%d", n ? " " : "", reg, int(int16_t(v)))
+                         : snprintf(buf + n, size - n, "%s%04X=%u", n ? " " : "", reg, unsigned(v));
+    if (k < 0 || size_t(k) >= size - n) {  // no cabe: se corta en el último registro entero
+      buf[n] = 0;
+      return n;
+    }
+    n += k;
+  }
+  return n;
 }
 
 bool decode(const Regs& r, InverterState& s) {
@@ -120,6 +140,9 @@ bool selfTest() {
                               {GRID_HZ, 5921},  {OUT_V, 1207},   {OUT_HZ, 5920},  {LOAD_W, 2392},  {LOAD_VA, 2498},
                               {LOAD_PCT, 51},   {TEMP0, 454},    {TEMP0 + 1, 433}, {TEMP2, 402}};
   for (auto& p : live) r.set(p[0], p[1]);
+  char raw[200];
+  rawText(r, raw, sizeof raw);
+  bool okRaw = !strncmp(raw, "0100=99 0101=542 0102=-3 ", 25) && strstr(raw, " 0222=402");
   InverterState s;
   if (!decode(r, s)) return false;
   auto near = [](float a, float b) { return fabsf(a - b) < 0.01f; };
@@ -136,7 +159,7 @@ bool selfTest() {
   Identity id;
   bool okId = decodeIdentity(vers, serial, id) && id.valid && id.versions[0] == 820;
   for (size_t i = 0; okId && sn[i]; i++) okId = id.serial[i] == sn[i];
-  return okLive && okId;
+  return okLive && okId && okRaw;
 }
 
 }  // namespace srne

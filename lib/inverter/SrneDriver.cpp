@@ -63,6 +63,7 @@ bool SrneDriver::read(InverterState& state) {
     if (!any && lastRx_ == 0) return false;  // sin inversor: no seguir esperando bloque tras bloque
   }
   if (!any) return false;
+  last_ = regs;
   InverterState s;
   if (!srne::decode(regs, s)) return false;
   state = s;

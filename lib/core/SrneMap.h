@@ -40,6 +40,10 @@ struct Regs {
   bool get(uint16_t reg, uint16_t& value) const;
 };
 
+// Registros usados en crudo para el log ("0100=99 0102=-3 … 0222=402"; "?" si no se leyó): valida en campo lo que
+// falta (signo de 0x0102, temperaturas, estado 0x0210) contra la pantalla. 0x0102 y temperaturas con signo.
+size_t rawText(const Regs& r, char* buf, size_t size);
+
 // Traduce un ciclo de lectura. Devuelve false si falta lo mínimo para decidir (tensión de batería).
 bool decode(const Regs& r, InverterState& s);
 

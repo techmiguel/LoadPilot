@@ -22,8 +22,8 @@ jobs:
       - name: Instalar PlatformIO y pyserial
         run: pip install platformio pyserial pytest
 
-      - name: Pruebas del simulador del inversor (tools/srne_sim)
-        run: python -m pytest -q tools/srne_sim
+      - name: Pruebas del simulador del inversor y del lector de log (tools/)
+        run: python -m pytest -q tools/srne_sim tools/test_esp32_log.py
 
       - name: Pruebas del núcleo (PC)
         run: pio test -e native
