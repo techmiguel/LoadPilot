@@ -12,6 +12,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - **Batería de 48 V** y **SOC del inversor** (si la batería tiene BMS) en Ajustes.
 - La web muestra el n.º de serie del inversor y el estado del USB.
 
+## [Sin publicar] · 0.4.3
+### Corregido
+- **Relé al que se le pone contraseña después de añadirlo**: el maestro seguía hablándole con la clave vacía y lo daba
+  por perdido. Ahora, si se anuncia con la contraseña de los relés, pasa a usarla solo (nunca al revés).
+- La contraseña de relés vacía de `/net.json` (se guardaba al cambiar la Wi-Fi) ya no tapa la de `secrets.h`.
+
 ## [Sin publicar] · 0.4.1
 ### Añadido
 - **Tras reiniciar el maestro, los relés siguen igual**: antes de ordenar nada pregunta a cada relé qué hace; si ya es

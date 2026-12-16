@@ -617,6 +617,32 @@ void test_factory_relay_added_as_open_is_controlled() {
   TEST_ASSERT_EQUAL_UINT32(0, m.m.invalid());
 }
 
+void test_relay_added_open_gets_a_password_later() {
+  World w;
+  MasterNode m(w);
+  RelayNode r(w, 1, "", "smartrele-aa0001", "Nevera");
+  r.ch = 6;
+  r.fixed = true;
+  m.m.begin("clave", HOSTS, NAMES, 2, 0b01);
+  run(w, m, {&r}, 3000);
+  TEST_ASSERT_TRUE(m.m.known(0) && m.m.markedOpen(0));
+  r.pass = "clave";  // se la ponen en su web y se reinicia
+  r.boot();
+  run(w, m, {&r}, 3000);
+  TEST_ASSERT_FALSE(m.m.markedOpen(0));
+  TEST_ASSERT_TRUE(m.m.apply(0, Action::on()));
+  TEST_ASSERT_EQUAL(int(rp::Mode::On), int(r.mode));
+  m.m.begin("clave", HOSTS, NAMES, 2, 0b01);  // el maestro se reinicia con la configuración antigua
+  run(w, m, {&r}, 3000);
+  TEST_ASSERT_TRUE(m.m.apply(0, Action::off()));
+  TEST_ASSERT_EQUAL(int(rp::Mode::Off), int(r.mode));
+  r.pass = "";  // y ya no se vuelve a la clave vacía
+  r.boot();
+  run(w, m, {&r}, 3000);
+  TEST_ASSERT_FALSE(m.m.markedOpen(0));
+  TEST_ASSERT_FALSE(m.m.apply(0, Action::on()));
+}
+
 void test_open_key_cannot_take_over_a_relay_with_password() {
   World w;
   MasterNode m(w);
@@ -678,6 +704,7 @@ int main() {
   RUN_TEST(test_new_relays_are_listed_with_their_password_state);
   RUN_TEST(test_scan_finds_a_factory_relay_at_once);
   RUN_TEST(test_factory_relay_added_as_open_is_controlled);
+  RUN_TEST(test_relay_added_open_gets_a_password_later);
   RUN_TEST(test_open_key_cannot_take_over_a_relay_with_password);
   return UNITY_END();
 }

@@ -71,6 +71,7 @@ class EspNowMaster : public RelayLink {
   bool known(uint8_t i) const;  // tiene dirección y lo oyó hace menos de STALE_MS
   const Peer& peer(uint8_t i) const { return peers_[i < MAX_RELAYS ? i : 0]; }
   uint8_t size() const { return n_; }
+  bool markedOpen(uint8_t i) const { return openMask_ >> i & 1; }  // false en cuanto el relé usa la contraseña
   uint32_t invalid() const { return invalid_; }  // paquetes nuestros con otra clave (contraseña distinta)
   uint32_t lastInvalidMs() const { return lastInvalidMs_; }
   // "¿Quién está?" ya, con las dos claves: los relés nuevos (sin contraseña) y los nuestros contestan en el acto.

@@ -207,6 +207,8 @@ void loadNet() {
   if (!persist::read(NET_PATH, json)) return;
   if (const char* err = applyNetJson(json.c_str(), json.length(), net)) LOG.printf("# /net.json RECHAZADO: %s\n", err);
   else LOG.println("# conexión: ajustes de la web (/net.json)");
+  // Al guardar la Wi-Fi también se guarda la contraseña de relés vacía: no debe tapar la compilada.
+  if (!net.relayPass[0]) strlcpy(net.relayPass, LP_SMARTRELE_PASS, sizeof net.relayPass);
 }
 
 void setupOta() {
@@ -476,6 +478,7 @@ void watchEspNow() {
   static bool was[MAX_RELAYS] = {};
   for (uint8_t i = 0; i < espnow.size(); i++) {
     bool k = espnow.known(i);
+    cfg.relays[i].open = espnow.markedOpen(i);  // la web lo muestra y lo guarda con el próximo cambio
     if (k != was[i])
       LOG.printf("# %s: %s\n", relayCfg[i].name,
                  k ? ("por ESP-NOW (SmartRele " + String(espnow.peer(i).fw) + ")").c_str() : "ya no se oye por ESP-NOW");

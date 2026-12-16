@@ -7,3 +7,5 @@ include/secrets.h
 # Generado al compilar desde web_ui.html
 src/app/web_ui.h
 out/
+# Los firmwares compilados llevan dentro la Wi-Fi, el token y las contraseñas de secrets.h
+*.bin

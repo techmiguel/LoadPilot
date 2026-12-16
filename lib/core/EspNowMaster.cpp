@@ -82,18 +82,20 @@ int8_t EspNowMaster::indexOf(const uint8_t mac[6]) const {
 
 void EspNowMaster::onHello(const uint8_t mac[6], const rp::Hello& h, bool open) {
   int8_t idx = indexOf(mac);
-  if (idx >= 0 && isOpen(uint8_t(idx)) != open) idx = -1;  // firmado con la clave que no le toca: no es él
+  if (idx >= 0 && open && !isOpen(uint8_t(idx))) idx = -1;  // firmado con la clave que no le toca: no es él
   if (idx < 0) {
     uint32_t ip;
     for (uint8_t i = 0; i < n_ && idx < 0; i++) {
       if (peers_[i].known && peers_[i].chipId != h.chipId) continue;  // ya es otro relé
-      if (isOpen(i) != open) continue;  // un relé con contraseña no se suplanta con la clave vacía
+      if (open && !isOpen(i)) continue;  // un relé con contraseña no se suplanta con la clave vacía
       const char* host = hosts_ ? hosts_[i] : nullptr;
       if (sameHost(host, h.host) || ((ip = parseIp(host)) && ip == h.ip) || sameName(names_ ? names_[i] : nullptr, h.name))
         idx = int8_t(i);
     }
   }
   if (idx < 0) return remember(h, open ? Lock::Open : Lock::Shared);  // no es de esta instalación: se lista para la web
+  // Se añadió sin contraseña y ya firma con la nuestra (se la pusieron después): desde ahora, solo con ella.
+  if (!open && !sameKeys_) openMask_ &= ~(1 << idx);
   Peer& p = peers_[idx];
   if (!p.known || memcmp(p.mac, mac, 6)) {
     memcpy(p.mac, mac, 6);
