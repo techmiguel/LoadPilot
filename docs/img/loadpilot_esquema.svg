@@ -94,7 +94,7 @@
     <path d="M7 18 h10 a4 4 0 0 0 0 -8 a6 6 0 0 0 -11.5 1.5 A3.5 3.5 0 0 0 7 18 z"/>
   </g>
   <text x="880" y="208" font-size="20" font-weight="600" fill="#F4F1EA">Internet</text>
-  <text x="880" y="234" font-size="14" fill="#8A94A3">Clima · Telegram · Updates</text>
+  <text x="880" y="234" font-size="14" fill="#8A94A3">Hora · Telegram · OTA</text>
 
   <!-- LoadPilot (protagonista) -->
   <rect x="820" y="390" width="260" height="160" rx="26" fill="#E9A23B" opacity="0.22" filter="url(#glow)"/>
@@ -123,7 +123,7 @@
     <text x="1342" y="490" font-size="15" fill="#8A94A3">SmartRelé</text>
     <text x="1342" y="604" font-size="21" font-weight="600" fill="#F4F1EA">Iluminación</text>
     <text x="1342" y="630" font-size="15" fill="#8A94A3">SmartRelé</text>
-    <text x="1385" y="700" font-size="16" fill="#5ED3C4" text-anchor="middle" letter-spacing="1.5">HASTA 20 RELÉS INALÁMBRICOS</text>
+    <text x="1385" y="700" font-size="16" fill="#5ED3C4" text-anchor="middle" letter-spacing="1.5">HASTA 8 RELÉS INALÁMBRICOS</text>
   </g>
 
   <!-- Pie -->

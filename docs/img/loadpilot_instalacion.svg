@@ -52,7 +52,7 @@
   <g transform="translate(80 92)">
     <path d="M13 2 L4 14 h7 l-1 8 9-12 h-7 z" transform="translate(0 -36) scale(1.5)" fill="url(#gold)"/>
     <text x="44" y="0" font-size="40" font-weight="600" fill="#F4F1EA" letter-spacing="1">LoadPilot</text>
-    <text x="44" y="36" font-size="19" fill="#8A94A3" letter-spacing="0.5">Mi instalación real, de punta a punta.</text>
+    <text x="44" y="36" font-size="19" fill="#8A94A3" letter-spacing="0.5">El piloto de casa, ilustrado de punta a punta.</text>
   </g>
 
   <!-- Sombras en el suelo -->

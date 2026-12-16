@@ -14,6 +14,10 @@ according to configurable rules, to stretch the battery through grid outages and
 | Masters | Wemos D1 Mini (ESP8266) for the Sumry/PowMr family; ESP32-S3 for the SRNE protocol (Bluesun SPI-10K-UP) |
 | Tests | Core logic unit-tested on the host (`pio test -e native`); firmware and tools built in CI on every push |
 
+<p align="center">
+  <img src="docs/img/loadpilot_esquema.png" alt="LoadPilot overview: the master reads the inverter (read-only), decides by rules and switches SmartRele relays over ESP-NOW" width="100%">
+</p>
+
 ## What it does
 
 - **Reads the inverter, never writes to it.** Only Modbus functions `0x03`/`0x04` can be built; any other function
@@ -68,6 +72,11 @@ against the real inverter, the simulator and the unit tests. Design decisions ar
 
 Wiring in [docs/hardware.md](docs/hardware.md); protocol and register map in
 [docs/inverters/sumry.md](docs/inverters/sumry.md).
+
+<p align="center">
+  <img src="docs/img/loadpilot_instalacion.png" alt="Illustration of the home pilot: hybrid inverter, LiFePO4 battery, LoadPilot master and a SmartRele switching the fridge" width="100%">
+  <br><sub>Illustration of the home pilot (labels in Spanish).</sub>
+</p>
 
 The client installation uses an **ESP32-S3** master that reads a Bluesun SPI-10K-UP through the inverter's own USB
 port (the ESP32-S3 acts as USB host for the CH340 inside it), SRNE Modbus at 9600 baud; see

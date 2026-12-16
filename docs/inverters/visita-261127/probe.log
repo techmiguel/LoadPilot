@@ -1,6 +1,6 @@
 # 2026-11-27T11:02:31 visita
 # Visita guiada: autoprueba -> puerto -> barrido -> identidad -> volcado -> pruebas con la pantalla.
-# Todo queda en C:\Users\Miguel Angel\AppData\Local\Temp\claude\fc2a91ba81b57cb1\314993aa-6284-4f2c-9d82-4f17157cfff4\scratchpad\logs\visita-261127-110231
+# Todo queda en logs\visita-261127-110231
 autoprueba OK
 Conecta el cable de impresora: USB-B del inversor -> portátil (portátil SIN su cargador). Pulsa Enter.
 > 
@@ -362,7 +362,7 @@ R 61518 0xF04E = 0x0002  u16     2  s16      2  inv   512  '..'
 R 61519 0xF04F = 0x0000  u16     0  s16      0  inv     0  '..'
 # rango 0x1195..0x11D4 (4501..4564)
 # rango 0x1389..0x13B0 (5001..5040)
-# 326 registros con datos -> C:\Users\Miguel Angel\AppData\Local\Temp\claude\fc2a91ba81b57cb1\314993aa-6284-4f2c-9d82-4f17157cfff4\scratchpad\logs\visita-261127-110231\dump-261127-110512.csv
+# 326 registros con datos -> logs\visita-261127-110231\dump-261127-110512.csv
 
 =========== PRUEBA 1/4 · Reposo
 Deja el inversor como está. Pulsa Enter cuando esté listo.
