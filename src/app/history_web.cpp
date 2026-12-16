@@ -464,7 +464,9 @@ void webRoutesBegin() {
   web.on("/log", [] {
     if (!guard()) return;
     web.sendHeader("Cache-Control", "no-store");
-    web.send(200, "text/plain; charset=utf-8", LOG.text());
+    web.setContentLength(LOG.size());
+    web.send(200, "text/plain; charset=utf-8", "");
+    LOG.parts([](const char* p, size_t n) { web.sendContent(p, n); });
   });
   web.on("/api/status", [] {
     if (guard()) handleStatus();

@@ -118,13 +118,13 @@ bool TelegramBot::ensureConnected() {
   }
   char err[96];
 #if defined(ARDUINO_ARCH_ESP8266)
-  tls_->getLastSSLError(err, sizeof err);
+  // Solo si el servidor no admite fragmentos de 2 KB; un corte de internet no debe costar 2 KB hasta el reinicio.
+  if (tls_->getLastSSLError(err, sizeof err) == BR_ERR_TOO_LARGE && rxBuffer_ < 4096) rxBuffer_ = 4096;
 #else
   tls_->lastError(err, sizeof err);
 #endif
   lastError_ = String("TLS: ") + err;
   release();
-  if (rxBuffer_ < 4096) rxBuffer_ = 4096;  // por si el servidor no admite fragmentos de 2 KB
   backoffS_ = backoffS_ ? min<uint32_t>(backoffS_ * 2, 600) : 30;  // de 30 s a 10 min
   nextConnectMs_ = millis() + backoffS_ * 1000UL;
   return false;

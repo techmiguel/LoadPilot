@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="75%">
+      <stop offset="0" stop-color="#141B25"/>
+      <stop offset="1" stop-color="#07090D"/>
+    </radialGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#161E29"/>
+      <stop offset="1" stop-color="#10161E"/>
+    </linearGradient>
+    <linearGradient id="hero" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2A2213"/>
+      <stop offset="1" stop-color="#14110B"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFD98A"/>
+      <stop offset="1" stop-color="#E9A23B"/>
+    </linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="18"/>
+    </filter>
+  </defs>
+
+  <rect width="1600" height="900" fill="url(#bg)"/>
+
+  <!-- Encabezado -->
+  <g transform="translate(80 92)">
+    <path d="M13 2 L4 14 h7 l-1 8 9-12 h-7 z" transform="translate(0 -36) scale(1.5)" fill="url(#gold)"/>
+    <text x="44" y="0" font-size="40" font-weight="600" fill="#F4F1EA" letter-spacing="1">LoadPilot</text>
+    <text x="44" y="36" font-size="19" fill="#8A94A3" letter-spacing="0.5">Tu energía, administrada sola.</text>
+  </g>
+
+  <!-- Conexiones: energía (dorado) -->
+  <g fill="none" stroke="#E9A23B" stroke-width="2.5" stroke-linecap="round" opacity="0.85">
+    <path d="M330 330 C 410 330, 400 470, 470 470"/>
+    <path d="M330 470 L 470 470"/>
+    <path d="M330 610 C 410 610, 400 470, 470 470"/>
+  </g>
+
+  <!-- Conexión: lectura del inversor (cian) -->
+  <path d="M690 470 L 820 470" stroke="#5ED3C4" stroke-width="2.5" fill="none"/>
+  <text x="755" y="452" font-size="14" fill="#5ED3C4" text-anchor="middle" letter-spacing="1.5">SOLO LECTURA</text>
+
+  <!-- Internet -->
+  <path d="M950 395 L 950 262" stroke="#5ED3C4" stroke-width="2" stroke-dasharray="2 8" stroke-linecap="round" fill="none"/>
+
+  <!-- Inalámbrico a los relés -->
+  <g fill="none" stroke="#5ED3C4" stroke-width="2" stroke-dasharray="2 8" stroke-linecap="round">
+    <path d="M1080 470 C 1170 470, 1160 330, 1250 330"/>
+    <path d="M1080 470 L 1250 470"/>
+    <path d="M1080 470 C 1170 470, 1160 610, 1250 610"/>
+  </g>
+
+  <!-- Fuentes -->
+  <g>
+    <rect x="80" y="282" width="250" height="96" rx="18" fill="url(#card)" stroke="#263241"/>
+    <circle cx="130" cy="330" r="26" fill="#E9A23B" fill-opacity="0.12"/>
+    <path d="M13 2 L4 14 h7 l-1 8 9-12 h-7 z" transform="translate(112 312) scale(1.5)" fill="none" stroke="#F0B455" stroke-width="1.4" stroke-linejoin="round"/>
+    <text x="172" y="324" font-size="21" font-weight="600" fill="#F4F1EA">Red eléctrica</text>
+    <text x="172" y="350" font-size="15" fill="#8A94A3">La calle</text>
+
+    <rect x="80" y="422" width="250" height="96" rx="18" fill="url(#card)" stroke="#263241"/>
+    <circle cx="130" cy="470" r="26" fill="#E9A23B" fill-opacity="0.12"/>
+    <g transform="translate(112 452) scale(1.5)" fill="none" stroke="#F0B455" stroke-width="1.4" stroke-linejoin="round">
+      <path d="M3 9 h18 l-2 10 H5 z"/><path d="M9 9 l-1 10 M15 9 l1 10 M4 14 h16"/>
+      <path d="M12 2 v2 M7 4 l1 1.4 M17 4 l-1 1.4"/>
+    </g>
+    <text x="172" y="464" font-size="21" font-weight="600" fill="#F4F1EA">Paneles</text>
+    <text x="172" y="490" font-size="15" fill="#8A94A3">Energía solar</text>
+
+    <rect x="80" y="562" width="250" height="96" rx="18" fill="url(#card)" stroke="#263241"/>
+    <circle cx="130" cy="610" r="26" fill="#E9A23B" fill-opacity="0.12"/>
+    <g transform="translate(112 592) scale(1.5)">
+      <rect x="2" y="7" width="17" height="10" rx="2.5" fill="none" stroke="#F0B455" stroke-width="1.4"/>
+      <rect x="19.5" y="10" width="2.2" height="4" rx="1" fill="#F0B455"/>
+      <rect x="4.2" y="9.2" width="9" height="5.6" rx="1.2" fill="#F0B455"/>
+    </g>
+    <text x="172" y="604" font-size="21" font-weight="600" fill="#F4F1EA">Batería</text>
+    <text x="172" y="630" font-size="15" fill="#8A94A3">Respaldo</text>
+  </g>
+
+  <!-- Inversor -->
+  <rect x="470" y="410" width="220" height="120" rx="20" fill="url(#card)" stroke="#263241"/>
+  <circle cx="580" cy="452" r="24" fill="#E9A23B" fill-opacity="0.12"/>
+  <g transform="translate(564 436) scale(1.35)" fill="none" stroke="#F0B455" stroke-width="1.5" stroke-linecap="round">
+    <rect x="2" y="3" width="20" height="18" rx="4"/>
+    <path d="M6 12 c2 -5 4 -5 6 0 s4 5 6 0"/>
+  </g>
+  <text x="580" y="506" font-size="21" font-weight="600" fill="#F4F1EA" text-anchor="middle">Inversor</text>
+
+  <!-- Internet -->
+  <rect x="805" y="168" width="290" height="94" rx="18" fill="url(#card)" stroke="#263241"/>
+  <g transform="translate(830 198) scale(1.4)" fill="none" stroke="#5ED3C4" stroke-width="1.5" stroke-linejoin="round">
+    <path d="M7 18 h10 a4 4 0 0 0 0 -8 a6 6 0 0 0 -11.5 1.5 A3.5 3.5 0 0 0 7 18 z"/>
+  </g>
+  <text x="880" y="208" font-size="20" font-weight="600" fill="#F4F1EA">Internet</text>
+  <text x="880" y="234" font-size="14" fill="#8A94A3">Clima · Telegram · Updates</text>
+
+  <!-- LoadPilot (protagonista) -->
+  <rect x="820" y="390" width="260" height="160" rx="26" fill="#E9A23B" opacity="0.22" filter="url(#glow)"/>
+  <rect x="820" y="390" width="260" height="160" rx="26" fill="url(#hero)" stroke="url(#gold)" stroke-width="2"/>
+  <circle cx="950" cy="444" r="30" fill="#E9A23B" fill-opacity="0.15"/>
+  <path d="M13 2 L4 14 h7 l-1 8 9-12 h-7 z" transform="translate(932 425) scale(1.6)" fill="url(#gold)"/>
+  <text x="950" y="504" font-size="25" font-weight="700" fill="#F7E7C4" text-anchor="middle" letter-spacing="0.5">LoadPilot</text>
+  <text x="950" y="530" font-size="15" fill="#C9B68F" text-anchor="middle">Lee · Decide · Actúa</text>
+
+  <!-- Relés -->
+  <g>
+    <rect x="1250" y="282" width="270" height="96" rx="18" fill="url(#card)" stroke="#263241"/>
+    <rect x="1250" y="422" width="270" height="96" rx="18" fill="url(#card)" stroke="#263241"/>
+    <rect x="1250" y="562" width="270" height="96" rx="18" fill="url(#card)" stroke="#263241"/>
+    <g fill="none" stroke="#5ED3C4" stroke-width="1.5" stroke-linecap="round">
+      <circle cx="1300" cy="330" r="26" fill="#5ED3C4" fill-opacity="0.1" stroke="none"/>
+      <path d="M8 6.5 a7 7 0 1 0 8 0 M12 3 v8" transform="translate(1282 312) scale(1.5)"/>
+      <circle cx="1300" cy="470" r="26" fill="#5ED3C4" fill-opacity="0.1" stroke="none"/>
+      <path d="M8 6.5 a7 7 0 1 0 8 0 M12 3 v8" transform="translate(1282 452) scale(1.5)"/>
+      <circle cx="1300" cy="610" r="26" fill="#5ED3C4" fill-opacity="0.1" stroke="none"/>
+      <path d="M8 6.5 a7 7 0 1 0 8 0 M12 3 v8" transform="translate(1282 592) scale(1.5)"/>
+    </g>
+    <text x="1342" y="324" font-size="21" font-weight="600" fill="#F4F1EA">Refrigerador</text>
+    <text x="1342" y="350" font-size="15" fill="#8A94A3">SmartRelé</text>
+    <text x="1342" y="464" font-size="21" font-weight="600" fill="#F4F1EA">Bomba de agua</text>
+    <text x="1342" y="490" font-size="15" fill="#8A94A3">SmartRelé</text>
+    <text x="1342" y="604" font-size="21" font-weight="600" fill="#F4F1EA">Iluminación</text>
+    <text x="1342" y="630" font-size="15" fill="#8A94A3">SmartRelé</text>
+    <text x="1385" y="700" font-size="16" fill="#5ED3C4" text-anchor="middle" letter-spacing="1.5">HASTA 20 RELÉS INALÁMBRICOS</text>
+  </g>
+
+  <!-- Pie -->
+  <line x1="80" y1="790" x2="1520" y2="790" stroke="#1E2733"/>
+  <g font-size="15" fill="#8A94A3">
+    <line x1="80" y1="830" x2="112" y2="830" stroke="#E9A23B" stroke-width="2.5"/>
+    <text x="124" y="835">Energía</text>
+    <line x1="214" y1="830" x2="246" y2="830" stroke="#5ED3C4" stroke-width="2" stroke-dasharray="2 8" stroke-linecap="round"/>
+    <text x="258" y="835">Datos</text>
+  </g>
+  <text x="1520" y="835" font-size="15" fill="#5C6675" text-anchor="end" letter-spacing="0.5">Reglas configurables · Nunca escribe en el inversor</text>
+</svg>
