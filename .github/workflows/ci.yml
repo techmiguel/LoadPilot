@@ -19,11 +19,18 @@ jobs:
           path: ~/.platformio
           key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
 
-      - name: Instalar PlatformIO
-        run: pip install platformio
+      - name: Instalar PlatformIO y pyserial
+        # El esptool que trae pioarduino 54.03.21 no funciona con click 8.2 (get_metavar pide ctx): se fija 8.1.
+        run: pip install platformio pyserial pytest "click<8.2"
+
+      - name: Pruebas del simulador del inversor y del lector de log (tools/)
+        run: python -m pytest -q tools/srne_sim tools/test_esp32_log.py
 
       - name: Pruebas del núcleo (PC)
         run: pio test -e native
 
       - name: Compilar firmware y herramientas
         run: pio run -e d1mini -e d1mini_sim -e tools_scanner -e tools_dump -e d1mini_ota -e tools_panel -e tools_panel_sim -e tools_relay -e tools_net
+
+      - name: Compilar firmware ESP32-S3
+        run: pio run -e esp32s3 -e esp32s3_pcsim -e esp32s3_sim

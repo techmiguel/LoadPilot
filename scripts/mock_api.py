@@ -17,6 +17,10 @@ from urllib.parse import parse_qs, urlparse
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONFIG = json.loads((ROOT / "data/config.json").read_text(encoding="utf-8"))
 FORCED = {}
+SAVES = []  # escrituras de config/net con su ?restart, para comprobar «Guardar todo» (GET /api/_saves)
+# Relés que "se oyen" cerca (GET /api/nearby): uno de fábrica sin contraseña y otro con otra contraseña.
+NEARBY = [{"host": "smartrele-cc0005", "name": "smartrele-cc0005", "fw": "1.4.1", "lock": "open"},
+          {"host": "smartrele-dd0006", "name": "Patio", "fw": "1.4.1", "lock": "other"}]
 NET = {"ssid": "@casa", "wifiPass": "x" * 8, "tgToken": "1:x", "tgChats": "123456789", "relayPass": ""}
 # La misma contraseña que el maestro (LP_ADMIN_PASS de include/secrets.h); "prueba" si no hay secrets.h.
 _sec = ROOT / "include/secrets.h"
@@ -42,8 +46,9 @@ def status():
             a, reason, rule = {"action": "cycle", "onS": 3600, "offS": 10800,
                                "phase": {"on": True, "left": 1500 - int(time.time()) % 60}}, "regla", 4
         energized = a["action"] != "off" and a.get("phase", {}).get("on", True)
+        link = {"link": "ESP-NOW", "fw": "1.4.0"} if i == 0 else {"link": "Wi-Fi"}  # uno ya actualizado, otro no
         rel.append(dict(name=r["name"], reason=reason, rule=rule, manual=False, reachable=True,
-                        energized=energized, **a))
+                        energized=energized, **a, **link))
     grid = GRID()
     return {"version": "0.2.0-sim", "uptime": 120, "time": int(time.time()), "dryRun": CONFIG.get("dryRun", True), "solar": CONFIG.get("solar", False),
             "inverterOk": True, "batteryCritical": False, "reads": 720, "fails": 0, "heap": 24000,
@@ -120,11 +125,15 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, (ROOT / "src/app/web_ui.html").read_text(encoding="utf-8"), "text/html")
         elif u.path == "/api/status":
             self.send(200, json.dumps(status()))
+        elif u.path == "/api/_saves":
+            self.send(200, json.dumps(SAVES))
         elif u.path == "/api/config":
             self.send(200, json.dumps(CONFIG))
         elif u.path == "/api/net":
             self.send(200, json.dumps({"ssid": NET["ssid"], "wifiPass": bool(NET["wifiPass"]), "tgToken": bool(NET["tgToken"]),
                                        "tgChats": NET["tgChats"], "relayPass": bool(NET["relayPass"]), "ap": "LoadPilot-da6de3"}))
+        elif u.path == "/api/nearby":
+            self.send(200, json.dumps(NEARBY))
         elif u.path == "/api/history":
             self.send(200, history(last), "text/csv")
         elif u.path == "/api/events":
@@ -157,6 +166,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not self.logged_in():
             return self.deny()
+        if path in ("/api/config", "/api/net"):
+            SAVES.append(self.path)
         if path == "/api/config":
             if body.get("schema") != 1:
                 return self.reply(400, "configuracion: version de esquema no soportada")

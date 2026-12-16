@@ -17,8 +17,12 @@ class SumryDriver : public InverterDriver {
   static void decode(const uint16_t* regs, InverterState& s);
   // Decodifica una captura real y comprueba los valores conocidos. false = no fiarse del driver.
   static bool selfTest();
+  // Diagnóstico de la última lectura fallida: bytes recibidos (0 = silencio: cable, MAX3232 sin alimentación o
+  // inversor callado; >0 = basura: ruido o velocidad equivocada).
+  size_t lastRxBytes() const { return lastRx_; }
 
  private:
   Stream& link_;
   uint8_t slave_;
+  size_t lastRx_ = 0;
 };

@@ -1,9 +1,12 @@
 #include "SmartReleHttp.h"
 
 #include <ArduinoJson.h>
+#include "Board.h"
+#if defined(ARDUINO_ARCH_ESP8266)
 #include <ESP8266HTTPClient.h>
-#include <ESP8266WiFi.h>
-#include <ESP8266mDNS.h>
+#else
+#include <HTTPClient.h>
+#endif
 
 namespace {
 constexpr uint16_t TIMEOUT_MS = 4000;  // bloquea como mucho esto por petición (por la red del móvil se han visto ~2 s)
@@ -20,7 +23,7 @@ bool endsWith(const char* s, const char* suffix) {
 String SmartReleHttp::address(uint8_t i) {
   const char* host = hosts_[i];
   if (!endsWith(host, ".local")) return host;
-  if (ip_[i].isSet()) return ip_[i].toString();
+  if (uint32_t(ip_[i]) != 0) return ip_[i].toString();
   if (resolvedMs_[i] && millis() - resolvedMs_[i] < RESOLVE_EVERY_MS) return "";
   resolvedMs_[i] = millis() ? millis() : 1;  // 0 = nunca buscado (no usar | 1: puede pasarse de millis())
   String name(host);
@@ -28,7 +31,11 @@ String SmartReleHttp::address(uint8_t i) {
   int n = MDNS.queryService("http", "tcp");
   for (int k = 0; k < n; k++)
     if (MDNS.hostname(k).startsWith(name)) {
+#if defined(ARDUINO_ARCH_ESP8266)
       ip_[i] = MDNS.IP(k);
+#else
+      ip_[i] = MDNS.address(k);
+#endif
       return ip_[i].toString();
     }
   return "";
@@ -90,11 +97,15 @@ bool SmartReleHttp::status(uint8_t i, RelayStatus& out) {
   filter["cycle"]["on"] = true;
   filter["cycle"]["off"] = true;
   filter["cycle"]["remaining"] = true;
+  filter["sys"]["uptime"] = true;
   JsonDocument doc;
   if (deserializeJson(doc, body, DeserializationOption::Filter(filter))) return false;
 
   bool on = doc["relay"]["on"] | false;
   out.on = on;
+  uint32_t up = doc["sys"]["uptime"] | 0UL;
+  out.rebooted = uptime_[i] && up < uptime_[i];
+  uptime_[i] = up ? up : 1;
   if (doc["cycle"]["active"] | false) {
     out.leftS = doc["cycle"]["remaining"] | 0UL;  // hasta el próximo cambio de fase
     out.running = Action::cycle(doc["cycle"]["on"] | 0UL, doc["cycle"]["off"] | 0UL);

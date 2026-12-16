@@ -17,6 +17,7 @@ const char* toString(Template t) {
     case Template::Solar: return "solar";
     case Template::GridOnly: return "gridOnly";
     case Template::Schedule: return "schedule";
+    case Template::Outage: return "outage";
   }
   return "?";
 }
@@ -34,6 +35,11 @@ RelayConfig buildRelay(const RelaySpec& s) {
     case Template::Solar: c = templates::solarSurplus(s.name, s.nominalW, s.surplusW, s.socMin, s.minOnS); break;
     case Template::GridOnly: c = templates::gridOnly(s.name); break;
     case Template::Schedule: c = templates::scheduleIf(s.name, s.startMin, s.endMin, s.socMin); break;
+    case Template::Outage:
+      c = s.sched == templates::SchedMode::None
+              ? templates::onOutage(s.name, uint32_t(s.offAfterMin) * 60)
+              : templates::onOutage(s.name, uint32_t(s.offAfterMin) * 60, int16_t(s.startMin), int16_t(s.endMin));
+      break;
   }
   strncpy(c.name, s.name, sizeof c.name - 1);
   c.name[sizeof c.name - 1] = 0;
@@ -48,7 +54,7 @@ namespace {
 const char* const ACTIONS[] = {"off", "on", "cycle", "onfor"};
 
 bool parseTemplate(const char* s, Template& t) {
-  for (uint8_t i = 0; i <= uint8_t(Template::Schedule); i++)
+  for (uint8_t i = 0; i <= uint8_t(Template::Outage); i++)
     if (s && strcmp(s, toString(Template(i))) == 0) {
       t = Template(i);
       return true;
@@ -96,6 +102,10 @@ const char* decodeConfig(const char* json, size_t len, AppConfig& out, RelayConf
   cfg.dryRun = doc["dryRun"] | true;
   cfg.solar = doc["solar"] | false;
   cfg.batteryAh = doc["batteryAh"] | 100.0f;
+  cfg.batteryCells = doc["batteryCells"] | cfg.batteryCells;
+  const char* socSrc = doc["socSource"] | (cfg.socFromInverter ? "inverter" : "estimator");
+  cfg.socFromInverter = !strcmp(socSrc, "inverter");
+  if (!cfg.socFromInverter && strcmp(socSrc, "estimator")) return "configuracion: fuente de SOC desconocida";
   JsonObjectConst sf = doc["safety"];
   cfg.safety.criticalSocPct = sf["criticalSoc"] | cfg.safety.criticalSocPct;
   cfg.safety.criticalHystPct = sf["criticalHyst"] | cfg.safety.criticalHystPct;
@@ -103,6 +113,7 @@ const char* decodeConfig(const char* json, size_t len, AppConfig& out, RelayConf
   cfg.safety.maxTotalW = sf["maxTotalW"] | cfg.safety.maxTotalW;
   if (const char* e = validate(cfg.safety)) return e;
   if (!(cfg.batteryAh >= 10 && cfg.batteryAh <= 2000)) return "configuracion: capacidad de bateria fuera de rango";
+  if (cfg.batteryCells < 4 || cfg.batteryCells > 16) return "configuracion: celdas de bateria entre 4 y 16";
 
   JsonArrayConst relays = doc["relays"];
   if (relays.size() > MAX_RELAYS) return "configuracion: demasiados reles";
@@ -111,6 +122,7 @@ const char* decodeConfig(const char* json, size_t len, AppConfig& out, RelayConf
     copyStr(s.name, sizeof s.name, r["name"]);
     copyStr(s.host, sizeof s.host, r["host"]);
     if (!s.host[0]) return "rele: falta la direccion (host)";
+    s.open = r["open"] | false;
     if (!parseTemplate(r["template"], s.tpl)) return "rele: plantilla desconocida";
     s.nominalW = r["nominalW"] | 0.0f;
     s.essential = r["essential"] | false;
@@ -131,6 +143,8 @@ const char* decodeConfig(const char* json, size_t len, AppConfig& out, RelayConf
     s.minOnS = r["minOnS"] | s.minOnS;
     s.startMin = r["startMin"] | s.startMin;
     s.endMin = r["endMin"] | s.endMin;
+    s.offAfterMin = r["offAfterMin"] | s.offAfterMin;
+    if (s.offAfterMin < 1 || s.offAfterMin > 720) return "rele: apagar tras volver la red: entre 1 min y 12 h";
     tmp[cfg.nRelays] = buildRelay(s);
     if (const char* e = validate(tmp[cfg.nRelays])) return e;
     cfg.nRelays++;
@@ -147,6 +161,8 @@ size_t encodeConfig(const AppConfig& cfg, char* buf, size_t size) {
   doc["dryRun"] = cfg.dryRun;
   doc["solar"] = cfg.solar;
   doc["batteryAh"] = cfg.batteryAh;
+  doc["batteryCells"] = cfg.batteryCells;
+  doc["socSource"] = cfg.socFromInverter ? "inverter" : "estimator";
   JsonObject sf = doc["safety"].to<JsonObject>();
   sf["criticalSoc"] = cfg.safety.criticalSocPct;
   sf["criticalHyst"] = cfg.safety.criticalHystPct;
@@ -158,6 +174,7 @@ size_t encodeConfig(const AppConfig& cfg, char* buf, size_t size) {
     JsonObject r = relays.add<JsonObject>();
     r["name"] = s.name;
     r["host"] = s.host;
+    if (s.open) r["open"] = true;
     r["template"] = toString(s.tpl);
     r["nominalW"] = s.nominalW;
     switch (s.tpl) {
@@ -189,6 +206,14 @@ size_t encodeConfig(const AppConfig& cfg, char* buf, size_t size) {
         r["startMin"] = s.startMin;
         r["endMin"] = s.endMin;
         r["socMin"] = s.socMin;
+        break;
+      case Template::Outage:
+        r["offAfterMin"] = s.offAfterMin;
+        if (s.sched != templates::SchedMode::None) {  // solo dentro de una franja
+          r["sched"] = "on";
+          r["startMin"] = s.startMin;
+          r["endMin"] = s.endMin;
+        }
         break;
     }
   }

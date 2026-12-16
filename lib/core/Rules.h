@@ -6,7 +6,7 @@
 
 #include "InverterDriver.h"
 
-// Por placa: el D1 Mini compila con LP_MAX_RELAYS=4 (RAM, ADR 0015); el resto, 8.
+// Por placa: el D1 Mini compila con LP_MAX_RELAYS=2 (RAM, ADR 0015); el resto, 8.
 #ifndef LP_MAX_RELAYS
 #define LP_MAX_RELAYS 8
 #endif
@@ -50,7 +50,7 @@ struct Condition {
   Op op = Op::Is;
   uint16_t holdS = 0;  // segundos que debe mantenerse el cambio antes de aceptarlo (en ambos sentidos)
   float value = 0;     // Lt/Gt: umbral · Is: 1 sí / 0 no · InWindow: inicio (min)
-  float value2 = 0;    // Lt/Gt: histéresis (≥ 0) · InWindow: fin (min)
+  float value2 = 0;    // Lt/Gt: histéresis (≥ 0) · InWindow: fin (min) · Is: espera para soltarse (s, 0 = holdS)
   Condition() = default;
   constexpr Condition(Var v, Op o, float a, float b = 0, uint16_t h = 0) : var(v), op(o), holdS(h), value(a), value2(b) {}
 };
@@ -101,8 +101,12 @@ class RelayRules {
   // relayOn: si el relé está encendido ahora (para el excedente FV). nowMs: tiempo monotónico.
   Decision evaluate(const RelayConfig& cfg, const SystemState& s, bool relayOn, uint32_t nowMs);
   void reset() { *this = RelayRules(); }
+  // Tras arrancar el maestro: el relé ya ejecuta `running`. La primera regla que da esa acción se toma como la que
+  // mandaba (sus condiciones, cumplidas): si ya no se cumplen, se suelta tras su espera, como sin el reinicio.
+  void seed(const RelayConfig& cfg, const Action& running);
   // Próxima regla de más prioridad que `current` que va a mandar solo por paso del tiempo (sus condiciones ya
   // se cumplen y alguna espera su confirmación). rule/inS: cuál y en cuántos segundos. false = ninguna.
+  // rule = cfg.nRules: la regla actual se suelta (espera de salida) y pasa a mandar la acción por defecto.
   bool nextChange(const RelayConfig& cfg, int8_t current, uint32_t nowMs, int8_t& rule, uint32_t& inS) const;
 
  private:

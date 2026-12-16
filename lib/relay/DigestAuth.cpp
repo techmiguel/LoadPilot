@@ -2,6 +2,8 @@
 
 #include <MD5Builder.h>
 
+#include "Board.h"
+
 namespace {
 
 String md5(const String& s) {

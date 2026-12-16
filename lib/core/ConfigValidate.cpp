@@ -31,6 +31,7 @@ const char* validateCondition(const Condition& c) {
       return nullptr;
     case Op::Is:
       if (c.var != Var::Grid && c.var != Var::Alarm) return "condicion: 'es' solo vale para red o alarma";
+      if (c.value2 < 0 || c.value2 > 43200) return "condicion: la espera no puede superar 12 h";
       return nullptr;
     case Op::InWindow:
       if (c.var != Var::TimeOfDay) return "condicion: franja solo vale para la hora";

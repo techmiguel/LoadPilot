@@ -9,9 +9,9 @@ according to configurable rules, to stretch the battery through grid outages and
 
 | | |
 |---|---|
-| Status | `main`: v0.2.7, piloted on a home installation. v0.3.6 (ESP-NOW relay link, relay OTA, Telegram roles) in [#15](https://github.com/techmiguel/LoadPilot/pull/15) |
+| Status | v0.4 on the Wemos D1 Mini (home pilot, Sumry inverter over RS232); v0.5.0-dev on the ESP32-S3 (client, SRNE inverter over USB). See the [changelog](CHANGELOG.md) |
 | Deployments | Home pilot (ECO-LV 3.6 kW, 24 V LiFePO4). Sold to a client: Bluesun SPI-10K-UP installation with four freezers |
-| Master | Wemos D1 Mini (ESP8266); product target ESP32-S3 |
+| Masters | Wemos D1 Mini (ESP8266) for the Sumry/PowMr family; ESP32-S3 for the SRNE protocol (Bluesun SPI-10K-UP) |
 | Tests | Core logic unit-tested on the host (`pio test -e native`); firmware and tools built in CI on every push |
 
 ## What it does
@@ -26,6 +26,11 @@ according to configurable rules, to stretch the battery through grid outages and
   cut and a total power limit with staggered switching.
 - **Grid-return guarantee:** grid presence is confirmed from two independent signals; when it changes, manual
   overrides are cleared and the rules take over again, so a load always comes back on with the grid.
+- **Controls the relays over ESP-NOW**, with or without a router, every packet authenticated with the relay
+  password; the SmartRele REST API stays as a fallback. The master can also update the relays' firmware over
+  ESP-NOW.
+- **Picks up where it left off after a restart:** it asks each relay what it is doing before giving an order, so a
+  running duty cycle continues instead of starting over.
 - **Works without internet.** Local web UI (status, relays, 7-day history charts, events, settings, firmware
   update) served by the master; internet only adds NTP time and a Telegram bot with remote status and OTA.
 - **Fits an ESP8266:** history stored in flash blocks, TLS for Telegram with ~12 KB of free heap, boot guard
@@ -34,13 +39,15 @@ according to configurable rules, to stretch the battery through grid outages and
 ## Architecture
 
 ```
-lib/core/       portable C++ (no Arduino): config, SOC estimator, rules, safety, reconciler, history, web API
+lib/core/       portable C++ (no Arduino): config, SOC estimator, rules, safety, reconciler, history, web API,
+                ESP-NOW relay protocol (shared with SmartRele)
 lib/sim/        simulated inverter and relays, to test the logic without hardware
-lib/inverter/   Arduino drivers: SumryDriver + read-only Modbus RTU
+lib/inverter/   Arduino drivers: SumryDriver, SrneDriver + read-only Modbus RTU
 lib/relay/      SmartRele HTTP client with digest auth
 lib/platform/   persistence (LittleFS), Telegram bot, boot guard, log buffer
 src/app/        master firmware
 src/tools/      bench tools: Modbus scanner, CSV register dump, web panel, relay tester
+tools/srne_sim  SRNE inverter simulator for the PC
 test/           host unit tests (Unity)
 docs/           plan, architecture, decision records (adr/), inverter protocol, wiring
 ```
@@ -57,10 +64,14 @@ against the real inverter, the simulator and the unit tests. Design decisions ar
 | Battery | WattCycle LiFePO4 24 V 100 Ah (no communicating BMS) |
 | Master | Wemos D1 Mini (ESP8266) |
 | Interface | MAX3232 module at 3.3 V |
-| Relays | SmartRele (ESP-12F, REST API) |
+| Relays | SmartRele 1.4+ (ESP-12F, ESP-NOW; REST API as fallback) |
 
 Wiring in [docs/hardware.md](docs/hardware.md); protocol and register map in
 [docs/inverters/sumry.md](docs/inverters/sumry.md).
+
+The client installation uses an **ESP32-S3** master that reads a Bluesun SPI-10K-UP through the inverter's own USB
+port (the ESP32-S3 acts as USB host for the CH340 inside it), SRNE Modbus at 9600 baud; see
+[ADR 0023](docs/adr/0023-esp32s3-usb-host-y-simulador.md).
 
 ## Build and flash
 
@@ -80,6 +91,8 @@ pio run -e d1mini -t upload
 | `tools_dump` | Dumps registers to CSV |
 | `tools_panel` / `tools_panel_sim` | Stand-alone web panel (Wi-Fi `Inversor-Panel` → `http://192.168.4.1`) |
 | `tools_relay` | Exercises one SmartRele from the serial console |
+| `esp32s3` | ESP32-S3 master with the SRNE inverter over USB |
+| `esp32s3_pcsim` / `esp32s3_sim` | ESP32-S3 master with the PC simulator, or with the simulated inverter on the board |
 | `native` | Core unit tests on the host |
 
 Web UI at `http://<master>/` (user `admin`, password `LP_ADMIN_PASS`). To try the UI without a board:
@@ -93,6 +106,11 @@ Host tests need `gcc` (on Windows, [MSYS2](https://www.msys2.org/)):
 ```powershell
 pio test -e native
 ```
+
+## Relay protocol
+
+The ESP-NOW protocol (`lib/core/RelayProto`, `RelayEndpoint`, `Sha256`, `FwInfo`, `StaPolicy`) is edited **only
+here** and copied to SmartRele with `python scripts/sync_lplink.py ../smartrele` (`--check` to compare).
 
 ## Documentation
 

@@ -1,6 +1,6 @@
 #include "BootGuard.h"
 
-#include <Arduino.h>
+#include "Board.h"
 
 namespace {
 constexpr uint32_t MAGIC = 0x4C50424F;  // "LPBO"
@@ -11,13 +11,13 @@ constexpr uint32_t SLOT = 32;  // bloques de 4 bytes; lejos del principio, que u
 
 void store(uint32_t count) {
   Record r{MAGIC, count};
-  ESP.rtcUserMemoryWrite(SLOT, reinterpret_cast<uint32_t*>(&r), sizeof r);
+  board::rtcWrite(SLOT, &r, sizeof r);
 }
 }  // namespace
 
 uint32_t bootguard::begin() {
   Record r{};
-  ESP.rtcUserMemoryRead(SLOT, reinterpret_cast<uint32_t*>(&r), sizeof r);
+  board::rtcRead(SLOT, &r, sizeof r);
   uint32_t count = r.magic == MAGIC ? r.count + 1 : 1;  // tras un corte de luz la memoria trae basura
   store(count);
   return count;

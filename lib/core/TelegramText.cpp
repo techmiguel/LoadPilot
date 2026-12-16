@@ -69,11 +69,35 @@ TgRequest parseTelegram(const char* text, const char* const* names, uint8_t n) {
   char* at = strchr(w, '@');  // "/estado@MiBot" en grupos
   if (at) *at = 0;
 
-  if (!strcmp(w, "/estado") || !strcmp(w, "/status")) {
-    r.cmd = TgCmd::Status;
+  auto is = [&](const char* a, const char* b = nullptr, const char* c = nullptr, const char* d = nullptr) {
+    return !strcmp(w, a) || (b && !strcmp(w, b)) || (c && !strcmp(w, c)) || (d && !strcmp(w, d));
+  };
+  // Órdenes en palabras, sin barra: "encender", "apagar nevera", "encender 2h", "auto". Con un solo relé no hace
+  // falta nombrarlo. Sin tiempo: hasta que cambie la red (máx. 24 h), como el botón directo.
+  bool on = is("encender", "/encender", "prender", "on"), off = is("apagar", "/apagar", "off");
+  if (on || off || is("auto", "/auto", "automatico", "automático")) {
+    r.cmd = on || off ? TgCmd::Force : TgCmd::Release;
+    r.action = on ? Action::on() : Action::off();
+    r.durationS = TG_UNTIL_GRID_S;
+    r.relay = n == 1 ? 0 : -1;
+    while (nextWord(p, w, sizeof w)) {
+      uint32_t d = parseDuration(w);
+      int8_t k = findRelay(w, names, n);
+      if (d && k < 0) r.durationS = d > 24 * 3600UL ? 24 * 3600UL : d;  // "2" es un relé si existe; "2h", un tiempo
+      else if (k >= 0) r.relay = k;
+      else {
+        r.error = "no entiendo esa palabra: di el rele (numero o nombre) y, si quieres, un tiempo (30m, 2h)";
+        return r;
+      }
+    }
+    if (r.relay < 0) r.error = "¿que rele? p. ej. \"encender 1\" o \"apagar nevera\"";
+    return r;
+  }
+  if (is("/estado", "/status", "/start", "/menu") || is("estado", "menu")) {
+    r.cmd = TgCmd::Status;  // el menú con botones
   } else if (!strcmp(w, "/actualizar")) {
     r.cmd = TgCmd::Update;
-  } else if (!strcmp(w, "/ayuda") || !strcmp(w, "/start") || !strcmp(w, "/help")) {
+  } else if (is("/ayuda", "/help", "ayuda")) {
     r.cmd = TgCmd::Help;
   } else if (!strcmp(w, "/forzar") || !strcmp(w, "/liberar")) {
     bool force = w[1] == 'f';
@@ -100,10 +124,12 @@ TgRequest parseTelegram(const char* text, const char* const* names, uint8_t n) {
 
 const char* telegramHelp() {
   return "LoadPilot\n"
-         "/estado - resumen del sistema\n"
-         "/forzar <rele> on|off [tiempo] - p. ej. /forzar 1 on 2h (30m, 2h; por defecto 2 h)\n"
-         "/liberar <rele> - vuelve a sus reglas\n"
-         "Firmware: enviame el fichero .bin y luego /actualizar\n"
+         "Usa el panel de abajo: Estado y un boton por rele (si no lo ves, envia /start).\n"
+         "O escribe:\n"
+         "encender / apagar - el rele (si hay varios: encender 1, apagar nevera), hasta que cambie la red\n"
+         "encender 2h / apagar 30m - durante un tiempo\n"
+         "auto - vuelve a sus reglas\n"
+         "Firmware (admin): enviame el .bin y elige donde instalarlo (LoadPilot o reles)\n"
          "La proteccion de bateria sigue activa aunque fuerces un rele.";
 }
 
@@ -154,22 +180,24 @@ bool isAlert(EventType t) {
 size_t formatEventText(const Event& e, const char* relayName, char* buf, size_t size) {
   int k = 0;
   switch (e.type) {
-    case EventType::GridLost: k = snprintf(buf, size, "Se fue la red. Funcionando con bateria."); break;
-    case EventType::GridBack:  // value: 1 = por la tensión, 2 = por los bits del inversor (ver SystemState)
-      k = snprintf(buf, size, "Volvio la red%s. Los reles pasan a sus reglas con red.",
-                   e.value == 3 ? " (tension y bits del inversor)" : e.value == 2 ? " (bits del inversor; la tension marca 0)"
-                                                    : e.value == 1 ? " (por la tension)" : "");
+    // Textos para cualquiera: qué pasa y qué hace la casa. Cómo se detectó la red (e.value) queda en el historial.
+    case EventType::GridLost: k = snprintf(buf, size, "🔌 Corte de red. La casa funciona con la batería."); break;
+    case EventType::GridBack: k = snprintf(buf, size, "⚡ Volvió la red."); break;
+    case EventType::InverterLost:
+      k = snprintf(buf, size, "⚠️ No llegan datos del inversor. Los relés siguen como estaban.");
       break;
-    case EventType::InverterLost: k = snprintf(buf, size, "No hay datos del inversor: los reles siguen con su ultima orden."); break;
-    case EventType::InverterBack: k = snprintf(buf, size, "El inversor vuelve a responder."); break;
+    case EventType::InverterBack: k = snprintf(buf, size, "✅ Vuelven a llegar datos del inversor."); break;
     case EventType::BatteryCritical:
-      k = snprintf(buf, size, "BATERIA CRITICA (%.0f %%): apagadas las cargas no esenciales.", e.value / 2.0);
+      k = snprintf(buf, size, "🪫 Batería muy baja (%.0f %%): se apagan los aparatos no esenciales.", e.value / 2.0);
       break;
     case EventType::ManualOverride:
-      k = snprintf(buf, size, "%s se cambio a mano: se respeta un tiempo y luego vuelve a sus reglas.",
-                   relayName ? relayName : "Un rele");
+      k = snprintf(buf, size, "✋ %s se cambió en el propio relé: se respeta 2 h y luego vuelve al automático.",
+                   relayName ? relayName : "Un relé");
       break;
-    case EventType::Boot: k = snprintf(buf, size, "LoadPilot arranco (arranques seguidos: %u).", unsigned(e.value)); break;
+    case EventType::Boot:
+      k = e.value > 1 ? snprintf(buf, size, "⚠️ LoadPilot se ha reiniciado %u veces seguidas.", unsigned(e.value))
+                      : snprintf(buf, size, "✅ LoadPilot está en marcha.");
+      break;
     default: k = 0; if (size) buf[0] = 0; break;
   }
   return k < 0 || size_t(k) >= size ? 0 : size_t(k);

@@ -25,6 +25,8 @@ void test_status_json_fields_and_nan_as_null() {
   v.relays[0].name = "Nevera";
   v.relays[0].cmd = {Action::cycle(3600, 10800), 2, Reason::Rule};
   v.relays[0].energized = true;
+  v.relays[0].link = "ESP-NOW";
+  v.relays[0].fw = "1.4.0";
 
   char buf[1024];
   size_t n = encodeStatus(v, buf, sizeof buf);
@@ -40,6 +42,9 @@ void test_status_json_fields_and_nan_as_null() {
   TEST_ASSERT_EQUAL(3, doc["relays"][0]["rule"].as<int>());  // regla 3 para las personas
   TEST_ASSERT_EQUAL(10800, doc["relays"][0]["offS"].as<int>());
   TEST_ASSERT_EQUAL_STRING("regla", doc["relays"][0]["reason"]);
+  TEST_ASSERT_EQUAL_STRING("ESP-NOW", doc["relays"][0]["link"]);
+  TEST_ASSERT_EQUAL_STRING("1.4.0", doc["relays"][0]["fw"]);
+  TEST_ASSERT_TRUE(doc["espnowBadKey"].isNull());
 }
 
 void test_status_does_not_overflow_buffer() {

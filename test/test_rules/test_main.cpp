@@ -122,6 +122,46 @@ void test_grid_only() {
   assertAction(Action::on(), rr2.evaluate(cfg, state(true, 10), false, 0));
 }
 
+// En apagón: se enciende 30 s después de irse la red y se apaga 10 min después de que vuelva.
+void test_on_outage_turns_off_minutes_after_grid_returns() {
+  RelayConfig cfg = templates::onOutage("Emergencia", 10 * 60);
+  RelayRules rr;
+  uint32_t t = 0;
+  assertAction(Action::off(), rr.evaluate(cfg, state(true, 80), false, t));  // arranca con red: apagado
+  t += 10 * S;
+  assertAction(Action::off(), rr.evaluate(cfg, state(false, 80), false, t));  // parpadeo: aún no
+  t += 30 * S;
+  Decision d = rr.evaluate(cfg, state(false, 80), false, t);
+  assertAction(Action::on(), d);
+  t += 2 * H;
+  rr.evaluate(cfg, state(false, 60), true, t);
+  t += S;  // vuelve la red: sigue encendido y dice cuándo se apaga
+  assertAction(Action::on(), rr.evaluate(cfg, state(true, 60), true, t));
+  int8_t rule;
+  uint32_t inS;
+  t += 4 * MIN;
+  assertAction(Action::on(), rr.evaluate(cfg, state(true, 60), true, t));
+  TEST_ASSERT_TRUE(rr.nextChange(cfg, d.rule, t, rule, inS));
+  TEST_ASSERT_EQUAL(cfg.nRules, rule);  // la acción por defecto (apagado)
+  TEST_ASSERT_EQUAL_UINT32(6 * 60, inS);
+  t += 6 * MIN;
+  assertAction(Action::off(), rr.evaluate(cfg, state(true, 60), true, t));
+  TEST_ASSERT_FALSE(rr.nextChange(cfg, -1, t, rule, inS));
+}
+
+void test_on_outage_stays_on_if_grid_drops_again() {
+  RelayConfig cfg = templates::onOutage("Emergencia", 10 * 60);
+  RelayRules rr;
+  uint32_t t = 0;
+  assertAction(Action::on(), rr.evaluate(cfg, state(false, 80), false, t));  // arranca sin red: encendido ya
+  t += 5 * MIN;
+  rr.evaluate(cfg, state(true, 80), true, t);  // vuelve 5 min...
+  t += 5 * MIN;
+  assertAction(Action::on(), rr.evaluate(cfg, state(false, 80), true, t));  // ...y se va otra vez
+  t += 9 * MIN;
+  assertAction(Action::on(), rr.evaluate(cfg, state(false, 80), true, t));
+}
+
 void test_first_matching_rule_wins_and_default_applies() {
   RelayConfig cfg;
   cfg.defaultAction = Action::onFor(600);
@@ -243,5 +283,7 @@ int main(int, char**) {
   RUN_TEST(test_battery_cut_rations_until_empty);
   RUN_TEST(test_night_schedule_keeps_on_above_soc);
   RUN_TEST(test_schedule_off_mode);
+  RUN_TEST(test_on_outage_turns_off_minutes_after_grid_returns);
+  RUN_TEST(test_on_outage_stays_on_if_grid_drops_again);
   return UNITY_END();
 }

@@ -8,7 +8,7 @@ struct NetSettings {
   char ssid[33] = "";
   char wifiPass[64] = "";
   char tgToken[64] = "";
-  char tgChats[96] = "";   // ids separados por comas
+  char tgChats[96] = "";   // ids separados por comas, cada uno con su rol: "123:admin, 456:ver" (TelegramUi)
   char relayPass[33] = "";
 };
 

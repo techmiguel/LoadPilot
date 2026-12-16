@@ -1,0 +1,7 @@
+﻿protocolo;9600 bd 8N1, esclavo 255, fc 0x03;;;
+identidad;serie leído 'SR-2507290046-301680';pegatina 'SR-2507290046-301680-B01';versiones 8.20 / 1.06 / 3.00 / 3.05;
+prueba;coincide;pantalla;leído;qué se hizo
+Reposo;sí;bat 55v 99% red 120v carga 2434;"SOC batería %=99; Tensión batería V=54; Corriente batería A=0; Código de fallo=0; Estado máquina=inicialización; Tensión red V=120.8; Frecuencia red Hz=59.24; Tensión salida V=120.3; Frecuencia salida Hz=59.24; Carga W (¿o VA?)=2434";Deja el inversor como está.
+Carga conocida;;;"Tensión batería V=54; Corriente batería A=0; Estado máquina=inicialización; Carga W (¿o VA?)=2392; Potencia carga VA=2498; Carga % (¿o FP x0.01?)=51";Enciende una carga conocida (hervidor, secador) y apunta sus W nominales.
+Sol (si hay);sí;;"Corriente batería A=0; Tensión FV V=364.4; Corriente FV A=5.8; Potencia FV W=2124; Estado de carga=tensión constante";Nada: solo si hay paneles y sol. Escribe 'saltar' si no.
+Corte de red (SOLO con permiso del cliente);saltada;;;

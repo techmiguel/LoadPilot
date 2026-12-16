@@ -10,4 +10,5 @@
 #define LP_OTA_PASS ""         // clave de actualización OTA (vacía = OTA desactivada)
 #define LP_TG_TOKEN ""          // token del bot (@BotFather); vacío = Telegram desactivado
 #define LP_TG_CHATS ""          // ids de chat autorizados separados por comas, p. ej. "123456789"
+#define LP_TG_TOKEN_S3 ""       // bot del maestro ESP32-S3: otro distinto (dos maestros con el mismo bot se quitan los mensajes)
 #define LP_ADMIN_PASS ""        // contraseña de la web del maestro (usuario admin); vacía = solo lectura

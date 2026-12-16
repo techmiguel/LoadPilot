@@ -140,6 +140,20 @@ void test_manual_override_is_respected_then_expires() {
   TEST_ASSERT_EQUAL(int(ActionType::Off), int(link.running[0].type));  // el maestro retoma
 }
 
+void test_relay_reboot_is_not_manual_and_intention_is_resent() {
+  SimRelay link;
+  Reconciler rec;
+  Action a[1] = {Action::on()};
+  rec.tick(link, 1, a, 0);
+  TEST_ASSERT_EQUAL_UINT32(1, link.applyCount[0]);
+  link.running[0] = Action::off();  // corte de luz en el relé: arranca apagado
+  link.rebooted[0] = true;
+  rec.tick(link, 1, a, 31 * S);
+  TEST_ASSERT_FALSE(rec.isManual(0));
+  TEST_ASSERT_EQUAL_UINT32(2, link.applyCount[0]);  // reenviado en el mismo paso
+  TEST_ASSERT_EQUAL(int(ActionType::On), int(link.running[0].type));
+}
+
 void test_expired_on_for_is_not_manual() {
   SimRelay link;
   Reconciler rec;
@@ -212,6 +226,34 @@ void test_grid_return_beats_forced_off() {
   TEST_ASSERT_FALSE(ctl.isForced(0));
   TEST_ASSERT_EQUAL(int(ActionType::On), int(link.running[0].type));
   TEST_ASSERT_EQUAL(1, ctl.grid());
+}
+
+// Sin datos del inversor (ADR 0006) las reglas no tocan nada, pero Encender/Apagar a mano sí llega al relé,
+// respetando el tiempo mínimo apagado (protección del motor). Visto en placa: "Encender" no hacía nada.
+void test_frozen_passes_manual_orders_only() {
+  SimRelay link;
+  RelayConfig cfg[1] = {fixed(Action::off())};
+  cfg[0].minOffS = 120;
+  Controller ctl(link);
+  ctl.setRelays(cfg, 1);
+  uint32_t t = 0;
+  for (; t <= 1 * MIN; t += 5 * S) ctl.tickFrozen(t);  // sin datos: lo que ejecuta el relé se queda
+  TEST_ASSERT_EQUAL(int(ActionType::Off), int(link.running[0].type));
+  ctl.force(0, Action::on(), 2 * 3600, t);
+  for (uint32_t end = t + 10 * S; t <= end; t += 5 * S) ctl.tickFrozen(t);
+  TEST_ASSERT_EQUAL(int(ActionType::On), int(link.running[0].type));  // adoptado hace "24 días": sin espera
+  ctl.force(0, Action::off(), 2 * 3600, t);
+  for (uint32_t end = t + 10 * S; t <= end; t += 5 * S) ctl.tickFrozen(t);
+  TEST_ASSERT_EQUAL(int(ActionType::Off), int(link.running[0].type));
+  ctl.force(0, Action::on(), 2 * 3600, t);
+  for (uint32_t end = t + 60 * S; t <= end; t += 5 * S) ctl.tickFrozen(t);
+  TEST_ASSERT_EQUAL(int(ActionType::Off), int(link.running[0].type));  // aún dentro de los 120 s apagado
+  TEST_ASSERT_EQUAL(int(Reason::MinOffTime), int(ctl.command(0).reason));
+  for (uint32_t end = t + 90 * S; t <= end; t += 5 * S) ctl.tickFrozen(t);
+  TEST_ASSERT_EQUAL(int(ActionType::On), int(link.running[0].type));
+  ctl.force(0, Action::on(), 0, t);  // se libera: sin datos, el relé sigue como está
+  for (uint32_t end = t + 1 * MIN; t <= end; t += 5 * S) ctl.tickFrozen(t);
+  TEST_ASSERT_EQUAL(int(ActionType::On), int(link.running[0].type));
 }
 
 void test_grid_return_beats_manual_change() {
@@ -342,6 +384,89 @@ void test_phase_reported_by_relay_wins() {
   TEST_ASSERT_EQUAL_UINT32(490, left);
 }
 
+// ---------- Reinicio del maestro ----------
+
+// Rutina 60/180 que lleva 100 min apagada: tras reiniciar el maestro, sigue por el minuto 100 (no se reenvía).
+void test_master_restart_keeps_cycle_phase() {
+  struct Reporting : SimRelay {
+    bool status(uint8_t i, RelayStatus& out) override {
+      if (!SimRelay::status(i, out)) return false;
+      out.on = false;
+      out.leftS = 80 * 60;  // 180 - 100 min
+      return true;
+    }
+  } link;
+  link.running[0] = NORMAL;
+  RelayConfig cfg[2] = {fixed(NORMAL), fixed(NORMAL)};
+  link.running[1] = NORMAL;
+  Controller ctl(link);  // escalonado de 10 s: no debe apagar el segundo
+  ctl.setRelays(cfg, 2);
+  for (uint32_t t = 0; t <= 2 * MIN; t += 5 * S) ctl.tick(soc(80), t);
+  TEST_ASSERT_EQUAL_UINT32(0, link.applyCount[0]);
+  TEST_ASSERT_EQUAL_UINT32(0, link.applyCount[1]);
+  bool on;
+  uint32_t left;
+  TEST_ASSERT_TRUE(ctl.reconciler().phase(0, 2 * MIN, on, left));
+  TEST_ASSERT_FALSE(on);
+  TEST_ASSERT_EQUAL_UINT32(80 * 60, left);  // lo último que dijo el relé (consulta a los 2 min)
+}
+
+// Sin oír al relé no se le ordena nada: en cuanto contesta, si ya hace lo que toca, se adopta.
+void test_master_restart_waits_for_relay_before_sending() {
+  SimRelay link;
+  link.online[0] = false;
+  link.running[0] = NORMAL;
+  RelayConfig cfg[1] = {fixed(NORMAL)};
+  Controller ctl(link);
+  ctl.setRelays(cfg, 1);
+  for (uint32_t t = 0; t <= MIN; t += 5 * S) ctl.tick(soc(80), t);
+  link.online[0] = true;
+  ctl.pollNow(0);  // se anuncia por ESP-NOW
+  ctl.tick(soc(80), MIN + 5 * S);
+  TEST_ASSERT_EQUAL_UINT32(0, link.applyCount[0]);
+  cfg[0].defaultAction = Action::on();  // y si toca otra cosa, se envía
+  ctl.tick(soc(80), MIN + 10 * S);
+  TEST_ASSERT_EQUAL_UINT32(1, link.applyCount[0]);
+}
+
+// "Solo en corte de red", 10 min tras volver: el maestro se reinicia con la red ya de vuelta y el relé encendido.
+// Sigue encendido su espera de salida, no se apaga en el acto.
+void test_master_restart_keeps_outage_rule() {
+  SimRelay link;
+  link.running[0] = Action::on();
+  RelayConfig cfg[1] = {templates::onOutage("Luces", 600)};
+  SafetyConfig sc;
+  sc.staggerS = 0;
+  Controller ctl(link, sc);
+  ctl.setRelays(cfg, 1);
+  uint32_t t = 0;
+  for (; t <= 5 * MIN; t += 5 * S) ctl.tick(gridState(true), t);
+  TEST_ASSERT_EQUAL(int(ActionType::On), int(link.running[0].type));
+  for (; t <= 11 * MIN; t += 5 * S) ctl.tick(gridState(true), t);
+  TEST_ASSERT_EQUAL(int(ActionType::Off), int(link.running[0].type));
+}
+
+// Lo forzado a mano se guarda y se recupera tras reiniciar (la app lo pasa por la memoria RTC).
+void test_held_state_survives_restart() {
+  SimRelay link;
+  RelayConfig cfg[2] = {fixed(Action::off()), fixed(Action::off())};
+  Controller a(link);
+  a.setRelays(cfg, 2);
+  a.force(0, Action::on(), 7200, 0);
+  a.setAuto(1, false, 0);
+  Controller::Held h0 = a.held(0, 100 * MIN), h1 = a.held(1, 0);
+  TEST_ASSERT_EQUAL_UINT8(1, h0.mode);
+  TEST_ASSERT_EQUAL_UINT8(2, h1.mode);
+  Controller b(link);
+  b.setRelays(cfg, 2);
+  b.restore(0, h0, 0);
+  b.restore(1, h1, 0);
+  TEST_ASSERT_TRUE(b.forcedOn(0));
+  TEST_ASSERT_UINT32_WITHIN(2, 7200 - 100 * 60, b.forcedLeftS(0, 0));
+  TEST_ASSERT_FALSE(b.isAuto(1));
+  TEST_ASSERT_TRUE(b.isAuto(0));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_advance_phase);
@@ -355,11 +480,17 @@ int main(int, char**) {
   RUN_TEST(test_retries_with_backoff_when_offline);
   RUN_TEST(test_manual_override_is_respected_then_expires);
   RUN_TEST(test_expired_on_for_is_not_manual);
+  RUN_TEST(test_relay_reboot_is_not_manual_and_intention_is_resent);
   RUN_TEST(test_scenario_night_outage);
   RUN_TEST(test_grid_return_beats_forced_off);
   RUN_TEST(test_grid_return_beats_manual_change);
   RUN_TEST(test_grid_detected_by_inverter_flag_when_voltage_reads_zero);
   RUN_TEST(test_flag_alone_ignored_while_battery_discharges);
   RUN_TEST(test_short_grid_flicker_keeps_overrides);
+  RUN_TEST(test_master_restart_keeps_cycle_phase);
+  RUN_TEST(test_master_restart_waits_for_relay_before_sending);
+  RUN_TEST(test_master_restart_keeps_outage_rule);
+  RUN_TEST(test_held_state_survives_restart);
+  RUN_TEST(test_frozen_passes_manual_orders_only);
   return UNITY_END();
 }

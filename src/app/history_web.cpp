@@ -4,7 +4,9 @@
 
 #include <memory>
 
+#include "Board.h"
 #include "ConfigCodec.h"
+#include "DaySummary.h"
 #include "LittleFsBlockFile.h"
 #include "WebApi.h"
 #include <ArduinoJson.h>
@@ -95,6 +97,53 @@ void historyEvent(EventType type, uint8_t relay, const Command* cmd, uint16_t va
   telegramNotify(e);
 }
 
+// ---------------------------------------------------------------- Telegram (ADR 0021)
+
+// CSV en `out`, como los de la web: kind 1 = muestras de las últimas 24 h, 7 = todas (7 días), 0 = eventos.
+void historyCsv(Print& out, uint8_t kind) {
+  historyFlush();
+  RecordRing& ring = kind ? samples : events;
+  uint32_t count = ring.count(), last = kind == 1 ? 1440 : count;
+  uint32_t from = last < count ? count - last : 0;
+  char buf[192];
+  size_t n = kind ? sampleCsvHeader(buf, sizeof buf) : eventCsvHeader(buf, sizeof buf);
+  out.write(reinterpret_cast<const uint8_t*>(buf), n);
+  for (uint32_t i = from; i < count; i++) {
+    if (kind) {
+      Sample s;
+      if (!ring.read(i, &s)) break;
+      n = sampleCsv(s, buf, sizeof buf);
+    } else {
+      Event e;
+      if (!ring.read(i, &e)) break;
+      n = eventCsv(e, buf, sizeof buf);
+    }
+    out.write(reinterpret_cast<const uint8_t*>(buf), n);
+    if ((i & 31) == 0) yield();
+  }
+}
+
+// Resumen de las últimas 24 h. false si aún no hay hora real.
+bool historyDay(DaySummary& d, uint8_t& firstLocalHour) {
+  bool wall;
+  uint32_t now = recordTime(&wall);
+  if (!wall) return false;
+  historyFlush();
+  d.begin(now);
+  time_t first = time_t(d.from);
+  struct tm t;
+  localtime_r(&first, &t);
+  firstLocalHour = uint8_t(t.tm_hour);
+  uint32_t count = samples.count(), from = count > 1440 ? count - 1440 : 0;
+  Sample s;
+  for (uint32_t i = from; i < count; i++) {
+    if (!samples.read(i, &s)) break;
+    d.add(s);
+    if ((i & 31) == 0) yield();
+  }
+  return true;
+}
+
 // ---------------------------------------------------------------- web
 
 namespace {
@@ -141,6 +190,9 @@ void buildStatusView(StatusView& v) {
   v.reads = statReads;
   v.fails = statFails;
   v.freeHeap = ESP.getFreeHeap();
+  static String info;  // vive mientras se codifica la respuesta
+  info = inverterInfo();
+  v.inverterInfo = info.c_str();
   v.nRelays = ctl ? ctl->size() : 0;
   for (uint8_t i = 0; i < v.nRelays; i++) {
     v.relays[i].name = relayCfg[i].name;
@@ -153,9 +205,16 @@ void buildStatusView(StatusView& v) {
     rv.phaseKnown = ctl->reconciler().phase(i, now, rv.phaseOn, rv.phaseLeftS);
     if (!ctl->nextChange(i, now, rv.nextRule, rv.nextAction, rv.nextInS)) rv.nextRule = -1;
     rv.forcedLeftS = ctl->forcedLeftS(i, now);
+    rv.forcedOn = ctl->forcedOn(i);
+    rv.autoMode = ctl->isAuto(i);
     rv.manualLeftS = ctl->reconciler().manualLeftS(i, now);
+    if (rv.cmd.reason == Reason::MinOffTime || rv.cmd.reason == Reason::MinOnTime)
+      rv.holdLeftS = ctl->safety().lockLeftS(i, relayCfg[i], now);
     if (rv.cmd.rule >= 0 && rv.cmd.rule < relayCfg[i].nRules) rv.step = relayCfg[i].rules[rv.cmd.rule].step;
+    if (router && router->link(i) != RelayRouter::Link::None) rv.link = RelayRouter::toString(router->link(i));
+    if (espnow.known(i)) rv.fw = espnow.peer(i).fw;
   }
+  v.espnowBadKey = espnow.lastInvalidMs() && millis() - espnow.lastInvalidMs() < 10 * 60000UL;
 }
 
 namespace {
@@ -167,7 +226,7 @@ void handleStatus() {
   std::unique_ptr<char[]> buf(new char[1536]);
   size_t n = buf ? encodeStatus(v, buf.get(), 1536) : 0;
   web.sendHeader("Cache-Control", "no-store");
-  if (n) web.send(200, "application/json", buf.get(), n);
+  if (n) web.send_P(200, "application/json", buf.get(), n);
   else web.send(500, "text/plain", "estado demasiado grande");
 }
 
@@ -243,7 +302,7 @@ void handleConfig() {
   if (!guard()) return;
   std::unique_ptr<char[]> buf(new char[2048]);
   size_t n = buf ? encodeConfig(cfg, buf.get(), 2048) : 0;
-  if (n) web.send(200, "application/json", buf.get(), n);
+  if (n) web.send_P(200, "application/json", buf.get(), n);
   else web.send(500, "text/plain", "configuracion demasiado grande");
 }
 
@@ -259,6 +318,7 @@ void handleConfigSet() {
   if (!persist::write(CONFIG_PATH, body)) return reply(500, "no se pudo guardar");
   historyEvent(EventType::ConfigChange);
   historyFlush();
+  if (web.arg("restart") == "0") return reply(200, "guardada; se aplica en el próximo reinicio");  // «Guardar todo»
   restartAtMs = millis() + 1500;
   reply(200, "guardada; el maestro se reinicia para aplicarla");
 }
@@ -269,7 +329,7 @@ void handleNet() {
   char buf[256];
   String ap = WiFi.getMode() & WIFI_AP ? WiFi.softAPSSID() : String();
   size_t n = encodeNetPublic(net, ap.c_str(), buf, sizeof buf);
-  if (n) web.send(200, "application/json", buf, n);
+  if (n) web.send_P(200, "application/json", buf, n);
   else web.send(500, "text/plain", "ajustes demasiado grandes");
 }
 
@@ -285,6 +345,7 @@ void handleNetSet() {
   if (!n || !persist::write(NET_PATH, String(buf))) return reply(500, "no se pudo guardar");
   historyEvent(EventType::ConfigChange);
   historyFlush();
+  if (web.arg("restart") == "0") return reply(200, "guardado; se aplica en el próximo reinicio");  // «Guardar todo»
   restartAtMs = millis() + 1500;
   reply(200, "guardado; el maestro se reinicia para conectarse");
 }
@@ -307,6 +368,32 @@ void handleForce() {
   ctl->force(relay, action[1] == 'n' ? Action::on() : Action::off(), minutes * 60, millis());
   historyEvent(EventType::ConfigChange, relay);
   reply(200, cfg.dryRun ? "forzado (modo observacion: no se ordena al rele)" : "forzado");
+}
+
+// GET /api/nearby: relés que se oyen cerca y aún no están en la configuración, para añadirlos con un toque. Cada
+// consulta (la web pregunta cada pocos segundos mientras busca) lanza un "¿quién está?" para no esperar a su anuncio.
+// lock: "shared" misma contraseña · "open" sin contraseña (de fábrica) · "other" otra contraseña (no se puede usar).
+void handleNearby() {
+  if (!guard()) return;
+  static uint32_t lastScanMs = 0;
+  if (!lastScanMs || millis() - lastScanMs > 4000) {
+    lastScanMs = millis() | 1;
+    espnow.scan();
+  }
+  static const char* const LOCKS[] = {"shared", "open", "other"};
+  JsonDocument doc;
+  JsonArray a = doc.to<JsonArray>();
+  for (uint8_t k = 0; const EspNowMaster::Found* f = espnow.found(k); k++) {
+    JsonObject o = a.add<JsonObject>();
+    o["host"] = f->host;
+    o["name"] = f->name;
+    o["fw"] = f->fw;
+    o["lock"] = LOCKS[uint8_t(f->lock)];
+  }
+  String out;
+  serializeJson(doc, out);
+  web.sendHeader("Cache-Control", "no-store");
+  web.send(200, "application/json", out);
 }
 
 // POST /api/time {"epoch":...}: hora del navegador, solo si no hay hora por NTP (ADR 0010).
@@ -346,6 +433,7 @@ void handleUploadChunk() {
   } else if (!webFw) {
     return;
   } else if (u.status == UPLOAD_FILE_WRITE) {
+    fwtrace::mark(fwtrace::WebUpload, webFw->written() + u.currentSize);
     webFw->write(u.buf, u.currentSize);
   } else if (u.status == UPLOAD_FILE_END) {
     webFw->finish(true);
@@ -386,6 +474,7 @@ void webRoutesBegin() {
   web.on("/api/net", HTTP_GET, handleNet);
   web.on("/api/net", HTTP_POST, handleNetSet);
   web.on("/api/force", HTTP_POST, handleForce);
+  web.on("/api/nearby", HTTP_GET, handleNearby);
   web.on("/api/time", HTTP_POST, handleTime);
   web.on("/api/login", HTTP_POST, handleLogin);
   web.on("/api/history", [] {
@@ -399,6 +488,11 @@ void webRoutesBegin() {
     web.sendHeader("Location", "/#update");
     web.send(302, "text/plain", "");
   });
+#if defined(ARDUINO_ARCH_ESP8266)
   web.collectHeaders("Cookie");  // para la sesión
+#else
+  static const char* keys[] = {"Cookie"};
+  web.collectHeaders(keys, 1);  // para la sesión
+#endif
   web.begin();
 }
