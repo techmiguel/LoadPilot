@@ -2,7 +2,7 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones [SemVer](https://semver.org/lang/es/).
 
-## [Sin publicar] · 0.5.0 (rama esp32s3-spi)
+## [Sin publicar] · 0.5.0 (maestro ESP32-S3)
 ### Añadido
 - **Maestro ESP32-S3 para el inversor SPI-10K-UP del cliente** (ADR 0023): lee el inversor por su USB (el ESP32-S3
   hace de host USB del CH340 que lleva dentro), Modbus SRNE a 9600 bd. Misma web, relés por ESP-NOW y Telegram que
@@ -147,7 +147,9 @@ Requiere SmartRele 1.4.0 para ESP-NOW (los relés anteriores siguen funcionando 
 - El `.bin` recibido por Telegram se guarda en LittleFS y se comprueba antes de ofrecerlo; el bot dice qué es.
 - Textos de Telegram en flash: la RAM del D1 Mini no se llena con ellos.
 
-## 0.2.7 · no publicada aparte (va en 0.3.0)
+## 0.2.7 · 02/12/2026
+Publicada como release en GitHub (etiqueta `v0.2.7`); los mismos cambios van también en 0.3.0.
+
 ### Añadido
 - Racionamiento: **corte sin red** (p. ej. 20 %: se apaga hasta que vuelva la red) y **horario sin red** (p. ej. de
   19:00 a 07:00 encendido mientras el SOC no baje del 30 %, o apagado en una franja). La pantalla principal dice
