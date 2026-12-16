@@ -14,13 +14,12 @@ class LogBuffer : public Print {
     if (head_ == 0) full_ = true;
     return 1;
   }
-  String text() const {  // del más antiguo al más reciente
-    String s;
-    s.reserve(N);
-    if (full_)
-      for (size_t i = head_; i < N; i++) s += buf_[i];
-    for (size_t i = 0; i < head_; i++) s += buf_[i];
-    return s;
+  size_t size() const { return full_ ? N : head_; }
+  // Del más antiguo al más reciente, en uno o dos trozos del propio búfer (sin copiarlo: en el D1 Mini 1 KB cuenta).
+  template <class F>
+  void parts(F f) const {
+    if (full_) f(buf_ + head_, N - head_);
+    if (head_) f(buf_, head_);
   }
 
  private:
