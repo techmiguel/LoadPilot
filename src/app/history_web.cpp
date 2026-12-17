@@ -62,14 +62,14 @@ uint32_t recordTime(bool* hasWallTime) {
 
 void historyBegin() {
   ready = samples.open() && events.open();
-  LOG.printf("# historial: %s (%u muestras, %u eventos)\n", ready ? "OK" : "NO DISPONIBLE", samples.count(),
+  LOG.printf_P(PSTR("# historial: %s (%u muestras, %u eventos)\n"), ready ? "OK" : "NO DISPONIBLE", samples.count(),
              events.count());
 }
 
 void historyFlush() {
   if (!ready) return;
-  if (nPendS && !samples.append(pendS, nPendS)) LOG.println("# historial: fallo al guardar muestras");
-  if (nPendE && !events.append(pendE, nPendE)) LOG.println("# historial: fallo al guardar eventos");
+  if (nPendS && !samples.append(pendS, nPendS)) LOG.println(F("# historial: fallo al guardar muestras"));
+  if (nPendE && !events.append(pendE, nPendE)) LOG.println(F("# historial: fallo al guardar eventos"));
   nPendS = nPendE = 0;
   lastFlushMs = millis();
 }
@@ -227,7 +227,7 @@ void handleStatus() {
   size_t n = buf ? encodeStatus(v, buf.get(), 1536) : 0;
   web.sendHeader("Cache-Control", "no-store");
   if (n) web.send_P(200, "application/json", buf.get(), n);
-  else web.send(500, "text/plain", "estado demasiado grande");
+  else web.send_P(500, PSTR("text/plain"), PSTR("estado demasiado grande"));
 }
 
 // Acceso por sesión: la contraseña (LP_ADMIN_PASS) se envía una vez a POST /api/login y el maestro responde con
@@ -256,7 +256,7 @@ bool hasSession() {
   return false;
 }
 
-void deny() { web.send(401, "application/json", "{\"ok\":false,\"login\":true,\"msg\":\"inicia sesion\"}"); }
+void deny() { web.send_P(401, PSTR("application/json"), PSTR("{\"ok\":false,\"login\":true,\"msg\":\"inicia sesion\"}")); }
 
 // Lecturas: con sesión (o libres si no hay contraseña configurada).
 bool guard() {
@@ -268,15 +268,15 @@ bool guard() {
 // Escrituras: siempre con sesión; sin contraseña configurada, la web es solo de lectura.
 bool authorized() {
   if (LP_ADMIN_PASS[0] && hasSession()) return true;
-  if (!LP_ADMIN_PASS[0]) web.send(403, "application/json", "{\"ok\":false,\"msg\":\"web de solo lectura (sin LP_ADMIN_PASS)\"}");
+  if (!LP_ADMIN_PASS[0]) web.send_P(403, PSTR("application/json"), PSTR("{\"ok\":false,\"msg\":\"web de solo lectura (sin LP_ADMIN_PASS)\"}"));
   else deny();
   return false;
 }
 
 void handleLogin() {
-  if (!LP_ADMIN_PASS[0]) return web.send(403, "application/json", "{\"ok\":false,\"msg\":\"sin contraseña configurada\"}");
+  if (!LP_ADMIN_PASS[0]) return web.send_P(403, PSTR("application/json"), PSTR("{\"ok\":false,\"msg\":\"sin contraseña configurada\"}"));
   if (int32_t(millis() - lockedUntilMs) < 0)
-    return web.send(429, "application/json", "{\"ok\":false,\"msg\":\"demasiados intentos: espera un minuto\"}");
+    return web.send_P(429, PSTR("application/json"), PSTR("{\"ok\":false,\"msg\":\"demasiados intentos: espera un minuto\"}"));
   JsonDocument doc;
   const char* pass = deserializeJson(doc, web.arg("plain")) ? "" : (doc["pass"] | "");
   if (strcmp(pass, LP_ADMIN_PASS) != 0) {
@@ -284,14 +284,14 @@ void handleLogin() {
       failedLogins = 0;
       lockedUntilMs = millis() + 60000;
     }
-    return web.send(401, "application/json", "{\"ok\":false,\"login\":true,\"msg\":\"contraseña incorrecta\"}");
+    return web.send_P(401, PSTR("application/json"), PSTR("{\"ok\":false,\"login\":true,\"msg\":\"contraseña incorrecta\"}"));
   }
   failedLogins = 0;
   String tok = newToken();
   sessions[nextSession] = tok;  // como mucho 4 sesiones; la más antigua se descarta
   nextSession = (nextSession + 1) % MAX_SESSIONS;
-  web.sendHeader("Set-Cookie", "lp=" + tok + "; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000");
-  web.send(200, "application/json", "{\"ok\":true,\"msg\":\"sesion iniciada\"}");
+  web.sendHeader("Set-Cookie", "lp=" + tok + F("; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000"));
+  web.send_P(200, PSTR("application/json"), PSTR("{\"ok\":true,\"msg\":\"sesion iniciada\"}"));
 }
 
 void reply(int code, const String& msg) {
@@ -303,7 +303,7 @@ void handleConfig() {
   std::unique_ptr<char[]> buf(new char[2048]);
   size_t n = buf ? encodeConfig(cfg, buf.get(), 2048) : 0;
   if (n) web.send_P(200, "application/json", buf.get(), n);
-  else web.send(500, "text/plain", "configuracion demasiado grande");
+  else web.send_P(500, PSTR("text/plain"), PSTR("configuracion demasiado grande"));
 }
 
 // POST /api/config: se valida entera (ConfigCodec) en objetos aparte; si es válida se guarda y el maestro se
@@ -313,14 +313,14 @@ void handleConfigSet() {
   const String& body = web.arg("plain");
   std::unique_ptr<AppConfig> tmp(new AppConfig());
   std::unique_ptr<RelayConfig[]> built(new RelayConfig[MAX_RELAYS]);
-  if (!tmp || !built) return reply(500, "sin memoria");
-  if (const char* err = decodeConfig(body.c_str(), body.length(), *tmp, built.get())) return reply(400, err);
-  if (!persist::write(CONFIG_PATH, body)) return reply(500, "no se pudo guardar");
+  if (!tmp || !built) return reply(500, F("sin memoria"));
+  if (const char* err = decodeConfig(body.c_str(), body.length(), *tmp, built.get())) return reply(400, FPSTR(err));
+  if (!persist::write(CONFIG_PATH, body)) return reply(500, F("no se pudo guardar"));
   historyEvent(EventType::ConfigChange);
   historyFlush();
-  if (web.arg("restart") == "0") return reply(200, "guardada; se aplica en el próximo reinicio");  // «Guardar todo»
+  if (web.arg("restart") == "0") return reply(200, F("guardada; se aplica en el próximo reinicio"));  // «Guardar todo»
   restartAtMs = millis() + 1500;
-  reply(200, "guardada; el maestro se reinicia para aplicarla");
+  reply(200, F("guardada; el maestro se reinicia para aplicarla"));
 }
 
 // GET /api/net: ajustes de conexión sin los secretos (solo si están puestos).
@@ -330,7 +330,7 @@ void handleNet() {
   String ap = WiFi.getMode() & WIFI_AP ? WiFi.softAPSSID() : String();
   size_t n = encodeNetPublic(net, ap.c_str(), buf, sizeof buf);
   if (n) web.send_P(200, "application/json", buf, n);
-  else web.send(500, "text/plain", "ajustes demasiado grandes");
+  else web.send_P(500, PSTR("text/plain"), PSTR("ajustes demasiado grandes"));
 }
 
 // POST /api/net {"ssid":…, "wifiPass":…, …}: solo los campos que cambian; se valida, se guarda y el maestro se
@@ -339,35 +339,35 @@ void handleNetSet() {
   if (!authorized()) return;
   const String& body = web.arg("plain");
   NetSettings tmp = net;
-  if (const char* err = applyNetJson(body.c_str(), body.length(), tmp)) return reply(400, err);
+  if (const char* err = applyNetJson(body.c_str(), body.length(), tmp)) return reply(400, FPSTR(err));
   char buf[320];
   size_t n = encodeNetFile(tmp, buf, sizeof buf);
-  if (!n || !persist::write(NET_PATH, String(buf))) return reply(500, "no se pudo guardar");
+  if (!n || !persist::write(NET_PATH, String(buf))) return reply(500, F("no se pudo guardar"));
   historyEvent(EventType::ConfigChange);
   historyFlush();
-  if (web.arg("restart") == "0") return reply(200, "guardado; se aplica en el próximo reinicio");  // «Guardar todo»
+  if (web.arg("restart") == "0") return reply(200, F("guardado; se aplica en el próximo reinicio"));  // «Guardar todo»
   restartAtMs = millis() + 1500;
-  reply(200, "guardado; el maestro se reinicia para conectarse");
+  reply(200, F("guardado; el maestro se reinicia para conectarse"));
 }
 
 // POST /api/force {"relay":0,"action":"on|off|release","minutes":120}
 void handleForce() {
   if (!authorized()) return;
   JsonDocument doc;
-  if (deserializeJson(doc, web.arg("plain"))) return reply(400, "JSON no valido");
+  if (deserializeJson(doc, web.arg("plain"))) return reply(400, F("JSON no valido"));
   int relay = doc["relay"] | -1;
   const char* action = doc["action"] | "";
   uint32_t minutes = doc["minutes"] | 120UL;
-  if (!ctl || relay < 0 || relay >= ctl->size()) return reply(400, "rele no valido");
+  if (!ctl || relay < 0 || relay >= ctl->size()) return reply(400, F("rele no valido"));
   if (!strcmp(action, "release")) {
     ctl->force(relay, Action::off(), 0, millis());
-    return reply(200, "vuelve a sus reglas");
+    return reply(200, F("vuelve a sus reglas"));
   }
-  if (strcmp(action, "on") && strcmp(action, "off")) return reply(400, "accion: on, off o release");
-  if (minutes < 1 || minutes > 24 * 60) return reply(400, "minutos entre 1 y 1440");
+  if (strcmp(action, "on") && strcmp(action, "off")) return reply(400, F("accion: on, off o release"));
+  if (minutes < 1 || minutes > 24 * 60) return reply(400, F("minutos entre 1 y 1440"));
   ctl->force(relay, action[1] == 'n' ? Action::on() : Action::off(), minutes * 60, millis());
   historyEvent(EventType::ConfigChange, relay);
-  reply(200, cfg.dryRun ? "forzado (modo observacion: no se ordena al rele)" : "forzado");
+  reply(200, cfg.dryRun ? F("forzado (modo observacion: no se ordena al rele)") : F("forzado"));
 }
 
 // GET /api/nearby: relés que se oyen cerca y aún no están en la configuración, para añadirlos con un toque. Cada
@@ -401,13 +401,13 @@ void handleTime() {
   if (!authorized()) return;
   bool wall;
   recordTime(&wall);
-  if (wall) return reply(200, "ya hay hora por internet");
+  if (wall) return reply(200, F("ya hay hora por internet"));
   JsonDocument doc;
   uint32_t epoch = deserializeJson(doc, web.arg("plain")) ? 0 : (doc["epoch"] | 0UL);
-  if (epoch < 1700000000UL) return reply(400, "hora no valida");
+  if (epoch < 1700000000UL) return reply(400, F("hora no valida"));
   timeval tv{time_t(epoch), 0};
   settimeofday(&tv, nullptr);
-  reply(200, "hora ajustada desde el navegador");
+  reply(200, F("hora ajustada desde el navegador"));
 }
 
 }  // namespace
@@ -429,7 +429,7 @@ void handleUploadChunk() {
     // que van llegando) se quedaba sin memoria y se atascaba. Se suelta el TLS; Telegram se reconecta después.
     telegramDisconnect();
     webFw = new FwWriter();
-    LOG.printf("# OTA web: recibiendo %s · heap %u\n", u.filename.c_str(), ESP.getFreeHeap());
+    LOG.printf_P(PSTR("# OTA web: recibiendo %s · heap %u\n"), u.filename.c_str(), ESP.getFreeHeap());
   } else if (!webFw) {
     return;
   } else if (u.status == UPLOAD_FILE_WRITE) {
@@ -443,17 +443,17 @@ void handleUploadChunk() {
 }
 
 void handleUploadDone() {
-  if (!webFwAuth) return LP_ADMIN_PASS[0] ? deny() : reply(403, "web de solo lectura");
+  if (!webFwAuth) return LP_ADMIN_PASS[0] ? deny() : reply(403, F("web de solo lectura"));
   std::unique_ptr<FwWriter> fw(webFw);
   webFw = nullptr;
   if (!fw || fw->error()) {
-    const char* err = fw && fw->error() ? fw->error() : "no llegó ningún fichero";
-    LOG.printf("# OTA web fallida: %s\n", err);
-    return reply(400, String("No se instaló: ") + err + ". Sigue el firmware actual.");
+    const char* err = fw && fw->error() ? fw->error() : PSTR("no llegó ningún fichero");
+    LOG.printf_P(PSTR("# OTA web fallida: %s\n"), String(FPSTR(err)).c_str());
+    return reply(400, String(F("No se instaló: ")) + FPSTR(err) + F(". Sigue el firmware actual."));
   }
-  LOG.printf("# OTA web: %u bytes instalados, reiniciando\n", fw->written());
+  LOG.printf_P(PSTR("# OTA web: %u bytes instalados, reiniciando\n"), fw->written());
   restartAtMs = millis() + 2000;
-  reply(200, "Instalado. El maestro se reinicia");
+  reply(200, F("Instalado. El maestro se reinicia"));
 }
 
 void webRoutesBegin() {
@@ -488,7 +488,7 @@ void webRoutesBegin() {
   web.on("/update", HTTP_POST, handleUploadDone, handleUploadChunk);
   web.on("/update", HTTP_GET, [] {  // la página de actualización es una hoja de Ajustes
     web.sendHeader("Location", "/#update");
-    web.send(302, "text/plain", "");
+    web.send_P(302, PSTR("text/plain"), PSTR(""));
   });
 #if defined(ARDUINO_ARCH_ESP8266)
   web.collectHeaders("Cookie");  // para la sesión

@@ -66,10 +66,10 @@ String DigestAuth::header(const char* user, const char* pass, const char* method
 
 bool DigestAuth::selfTest() {
   DigestAuth d;
-  if (!d.parse("Digest realm=\"testrealm@host.com\", qop=\"auth,auth-int\", "
-               "nonce=\"dcd98b7102dd2f0e8b11d0f600bfb0c093\", opaque=\"5ccc069c403ebaf9f0171e9517f40e41\""))
+  if (!d.parse(F("Digest realm=\"testrealm@host.com\", qop=\"auth,auth-int\", "
+               "nonce=\"dcd98b7102dd2f0e8b11d0f600bfb0c093\", opaque=\"5ccc069c403ebaf9f0171e9517f40e41\"")))
     return false;
   String h = d.header("Mufasa", "Circle Of Life", "GET", "/dir/index.html", "0a4f113b");
-  return h.indexOf("response=\"6629fae49393a05397450978507c4ef1\"") >= 0 && h.indexOf("nc=00000001,") >= 0 &&
-         h.indexOf("opaque=\"5ccc069c403ebaf9f0171e9517f40e41\"") >= 0;
+  return h.indexOf(String(F("response=\"6629fae49393a05397450978507c4ef1\""))) >= 0 && h.indexOf(String(F("nc=00000001,"))) >= 0 &&
+         h.indexOf(String(F("opaque=\"5ccc069c403ebaf9f0171e9517f40e41\""))) >= 0;
 }

@@ -134,8 +134,8 @@ bool TelegramBot::ensureConnected() {
 bool TelegramBot::writeHead(const char* method, const String& fullPath, const char* type, size_t length) {
   String req;
   req.reserve(240);
-  req = String(method) + " " + fullPath + " HTTP/1.1\r\nHost: " + HOST + "\r\nConnection: keep-alive\r\n";
-  if (length) req += String("Content-Type: ") + type + "\r\nContent-Length: " + String(length) + "\r\n";
+  req = String(method) + " " + fullPath + F(" HTTP/1.1\r\nHost: ") + HOST + F("\r\nConnection: keep-alive\r\n");
+  if (length) req += String(F("Content-Type: ")) + type + F("\r\nContent-Length: ") + String(length) + "\r\n";
   req += "\r\n";
   return tls_->write(reinterpret_cast<const uint8_t*>(req.c_str()), req.length()) == req.length();
 }
@@ -290,7 +290,7 @@ bool TelegramBot::edit(long long chat, int32_t msgId, const String& text, const 
   String resp;
   String body;
   body.reserve(text.length() + (keyboard ? strlen(keyboard) : 0) + 80);
-  body = "{\"chat_id\":" + i64(chat) + ",\"message_id\":" + String(msgId) + ",\"text\":\"";
+  body = "{\"chat_id\":" + i64(chat) + F(",\"message_id\":") + String(msgId) + ",\"text\":\"";
   appendEscaped(body, text);
   body += '"';
   if (html) body += ",\"parse_mode\":\"HTML\"";
@@ -330,7 +330,7 @@ void TelegramBot::notify(const String& text, bool withPanel) {
 bool TelegramBot::deleteMessage(long long chat, int32_t msgId) {
   if (!msgId) return true;
   String resp;
-  String body = "{\"chat_id\":" + i64(chat) + ",\"message_id\":" + String(msgId) + "}";
+  String body = "{\"chat_id\":" + i64(chat) + F(",\"message_id\":") + String(msgId) + "}";
   int code = request("POST", "/deleteMessage", body, resp);
   return code == 200 || code == 400;  // 400: ya no existe o es de hace más de 48 h
 }
@@ -377,14 +377,14 @@ bool TelegramBot::sendDocument(long long chat, const char* fileName, const Strin
   Counter count;
   produce(count, ctx);  // tamaño exacto: el fichero se genera dos veces, pero nunca entero en memoria
   static const char B[] = "LoadPilotB0undary";
-  String head = String("--") + B + "\r\nContent-Disposition: form-data; name=\"chat_id\"\r\n\r\n" + i64(chat) +
-                "\r\n--" + B + "\r\nContent-Disposition: form-data; name=\"caption\"\r\n\r\n" + caption + "\r\n--" + B +
+  String head = String("--") + B + F("\r\nContent-Disposition: form-data; name=\"chat_id\"\r\n\r\n") + i64(chat) +
+                "\r\n--" + B + F("\r\nContent-Disposition: form-data; name=\"caption\"\r\n\r\n") + caption + "\r\n--" + B +
                 "\r\nContent-Disposition: form-data; name=\"document\"; filename=\"" + fileName +
                 "\"\r\nContent-Type: text/csv\r\n\r\n";
   String tail = String("\r\n--") + B + "--\r\n";
   if (!ensureConnected()) return false;
-  String type = String("multipart/form-data; boundary=") + B;
-  if (!writeHead("POST", String("/bot") + token_ + "/sendDocument", type.c_str(), head.length() + count.n + tail.length()) ||
+  String type = String(F("multipart/form-data; boundary=")) + B;
+  if (!writeHead("POST", String("/bot") + token_ + F("/sendDocument"), type.c_str(), head.length() + count.n + tail.length()) ||
       tls_->write(reinterpret_cast<const uint8_t*>(head.c_str()), head.length()) != head.length()) {
     tls_->stop();
     return false;
@@ -424,10 +424,11 @@ bool TelegramBot::send(const String& text, const char* keyboard) {
 bool TelegramBot::confirmUpdates() {
   JsonDocument filter, doc;
   filter["ok"] = true;  // no se lee nada más: lo que llegue después se entregará de nuevo
-  return requestJson("/getUpdates?offset=" + i64(offset_) + "&timeout=0&limit=1", doc, filter) == 200;
+  return requestJson("/getUpdates?offset=" + i64(offset_) + F("&timeout=0&limit=1"), doc, filter) == 200;
 }
 
-void TelegramBot::poll(Handler handler) {
+// noinline: sus ~600 B de pila se devuelven antes de atender el mensaje (la pila del D1 Mini son 4 KB).
+__attribute__((noinline)) bool TelegramBot::poll(TgUpdate& up) {
   JsonDocument filter;
   JsonObject f = filter["result"][0].to<JsonObject>();
   f["update_id"] = true;
@@ -452,18 +453,17 @@ void TelegramBot::poll(Handler handler) {
     badReads_++;
     lastError_ = F("respuesta de Telegram ilegible: se salta");
   }
-  if (code != 200) return;
+  if (code != 200) return false;
   badReads_ = 0;
   for (JsonObject u : doc["result"].as<JsonArray>()) {
     offset_ = (u["update_id"] | 0LL) + 1;  // confirmado: Telegram no lo vuelve a entregar
-    TgUpdate up;
     JsonObject cb = u["callback_query"];
     up.chat = cb.isNull() ? (u["message"]["chat"]["id"] | 0LL) : (cb["message"]["chat"]["id"] | 0LL);
     int8_t who = -1;
     for (uint8_t i = 0; i < nChats_; i++)
       if (chats_[i].id == up.chat) who = int8_t(i);
     if (who < 0) {
-      lastError_ = "mensaje de un chat no autorizado: " + i64(up.chat) + " (añádelo en Ajustes si es tuyo)";
+      lastError_ = "mensaje de un chat no autorizado: " + i64(up.chat) + F(" (añádelo en Ajustes si es tuyo)");
       continue;
     }
     up.role = chats_[who].role;
@@ -482,11 +482,10 @@ void TelegramBot::poll(Handler handler) {
       }
       up.userMsgId = u["message"]["message_id"] | 0;
     }
-    doc.clear();  // libera memoria antes de atender, que puede enviar mensajes
     active();
-    handler(up);
-    break;  // limit=1
+    return true;  // limit=1
   }
+  return false;
 }
 
 void TelegramBot::loop(Handler handler) {
@@ -499,5 +498,6 @@ void TelegramBot::loop(Handler handler) {
   }
   if (int32_t(millis() - nextPollMs_) < 0) return;
   nextPollMs_ = millis() + (int32_t(millis() - fastUntilMs_) < 0 ? POLL_FAST_MS : POLL_MS);
-  poll(handler);
+  TgUpdate up;
+  if (poll(up)) handler(up);
 }

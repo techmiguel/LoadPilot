@@ -161,10 +161,11 @@ void summary(const TgUpdate& u) {
   if (historyDay(*d, first)) formatDaySummary(*d, names, n, first, text.get(), 900);
   else snprintf_P(text.get(), 900, PSTR("Aún no hay hora: sin internet no se puede situar el historial."));
   d.reset();
-  TgKeyboard kb;
-  kb.buttonF(PSTR("⬅️ Volver"), "s");
-  kb.buttonF(PSTR("🔄 Actualizar"), "g");
-  bot.edit(u.chat, u.msgId, text.get(), kb.json());
+  std::unique_ptr<TgKeyboard> kb(new TgKeyboard());  // ~730 B: en la pila (4 KB) no cabían junto a la lectura de la flash
+  if (!kb) return;
+  kb->buttonF(PSTR("⬅️ Volver"), "s");
+  kb->buttonF(PSTR("🔄 Actualizar"), "g");
+  bot.edit(u.chat, u.msgId, text.get(), kb->json());
 }
 
 void csvTo(Print& out, void* ctx) { historyCsv(out, *static_cast<uint8_t*>(ctx)); }
@@ -214,9 +215,9 @@ void onDocument(const TgUpdate& u) {
 #endif
   uint32_t room = total > used + 16384 ? total - used - 16384 : 0;
   if (!u.docSize || u.docSize > 1024 * 1024UL || u.docSize > room)
-    return void(bot.sendTo(u.chat, "No cabe: " + String(u.docSize / 1024) + " KB (hay " + String(room / 1024) + " KB libres)."));
-  bot.sendTo(u.chat, "📥 Descargando " + u.docName + " (" + String(u.docSize / 1024) +
-                         " KB)… unos segundos; los relés siguen con su última orden.");
+    return void(bot.sendTo(u.chat, String(F("No cabe: ")) + String(u.docSize / 1024) + F(" KB (hay ") + String(room / 1024) + F(" KB libres).")));
+  bot.sendTo(u.chat, String(F("📥 Descargando ")) + u.docName + " (" + String(u.docSize / 1024) +
+                         F(" KB)… unos segundos; los relés siguen con su última orden."));
   historyFlush();
   std::unique_ptr<Download> dl(new Download());
   if (!dl || !(dl->file = LittleFS.open(FW_PATH, "w"))) return void(bot.sendTo(u.chat, F("No se pudo guardar el fichero.")));
@@ -247,19 +248,21 @@ String installMaster() {
   File f = LittleFS.open(FW_PATH, "r");
   if (!f) return F("No encuentro el fichero: vuelve a enviarlo.");
   telegramDisconnect();  // memoria para la escritura en flash; Telegram se reconecta después
+  constexpr size_t CHUNK = 512;
+  std::unique_ptr<uint8_t[]> buf(new uint8_t[CHUNK]);  // fuera de la pila
+  if (!buf) return F("Falta memoria: inténtalo otra vez.");
   FwWriter w(fw.size);
-  uint8_t buf[512];
   size_t n;
-  while ((n = f.read(buf, sizeof buf)) > 0 && w.write(buf, n)) {
+  while ((n = f.read(buf.get(), CHUNK)) > 0 && w.write(buf.get(), n)) {
     fwtrace::mark(fwtrace::FlashFromFile, w.written(), fw.size);
     yield();
   }
   f.close();
   bool ok = w.finish(w.written() == fw.size);
   if (!ok) {
-    LOG.printf_P(PSTR("# OTA Telegram fallida: %s\n"), w.error());
+    LOG.printf_P(PSTR("# OTA Telegram fallida: %s\n"), String(FPSTR(w.error())).c_str());
     dropFw();
-    return String(F("No se instaló: ")) + w.error() + ". Sigue el firmware actual.";
+    return String(F("No se instaló: ")) + FPSTR(w.error()) + F(". Sigue el firmware actual.");
   }
   LOG.printf_P(PSTR("# OTA Telegram: %u bytes instalados, reiniciando\n"), w.written());
   dropFw();
@@ -277,7 +280,7 @@ void nextRelay() {
     if (job.file && espnow.otaStart(i, fw.size, fw.sha, readFw, nullptr)) {
       job.lastPct = 255;
       LOG.printf_P(PSTR("# OTA de %s: SmartRele %s por ESP-NOW\n"), relayCfg[i].name, fw.version);
-      bot.sendTo(job.chat, String(F("⬆️ ")) + relayCfg[i].name + ": enviando SmartRele " + fw.version + "…", "", &job.msgId);
+      bot.sendTo(job.chat, String(F("⬆️ ")) + relayCfg[i].name + F(": enviando SmartRele ") + fw.version + "…", "", &job.msgId);
       return;
     }
     bot.sendTo(job.chat, String(F("❌ ")) + relayCfg[i].name + ": no se pudo empezar (¿se oye por ESP-NOW?).");
@@ -309,20 +312,20 @@ void watchRelayOta() {
     uint8_t pct = uint8_t(uint64_t(espnow.otaOffset()) * 100 / espnow.otaSize());
     if (job.lastPct == 255 || pct >= job.lastPct + 20) {  // cada 20 %: pocas ediciones, pocos datos
       job.lastPct = pct;
-      if (job.msgId) bot.edit(job.chat, job.msgId, "⬆️ " + name + ": enviando SmartRele " + fw.version + "… " + String(pct) + " %");
+      if (job.msgId) bot.edit(job.chat, job.msgId, "⬆️ " + name + F(": enviando SmartRele ") + fw.version + "… " + String(pct) + " %");
     }
     return;
   }
   if (st == EspNowMaster::Ota::Rebooting) {
     if (job.lastPct != 100) {
       job.lastPct = 100;
-      if (job.msgId) bot.edit(job.chat, job.msgId, "🔁 " + name + ": imagen verificada; reiniciando con la versión nueva…");
+      if (job.msgId) bot.edit(job.chat, job.msgId, "🔁 " + name + F(": imagen verificada; reiniciando con la versión nueva…"));
     }
     return;
   }
   String msg = st == EspNowMaster::Ota::Done
-                   ? "✅ " + name + ": " + espnow.otaOldFw() + " → " + espnow.peer(i).fw + ". Vuelve con su orden."
-                   : "❌ " + name + ": " + otaErrorText(espnow.otaError()) + ". Sigue con la versión anterior.";
+                   ? "✅ " + name + ": " + espnow.otaOldFw() + " → " + espnow.peer(i).fw + F(". Vuelve con su orden.")
+                   : "❌ " + name + ": " + otaErrorText(espnow.otaError()) + F(". Sigue con la versión anterior.");
   LOG.printf_P(PSTR("# OTA de %s: %s\n"), name.c_str(), st == EspNowMaster::Ota::Done ? "instalada" : otaErrorText(espnow.otaError()).c_str());
   if (job.msgId) bot.edit(job.chat, job.msgId, msg);
   else bot.sendTo(job.chat, msg);
@@ -347,7 +350,7 @@ String forceRelay(uint8_t i, bool on, uint32_t seconds) {
   uint32_t wait = ctl->delayToS(i, on, millis());
   if (wait) {
     tgDuration(wait, d, sizeof d);
-    return "⏳ " + name + (on ? " se encenderá en " : " se apagará en ") + d +
+    return "⏳ " + name + (on ? F(" se encenderá en ") : F(" se apagará en ")) + d +
            F(" (tiempo mínimo para proteger el motor); luego sigue así ") + until;
   }
   return "✅ " + name + (on ? " encendido " : " apagado ") + until;
@@ -400,18 +403,19 @@ void onButton(const TgUpdate& u) {
     }
     case TgAct::FwMaster:
       bot.answer(u.cbId, F("Instalando"));
-      bot.edit(u.chat, u.msgId, "⬆️ Instalando LoadPilot " + String(fw.version) + "…");
+      bot.edit(u.chat, u.msgId, String(F("⬆️ Instalando LoadPilot ")) + String(fw.version) + "…");
       return void(bot.sendTo(u.chat, installMaster()));
     case TgAct::FwRelay:
       return startRelays(u, uint8_t(1 << c.relay));
     case TgAct::FwAll:
       return startRelays(u, 0xFF);
     case TgAct::RestartAsk: {
-      char text[200];
-      TgKeyboard kb;
-      tgRestartAsk(text, sizeof text, kb);
+      std::unique_ptr<char[]> text(new char[200]);  // fuera de la pila: la reservaban todos los botones, no solo este
+      std::unique_ptr<TgKeyboard> kb(new TgKeyboard());
+      if (!text || !kb) break;
+      tgRestartAsk(text.get(), 200, *kb);
       bot.answer(u.cbId);
-      return void(bot.edit(u.chat, u.msgId, text, kb.json()));
+      return void(bot.edit(u.chat, u.msgId, text.get(), kb->json()));
     }
     case TgAct::Restart:
       bot.answer(u.cbId, F("Reiniciando"));
@@ -439,7 +443,7 @@ String onText(const TgUpdate& u) {
   if (pick == TG_PICK_STATUS) return view(u, Screen::Status), "";
   if (pick >= 0) return view(u, Screen::Relay, pick), "";
   TgRequest r = parseTelegram(u.text.c_str(), names, n);
-  if (r.error) return String(F("No entendí: ")) + r.error;
+  if (r.error) return String(F("No entendí: ")) + FPSTR(r.error);
   switch (r.cmd) {
     case TgCmd::Update:
       if (u.role != TgRole::Admin) return F("Solo un administrador puede instalar firmware.");
@@ -457,7 +461,7 @@ String onText(const TgUpdate& u) {
       view(u, Screen::Relay, r.relay, forceRelay(r.relay, r.action.type != ActionType::Off, r.durationS));
       return "";
     case TgCmd::Help:
-      return String(telegramHelp()) + F("\nTu rol: ") + toString(u.role) + ".";
+      return String(FPSTR(telegramHelp())) + F("\nTu rol: ") + toString(u.role) + ".";
     case TgCmd::Status:
       if (u.text.startsWith("/start")) bot.sendTo(u.chat, F("👇 Panel listo: Estado y tus relés, abajo."), bot.panel().c_str());
       break;
@@ -493,17 +497,22 @@ void telegramDisconnect() { bot.disconnect(); }
 
 void telegramText(const String& text) { bot.notify(text); }
 
+// Panel fijo con los nombres de los relés. noinline: su búfer no debe ocupar la pila de telegramLoop().
+static __attribute__((noinline)) void setPanel() {
+  const char* names[MAX_RELAYS];
+  uint8_t n = ctl ? ctl->size() : 0;
+  for (uint8_t i = 0; i < n; i++) names[i] = relayCfg[i].name;
+  char buf[200];
+  tgPanel(names, n, buf, sizeof buf);
+  bot.setPanel(buf);
+}
+
 void telegramLoop() {
   if (!bot.enabled()) return;
-  static bool panel = false;  // panel fijo con los nombres de los relés (tras cargar la configuración)
+  static bool panel = false;  // una vez, tras cargar la configuración
   if (!panel) {
     panel = true;
-    const char* names[MAX_RELAYS];
-    uint8_t n = ctl ? ctl->size() : 0;
-    for (uint8_t i = 0; i < n; i++) names[i] = relayCfg[i].name;
-    char buf[200];
-    tgPanel(names, n, buf, sizeof buf);
-    bot.setPanel(buf);
+    setPanel();
   }
   // Al conectarse a la Wi-Fi o cambiar de IP, se avisa de la dirección de la web.
   static uint32_t sentIp = 0;

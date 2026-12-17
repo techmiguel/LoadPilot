@@ -99,7 +99,7 @@ uint8_t parseChats(const char* csv, TgChat* out, uint8_t max, const char** err) 
     char* end;
     long long id = strtoll(p, &end, 10);
     if (end == p || id == 0) {
-      e = "chats: números separados por comas, cada uno con :admin, :control o :ver si quieres";
+      e = TXT("chats: números separados por comas, cada uno con :admin, :control o :ver si quieres");
       break;
     }
     p = end;
@@ -113,12 +113,12 @@ uint8_t parseChats(const char* csv, TgChat* out, uint8_t max, const char** err) 
       for (size_t i = 0; i < len; i++) low[i] = char(tolower((unsigned char)w[i]));
       role = roleFromWord(low, size_t(p - w), ok);
       if (!ok) {
-        e = "rol desconocido: usa admin, control o ver";
+        e = TXT("rol desconocido: usa admin, control o ver");
         break;
       }
     }
     if (n >= max) {
-      e = "chats: máximo 4";
+      e = TXT("chats: máximo 4");
       break;
     }
     out[n].id = id;
@@ -127,7 +127,7 @@ uint8_t parseChats(const char* csv, TgChat* out, uint8_t max, const char** err) 
     while (*p == ' ') p++;
     if (*p == ',') p++;
     else if (*p) {
-      e = "chats: separa los ids con comas";
+      e = TXT("chats: separa los ids con comas");
       break;
     }
   }

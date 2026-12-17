@@ -182,7 +182,7 @@ void setupWifi() {
   if (ownAp) {
     String ssid = "LoadPilot-" + String(board::chipId(), HEX);
     WiFi.softAP(ssid, LP_AP_PASS);
-    LOG.printf("# Wi-Fi propia: %s -> %s\n", ssid.c_str(), WiFi.softAPIP().toString().c_str());
+    LOG.printf_P(PSTR("# Wi-Fi propia: %s -> %s\n"), ssid.c_str(), WiFi.softAPIP().toString().c_str());
   }
   WiFi.setAutoReconnect(true);
   board::wifiNoSleep();
@@ -205,21 +205,21 @@ void loadNet() {
   netDefaults(net, LP_WIFI_SSID, LP_WIFI_PASS, TG_TOKEN, LP_TG_CHATS, LP_SMARTRELE_PASS);
   String json;
   if (!persist::read(NET_PATH, json)) return;
-  if (const char* err = applyNetJson(json.c_str(), json.length(), net)) LOG.printf("# /net.json RECHAZADO: %s\n", err);
-  else LOG.println("# conexión: ajustes de la web (/net.json)");
+  if (const char* err = applyNetJson(json.c_str(), json.length(), net)) LOG.printf_P(PSTR("# /net.json RECHAZADO: %s\n"), String(FPSTR(err)).c_str());
+  else LOG.println(F("# conexión: ajustes de la web (/net.json)"));
   // Al guardar la Wi-Fi también se guarda la contraseña de relés vacía: no debe tapar la compilada.
   if (!net.relayPass[0]) strlcpy(net.relayPass, LP_SMARTRELE_PASS, sizeof net.relayPass);
 }
 
 void setupOta() {
   if (!LP_OTA_PASS[0]) {
-    LOG.println("# OTA desactivada (LP_OTA_PASS vacía)");
+    LOG.println(F("# OTA desactivada (LP_OTA_PASS vacía)"));
     return;
   }
   ArduinoOTA.setHostname(LP_HOSTNAME);
   ArduinoOTA.setPassword(LP_OTA_PASS);
-  ArduinoOTA.onStart([] { LOG.println("# OTA: actualizando; los relés siguen con su última intención"); });
-  ArduinoOTA.onError([](ota_error_t e) { LOG.printf("# OTA: error %u\n", e); });
+  ArduinoOTA.onStart([] { LOG.println(F("# OTA: actualizando; los relés siguen con su última intención")); });
+  ArduinoOTA.onError([](ota_error_t e) { LOG.printf_P(PSTR("# OTA: error %u\n"), e); });
 #if defined(ARDUINO_ARCH_ESP8266)
   ArduinoOTA.begin(false);  // mDNS ya iniciado en setupWifi()
 #else
@@ -231,13 +231,13 @@ void setupOta() {
 void loadConfig() {
   String json;
   if (!persist::read(CONFIG_PATH, json)) {
-    LOG.println("# sin /config.json: modo observación y sin relés (sube data/ con uploadfs)");
+    LOG.println(F("# sin /config.json: modo observación y sin relés (sube data/ con uploadfs)"));
     return;
   }
   if (const char* err = decodeConfig(json.c_str(), json.length(), cfg, relayCfg))
-    LOG.printf("# /config.json RECHAZADA: %s -> modo observación y sin relés\n", err);
+    LOG.printf_P(PSTR("# /config.json RECHAZADA: %s -> modo observación y sin relés\n"), String(FPSTR(err)).c_str());
   else
-    LOG.printf("# configuración: %u relés, %s\n", cfg.nRelays, cfg.dryRun ? "MODO OBSERVACIÓN" : "CONTROL ACTIVO");
+    LOG.printf_P(PSTR("# configuración: %u relés, %s\n"), cfg.nRelays, cfg.dryRun ? "MODO OBSERVACIÓN" : "CONTROL ACTIVO");
 }
 
 void restoreSoc() {
@@ -245,7 +245,7 @@ void restoreSoc() {
   float v = persist::read(SOC_PATH, s) ? s.toFloat() : NAN;
   if (v >= 0 && v <= 100) {
     soc->restore(v);
-    LOG.printf("# SOC restaurado: %.1f %%\n", v);
+    LOG.printf_P(PSTR("# SOC restaurado: %.1f %%\n"), v);
   }
 }
 
@@ -278,11 +278,11 @@ void setup() {
 #endif
   delay(500);
   uint32_t boots = bootguard::begin();
-  LOG.printf("\n%s · %s · reinicio: %s%s · arranques seguidos: %u\n", LP_FW_MARKER, inverter.name(),
+  LOG.printf_P(PSTR("\n%s · %s · reinicio: %s%s · arranques seguidos: %u\n"), LP_FW_MARKER, inverter.name(),
                 board::resetReason().c_str(), resetDetail().c_str(), boots);
   LOG.printf_P(PSTR("# heap al arrancar: %u\n"), ESP.getFreeHeap());
   bootFwReport = fwtrace::takeReport();
-  if (*bootFwReport) LOG.printf("# %s\n", bootFwReport);
+  if (*bootFwReport) LOG.printf_P(PSTR("# %s\n"), bootFwReport);
   bool fsOk = persist::begin();  // antes de la Wi-Fi: sus ajustes pueden estar en /net.json
   loadNet();
   telegramBegin();
@@ -293,16 +293,16 @@ void setup() {
   if (boots > bootguard::SAFE_MODE_AFTER) {
     safeMode = true;
     bootguard::markHealthy();  // el próximo reinicio vuelve a intentar el firmware normal
-    LOG.println("# MODO SEGURO: sin reglas ni relés; solo Wi-Fi y OTA para instalar otro firmware");
+    LOG.println(F("# MODO SEGURO: sin reglas ni relés; solo Wi-Fi y OTA para instalar otro firmware"));
     return;
   }
   if (!modbusSelfTest() || !SumryDriver::selfTest() || !srne::selfTest() || !SimDriver::selfTest() ||
       !DigestAuth::selfTest()) {
-    LOG.println("# FALLO autoprueba: detenido (solo OTA)");
+    LOG.println(F("# FALLO autoprueba: detenido (solo OTA)"));
     safeMode = true;
     return;
   }
-  if (!fsOk) LOG.println("# LittleFS no disponible: sin configuración ni SOC guardado");
+  if (!fsOk) LOG.println(F("# LittleFS no disponible: sin configuración ni SOC guardado"));
   loadConfig();
 
   SocConfig sc;
@@ -327,7 +327,7 @@ void setup() {
   ctl = new Controller(cfg.dryRun ? static_cast<RelayLink&>(dryLink) : *router, cfg.safety);
   ctl->setRelays(relayCfg, cfg.nRelays);
 
-  LOG.printf("# en marcha · heap %u (bloque %u)\n", ESP.getFreeHeap(), board::maxFreeBlock());
+  LOG.printf_P(PSTR("# en marcha · heap %u (bloque %u)\n"), ESP.getFreeHeap(), board::maxFreeBlock());
 }
 
 // ---------------------------------------------------------------- bucle
@@ -468,7 +468,7 @@ void restore(uint32_t now) {
   for (uint8_t i = 0; i < ctl->size(); i++)
     if (r.id[i] == idOf(i) && r.h[i].mode) {
       ctl->restore(i, r.h[i], now);
-      if (ctl->isForced(i)) LOG.printf("# %s: sigue como lo dejaste a mano antes de reiniciar\n", relayCfg[i].name);
+      if (ctl->isForced(i)) LOG.printf_P(PSTR("# %s: sigue como lo dejaste a mano antes de reiniciar\n"), relayCfg[i].name);
     }
 }
 }  // namespace held
@@ -480,7 +480,7 @@ void watchEspNow() {
     bool k = espnow.known(i);
     cfg.relays[i].open = espnow.markedOpen(i);  // la web lo muestra y lo guarda con el próximo cambio
     if (k != was[i])
-      LOG.printf("# %s: %s\n", relayCfg[i].name,
+      LOG.printf_P(PSTR("# %s: %s\n"), relayCfg[i].name,
                  k ? ("por ESP-NOW (SmartRele " + String(espnow.peer(i).fw) + ")").c_str() : "ya no se oye por ESP-NOW");
     // Se acaba de anunciar tras reiniciar (corte de luz, OTA), o es la primera vez que se le oye desde que arrancó el
     // maestro: consultarlo ya (devolverle su orden, o saber qué ejecuta para no reiniciar su rutina).
@@ -505,7 +505,7 @@ void logCommands() {
     printed[i] = true;
     lastAction[i] = c.action;
     lastReason[i] = c.reason;
-    LOG.printf("> %s: %s · %s%s%s\n", relayCfg[i].name, describe(c.action).c_str(), toString(c.reason),
+    LOG.printf_P(PSTR("> %s: %s · %s%s%s\n"), relayCfg[i].name, describe(c.action).c_str(), toString(c.reason),
                   c.rule >= 0 ? (" " + String(c.rule + 1)).c_str() : "", cfg.dryRun ? " [observación]" : "");
     historyEvent(EventType::RelayChange, i, &c);
   }
@@ -529,7 +529,7 @@ void controlStep(uint32_t now) {
   static UsbSerialHost::State lastUsb = UsbSerialHost::State::Off;
   if (usbSerial.state() != lastUsb) {  // enchufar/desenchufar se ve al momento en el log (visita: docs/inverters/visita-2.md)
     lastUsb = usbSerial.state();
-    LOG.printf("# USB: %s (%04X:%04X)\n", usbSerial.stateText(), usbSerial.vid(), usbSerial.pid());
+    LOG.printf_P(PSTR("# USB: %s (%04X:%04X)\n"), usbSerial.stateText(), usbSerial.vid(), usbSerial.pid());
   }
 #else
   bool linkUp = true;
@@ -553,7 +553,7 @@ void controlStep(uint32_t now) {
   // "Refrigerador: APAGADO · regla 7" con el inversor sin responder). Los relés siguen con su última orden (ADR 0006).
   bool nowStale = !haveInv || now - lastOkMs > STALE_MS;
   if (nowStale != stale) {
-    LOG.println(nowStale ? "# inversor sin datos: decisiones congeladas" : "# inversor OK");
+    LOG.println(nowStale ? F("# inversor sin datos: decisiones congeladas") : F("# inversor OK"));
     historyEvent(nowStale ? EventType::InverterLost : EventType::InverterBack);
   }
   stale = nowStale;
@@ -573,7 +573,7 @@ void controlStep(uint32_t now) {
   // con datos reales cómo indica este modelo la red (docs/inverters/sumry.md).
   static uint16_t lastMode = 0xFFFF, lastSt0 = 0, lastSt1 = 0;
   if (s.inv.vendorMode != lastMode || s.inv.vendorStatus[0] != lastSt0 || s.inv.vendorStatus[1] != lastSt1) {
-    LOG.printf("# inversor: modo %u · estado 0x%04X 0x%04X · red %.0f V · bit red %d · bat %+.0f A\n", s.inv.vendorMode,
+    LOG.printf_P(PSTR("# inversor: modo %u · estado 0x%04X 0x%04X · red %.0f V · bit red %d · bat %+.0f A\n"), s.inv.vendorMode,
                s.inv.vendorStatus[0], s.inv.vendorStatus[1], s.inv.gridVoltageV, s.inv.gridFlag, s.inv.batteryCurrentA);
     // Los cambios de modo ya no van a Telegram: se validaron (3 = batería, 4 = con red, docs/PILOTO.md V4). Los
     // cortes reales se avisan con "Se fue la red / Volvió la red", confirmados 30 s. Quedan en /log.
@@ -595,7 +595,7 @@ void controlStep(uint32_t now) {
     held::save(now);
   }
   if (ctl->overridesCleared() != clearedBefore)
-    LOG.println("# la red cambio de estado: anulados los forzados y cambios manuales, mandan las reglas");
+    LOG.println(F("# la red cambio de estado: anulados los forzados y cambios manuales, mandan las reglas"));
   // Aviso de red con el estado confirmado por el Controller (30 s): un parpadeo no genera avisos.
   // Valor del evento: qué fuente detectó la red (1 tensión, 2 bits del inversor).
   static int8_t lastGrid = -1;
@@ -617,7 +617,7 @@ void controlStep(uint32_t now) {
       if (!unreachableSince[i]) unreachableSince[i] = now ? now : 1;  // 0 significa "responde" (no usar now | 1: puede pasarse de now)
       if (!reported[i] && now - unreachableSince[i] > 300000UL) {
         reported[i] = true;
-        LOG.printf("# %s no responde desde hace 5 min\n", relayCfg[i].name);
+        LOG.printf_P(PSTR("# %s no responde desde hace 5 min\n"), relayCfg[i].name);
         telegramText(String(relayCfg[i].name) + " no responde desde hace 5 min: no puede recibir ordenes.");
       }
     }
@@ -631,7 +631,7 @@ void controlStep(uint32_t now) {
     if (manual && !lastManual[i]) historyEvent(EventType::ManualOverride, i);
     lastManual[i] = manual;
   }
-  LOG.printf("SOC=%.1f%% (tensión %.0f%%) bat=%.1fV %+.0fA carga=%.0fW red=%.0fV %s hora=%s\n", s.socPct,
+  LOG.printf_P(PSTR("SOC=%.1f%% (tensión %.0f%%) bat=%.1fV %+.0fA carga=%.0fW red=%.0fV %s hora=%s\n"), s.socPct,
                 soc->voltageSoc(), s.inv.batteryVoltageV, s.inv.batteryCurrentA, s.inv.loadPowerW,
                 s.inv.gridVoltageV, toString(s.inv.mode), s.minuteOfDay < 0 ? "?" : (String(s.minuteOfDay / 60) + ":" + (s.minuteOfDay % 60 < 10 ? "0" : "") + String(s.minuteOfDay % 60)).c_str());
   logCommands();
@@ -685,20 +685,20 @@ void loop() {
     }
 #elif !defined(USE_SIM)
     static bool idShown = false;  // con el n.º de serie leído, una vez: el log de la visita dice a qué equipo se habló
-    if (!inverterFresh || !spi.identity().valid || !idShown) LOG.printf("# inversor: %s\n", inverterInfo().c_str());
+    if (!inverterFresh || !spi.identity().valid || !idShown) LOG.printf_P(PSTR("# inversor: %s\n"), inverterInfo().c_str());
     idShown |= spi.identity().valid;
     if (inverterFresh) {  // crudo, para validar en campo contra la pantalla (docs/inverters/visita-2.md)
       char raw[200];
       srne::rawText(spi.lastRegs(), raw, sizeof raw);
       const uint8_t bm = spi.blockMask();
-      LOG.printf("# srne: %s · bloques %c%c%c%c\n", raw, bm & 1 ? 'B' : '1', bm & 2 ? 'B' : '1', bm & 4 ? 'B' : '1',
+      LOG.printf_P(PSTR("# srne: %s · bloques %c%c%c%c\n"), raw, bm & 1 ? 'B' : '1', bm & 2 ? 'B' : '1', bm & 4 ? 'B' : '1',
                  bm & 8 ? 'B' : '1');
     }
     if (!inverterFresh)
       LOG.printf_P(PSTR("# inversor sin datos: última lectura %u bytes (%s)\n"), unsigned(spi.lastRxBytes()),
                    spi.lastRxBytes() ? "basura: ruido o velocidad" : "silencio: cable USB o inversor");
 #endif
-    LOG.printf("# resumen: lecturas %u, fallidas %u (%.1f%%), heap %u (mín %u, bloque %u), pila libre %u, Wi-Fi %s %s\n",
+    LOG.printf_P(PSTR("# resumen: lecturas %u, fallidas %u (%.1f%%), heap %u (mín %u, bloque %u), pila libre %u, Wi-Fi %s %s\n"),
                   statReads, statFails, statReads ? 100.0f * statFails / statReads : 0.0f, heap,
                   minHeap, board::maxFreeBlock(), board::freeStack(), WiFi.status() == WL_CONNECTED ? "OK" : "sin conexión",
                   WiFi.localIP().toString().c_str());

@@ -20,3 +20,11 @@ máximo **2 relés** en el D1 Mini (`LP_MAX_RELAYS=2`, la casa tiene 1–2), tex
 `F`, `FLASH_TABLE`), cola ESP-NOW de 2 huecos, respuestas de Telegram leídas sin copiarlas y, sobre todo, **Telegram
 no conecta si no hay 23 KB libres (10 KB al reconectar)**: sin memoria se queda sin Telegram, no sin control.
 
+**Actualización (2026-12-17):** con la web abierta quedaban 18,4–19,8 KB libres (medido en placa), por debajo de los
+23 KB: Telegram no llegaba a conectar. Se recuperan 6,6 KB de RAM fija pasando a flash los textos del registro, la web
+y los errores. Se probó también `PIO_FRAMEWORK_ARDUINO_MMU_CACHE16_IRAM48_SECHEAP_SHARED` (búferes TLS en la RAM de
+instrucciones, ~3 KB menos): no hace falta, y deja la caché de flash a la mitad y cada acceso a esos búferes pasa por
+una excepción. Descartado. Los teclados de Telegram (~730 B) van en el montón: en la pila de 4 KB, "Últimas 24 h"
+reiniciaba el maestro. Con eso solo quedaban 64 B de pila (medido en placa), así que además cada mensaje se atiende
+cuando `poll()` ya ha devuelto la suya (~600 B).
+
