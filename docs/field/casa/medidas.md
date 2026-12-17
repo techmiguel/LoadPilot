@@ -6,7 +6,7 @@ Placa: D1 Mini (ESP8266), inversor por RS232. Los CSV de campo y su informe son 
 ## 17/12/2026 · Historial y memoria
 
 Versiones: **A** = `main` 7c77ef8 + historial por bloques · **B** = A + textos en flash y teclados fuera de la pila
-(0.4.3-prueba3) · **C** = B + mensajes atendidos fuera de `poll()` (0.4.3-prueba4). B y C son de LP-C6, sin fusionar.
+(0.4.3-prueba3) · **C** = B + mensajes atendidos fuera de `poll()` (0.4.3-prueba4). B y C son de LP-C6 (PR #23).
 
 | Medida | Versión | Valor | Cómo |
 |---|---|---|---|
