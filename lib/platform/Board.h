@@ -33,6 +33,7 @@ bool resetWasFault();
 uint32_t maxFreeBlock();
 uint32_t freeStack();
 uint32_t heapLow();  // memoria libre mínima desde la llamada anterior (en ESP32, la de ahora)
+uint32_t heapLowPeek();  // la misma, sin empezar de nuevo la cuenta
 void mdnsUpdate();
 void wifiNoSleep();  // con el módem dormido no se oye a los relés por ESP-NOW
 bool hostByName(const char* host, IPAddress& ip, uint32_t timeoutMs);

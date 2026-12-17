@@ -110,7 +110,9 @@ bool TelegramBot::ensureConnected() {
   tls_->setCACert(TELEGRAM_ROOT_CA);
   tls_->setTimeout(IO_TIMEOUT_MS);
 #endif
-  if (tls_->connect(HOST, 443)) {
+  bool ok = tls_->connect(HOST, 443);
+  connectLow_ = board::heapLowPeek();  // el saludo TLS solo, sin los mensajes que vienen después
+  if (ok) {
     tls_->setNoDelay(true);  // sin Nagle: la cabecera y el cuerpo de cada petición salen sin esperar confirmaciones
     backoffS_ = 0;
     connectedOnce_ = true;

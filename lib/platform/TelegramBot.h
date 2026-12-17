@@ -53,6 +53,7 @@ class TelegramBot {
   void active() { fastUntilMs_ = millis() + FAST_FOR_MS; }  // hay alguien usando el bot: consultar más a menudo
   const String& lastError() const { return lastError_; }
   uint32_t lowMemory() const { return lowMemory_; }  // veces que no se conectó por falta de memoria
+  uint32_t connectLow() const { return connectLow_; }  // memoria libre mínima al abrir la última conexión TLS
   bool isOpen() const { return tls_ != nullptr; }  // conexión TLS reservada (diagnóstico de memoria)
   void disconnect() { release(); }
   // Confirma a Telegram lo ya atendido (si no, tras reiniciar volvería a entregarlo: p. ej. el botón Reiniciar).
@@ -90,7 +91,7 @@ class TelegramBot {
 #endif
   uint16_t rxBuffer_ = 2048;
   long long offset_ = 0;
-  uint32_t nextPollMs_ = 0, nextConnectMs_ = 0, backoffS_ = 0, fastUntilMs_ = 0, lowMemory_ = 0;
+  uint32_t nextPollMs_ = 0, nextConnectMs_ = 0, backoffS_ = 0, fastUntilMs_ = 0, lowMemory_ = 0, connectLow_ = 0;
   uint8_t badReads_ = 0;
   bool connectedOnce_ = false;
   String queue_[QUEUE];

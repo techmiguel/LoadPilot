@@ -18,6 +18,7 @@ uint32_t board::heapLow() {
   umm_free_heap_size_min_reset();
   return low;
 }
+uint32_t board::heapLowPeek() { return umm_free_heap_size_min(); }
 void board::mdnsUpdate() { MDNS.update(); }
 void board::wifiNoSleep() { WiFi.setSleepMode(WIFI_NONE_SLEEP); }
 bool board::hostByName(const char* host, IPAddress& ip, uint32_t timeoutMs) {
@@ -71,6 +72,7 @@ bool board::resetWasFault() {
 uint32_t board::maxFreeBlock() { return ESP.getMaxAllocHeap(); }
 uint32_t board::freeStack() { return uxTaskGetStackHighWaterMark(nullptr); }
 uint32_t board::heapLow() { return ESP.getFreeHeap(); }
+uint32_t board::heapLowPeek() { return ESP.getFreeHeap(); }
 void board::mdnsUpdate() {}  // el mDNS del ESP32 va en su propia tarea
 void board::wifiNoSleep() { WiFi.setSleep(false); }
 bool board::hostByName(const char* host, IPAddress& ip, uint32_t timeoutMs) {
