@@ -126,8 +126,12 @@ bool RecordRing::append(const void* recs, uint32_t n) {
   return writeHeader();
 }
 
-bool RecordRing::read(uint32_t i, void* rec) {
-  if (i >= count_) return false;
+bool RecordRing::read(uint32_t i, void* rec) { return readMany(i, 1, rec) == 1; }
+
+uint32_t RecordRing::readMany(uint32_t i, uint32_t n, void* recs) {
+  if (i >= count_) return 0;
+  if (n > count_ - i) n = count_ - i;
   uint32_t idx = (head_ + cap_ - count_ + i) % cap_;
-  return f_.readAt(sizeof(Header) + idx * recSize_, rec, recSize_);
+  if (n > cap_ - idx) n = cap_ - idx;
+  return f_.readAt(sizeof(Header) + idx * recSize_, recs, n * recSize_) ? n : 0;
 }
