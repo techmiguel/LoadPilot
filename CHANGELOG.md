@@ -13,10 +13,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - La web muestra el n.º de serie del inversor y el estado del USB.
 
 ## [Sin publicar] · 0.4.3
+### Añadido
+- `/log`: memoria mínima real de la web, Telegram y el resto, con la petición web que la causó.
+
 ### Corregido
 - **Telegram no conectaba en el D1 Mini con la web abierta**: faltaba memoria. Se liberan 6,6 KB de RAM fija (textos a
   flash, ADR 0015).
 - **"Últimas 24 h" en Telegram reiniciaba el maestro**: se agotaba la pila (unos 1,6 KB menos).
+- Al abrir la web quedaba poca memoria en el D1 Mini: como mucho 2 conexiones en espera (antes 5); las demás reintentan.
 - **Relé al que se le pone contraseña después de añadirlo**: el maestro seguía hablándole con la clave vacía y lo daba
   por perdido. Ahora, si se anuncia con la contraseña de los relés, pasa a usarla solo (nunca al revés).
 - La contraseña de relés vacía de `/net.json` (se guardaba al cambiar la Wi-Fi) ya no tapa la de `secrets.h`.

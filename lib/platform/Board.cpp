@@ -3,6 +3,7 @@
 #include <string.h>
 
 #if defined(ARDUINO_ARCH_ESP8266)
+#include <umm_malloc/umm_malloc.h>
 
 uint32_t board::chipId() { return ESP.getChipId(); }
 String board::resetReason() { return ESP.getResetReason(); }
@@ -12,6 +13,11 @@ bool board::resetWasFault() {
 }
 uint32_t board::maxFreeBlock() { return ESP.getMaxFreeBlockSize(); }
 uint32_t board::freeStack() { return ESP.getFreeContStack(); }
+uint32_t board::heapLow() {
+  uint32_t low = umm_free_heap_size_min();
+  umm_free_heap_size_min_reset();
+  return low;
+}
 void board::mdnsUpdate() { MDNS.update(); }
 void board::wifiNoSleep() { WiFi.setSleepMode(WIFI_NONE_SLEEP); }
 bool board::hostByName(const char* host, IPAddress& ip, uint32_t timeoutMs) {
@@ -64,6 +70,7 @@ bool board::resetWasFault() {
 
 uint32_t board::maxFreeBlock() { return ESP.getMaxAllocHeap(); }
 uint32_t board::freeStack() { return uxTaskGetStackHighWaterMark(nullptr); }
+uint32_t board::heapLow() { return ESP.getFreeHeap(); }
 void board::mdnsUpdate() {}  // el mDNS del ESP32 va en su propia tarea
 void board::wifiNoSleep() { WiFi.setSleep(false); }
 bool board::hostByName(const char* host, IPAddress& ip, uint32_t timeoutMs) {
