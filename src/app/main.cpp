@@ -638,10 +638,28 @@ void controlStep(uint32_t now) {
   historyTick(s, true, relaysOn);
 }
 
+// Quién deja menos memoria libre: el mínimo de cada parte del bucle, para el resumen de /log.
+static struct {
+  uint32_t web = UINT32_MAX, telegram = UINT32_MAX, rest = UINT32_MAX;
+  char uri[20] = "";        // petición web del mínimo
+  bool webWithTls = false;  // y si Telegram estaba conectado
+} heapLows;
+
+static void noteHeap(uint32_t& low) {
+  uint32_t h = board::heapLow();
+  if (h >= low) return;
+  low = h;
+  if (&low != &heapLows.web) return;
+  snprintf(heapLows.uri, sizeof heapLows.uri, "%s", web.uri().c_str());
+  heapLows.webWithTls = telegramOpen();
+}
+
 void loop() {
   board::mdnsUpdate();
   ArduinoOTA.handle();
+  noteHeap(heapLows.rest);
   web.handleClient();
+  noteHeap(heapLows.web);
   uint32_t now = millis();
   if (restartAtMs && int32_t(now - restartAtMs) >= 0) {
     historyFlush();
@@ -656,7 +674,9 @@ void loop() {
   radio.poll();
   runStation();
   watchInternet(now);
+  noteHeap(heapLows.rest);
   telegramLoop();  // también en modo seguro: permite instalar otro firmware a distancia
+  noteHeap(heapLows.telegram);
   if (safeMode) return;
   espnow.loop();  // Discover y OTA de relés (un trozo por vuelta)
   watchEspNow();
@@ -702,5 +722,7 @@ void loop() {
                   statReads, statFails, statReads ? 100.0f * statFails / statReads : 0.0f, heap,
                   minHeap, board::maxFreeBlock(), board::freeStack(), WiFi.status() == WL_CONNECTED ? "OK" : "sin conexión",
                   WiFi.localIP().toString().c_str());
+    LOG.printf_P(PSTR("# memoria mínima: web %u (%s%s), Telegram %u, resto %u\n"), heapLows.web, heapLows.uri,
+                 heapLows.webWithTls ? ", con Telegram" : "", heapLows.telegram, heapLows.rest);
   }
 }

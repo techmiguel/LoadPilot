@@ -13,6 +13,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - La web muestra el n.º de serie del inversor y el estado del USB.
 
 ## [Sin publicar] · 0.4.3
+### Añadido
+- `/log`: memoria mínima real de la web, Telegram y el resto, con la petición web que la causó.
+
 ### Corregido
 - **Telegram no conectaba en el D1 Mini con la web abierta**: faltaba memoria. Se liberan 6,6 KB de RAM fija (textos a
   flash, ADR 0015).
