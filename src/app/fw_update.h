@@ -21,7 +21,7 @@ class FwWriter {
   bool write(const uint8_t* d, size_t n);  // false: error() dice por qué
   // complete = llegaron todos los bytes. Verifica la marca y la imagen; si algo falla, la descarta.
   bool finish(bool complete);
-  const char* error() const { return error_; }
+  const char* error() const { return error_; }  // en flash: leerlo con FPSTR()
   uint32_t written() const { return written_; }
 
  private:

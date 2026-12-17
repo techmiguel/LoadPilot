@@ -1,4 +1,5 @@
 #include "NetSettings.h"
+#include "Text.h"
 
 #include "TelegramUi.h"
 
@@ -43,9 +44,9 @@ const char* chatsError(const char* s) {
 }
 
 const char* validate(const NetSettings& s) {
-  if (!printable(s.ssid) || !printable(s.wifiPass) || !printable(s.relayPass)) return "caracteres no válidos";
-  if (s.wifiPass[0] && strlen(s.wifiPass) < 8) return "la contraseña de la Wi-Fi necesita 8 caracteres o más";
-  if (s.tgToken[0] && !tokenOk(s.tgToken)) return "el token de Telegram no tiene el formato 123456:ABC…";
+  if (!printable(s.ssid) || !printable(s.wifiPass) || !printable(s.relayPass)) return TXT("caracteres no válidos");
+  if (s.wifiPass[0] && strlen(s.wifiPass) < 8) return TXT("la contraseña de la Wi-Fi necesita 8 caracteres o más");
+  if (s.tgToken[0] && !tokenOk(s.tgToken)) return TXT("el token de Telegram no tiene el formato 123456:ABC…");
   if (const char* e = chatsError(s.tgChats)) return e;
   return nullptr;
 }
@@ -63,7 +64,7 @@ void netDefaults(NetSettings& io, const char* ssid, const char* wifiPass, const 
 
 const char* applyNetJson(const char* json, size_t len, NetSettings& io) {
   JsonDocument doc;
-  if (deserializeJson(doc, json, len) || !doc.is<JsonObject>()) return "JSON no válido";
+  if (deserializeJson(doc, json, len) || !doc.is<JsonObject>()) return TXT("JSON no válido");
   NetSettings t = io;
   struct F {
     const char* key;
@@ -71,16 +72,16 @@ const char* applyNetJson(const char* json, size_t len, NetSettings& io) {
     size_t size;
     const char* tooLong;
   } fields[] = {
-      {"ssid", t.ssid, sizeof t.ssid, "nombre de la Wi-Fi: máximo 32 caracteres"},
-      {"wifiPass", t.wifiPass, sizeof t.wifiPass, "contraseña de la Wi-Fi: máximo 63 caracteres"},
-      {"tgToken", t.tgToken, sizeof t.tgToken, "token de Telegram demasiado largo"},
-      {"tgChats", t.tgChats, sizeof t.tgChats, "lista de chats demasiado larga"},
-      {"relayPass", t.relayPass, sizeof t.relayPass, "contraseña de los relés: máximo 32 caracteres"},
+      {"ssid", t.ssid, sizeof t.ssid, TXT("nombre de la Wi-Fi: máximo 32 caracteres")},
+      {"wifiPass", t.wifiPass, sizeof t.wifiPass, TXT("contraseña de la Wi-Fi: máximo 63 caracteres")},
+      {"tgToken", t.tgToken, sizeof t.tgToken, TXT("token de Telegram demasiado largo")},
+      {"tgChats", t.tgChats, sizeof t.tgChats, TXT("lista de chats demasiado larga")},
+      {"relayPass", t.relayPass, sizeof t.relayPass, TXT("contraseña de los relés: máximo 32 caracteres")},
   };
   for (const F& f : fields) {
     JsonVariant v = doc[f.key];
     if (v.isNull()) continue;
-    if (!v.is<const char*>()) return "cada ajuste debe ser texto";
+    if (!v.is<const char*>()) return TXT("cada ajuste debe ser texto");
     const char* s = v.as<const char*>();
     if (strlen(s) >= f.size) return f.tooLong;
     memcpy(f.dst, s, strlen(s) + 1);

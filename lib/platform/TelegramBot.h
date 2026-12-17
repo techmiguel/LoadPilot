@@ -75,7 +75,7 @@ class TelegramBot {
   bool readBody(const Response& r, Sink sink, void* ctx);
   int request(const char* method, const String& path, const String& body, String& resp);
   int requestJson(const String& path, JsonDocument& doc, JsonDocument& filter);
-  void poll(Handler handler);
+  bool poll(TgUpdate& up);  // true: hay algo que atender en up
   void release();  // destruye el cliente TLS y libera su memoria
 
   const char* token_;

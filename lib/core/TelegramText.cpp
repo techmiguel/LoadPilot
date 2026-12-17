@@ -1,4 +1,5 @@
 #include "TelegramText.h"
+#include "Text.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -86,11 +87,11 @@ TgRequest parseTelegram(const char* text, const char* const* names, uint8_t n) {
       if (d && k < 0) r.durationS = d > 24 * 3600UL ? 24 * 3600UL : d;  // "2" es un relé si existe; "2h", un tiempo
       else if (k >= 0) r.relay = k;
       else {
-        r.error = "no entiendo esa palabra: di el rele (numero o nombre) y, si quieres, un tiempo (30m, 2h)";
+        r.error = TXT("no entiendo esa palabra: di el rele (numero o nombre) y, si quieres, un tiempo (30m, 2h)");
         return r;
       }
     }
-    if (r.relay < 0) r.error = "¿que rele? p. ej. \"encender 1\" o \"apagar nevera\"";
+    if (r.relay < 0) r.error = TXT("¿que rele? p. ej. \"encender 1\" o \"apagar nevera\"");
     return r;
   }
   if (is("/estado", "/status", "/start", "/menu") || is("estado", "menu")) {
@@ -103,18 +104,18 @@ TgRequest parseTelegram(const char* text, const char* const* names, uint8_t n) {
     bool force = w[1] == 'f';
     r.cmd = force ? TgCmd::Force : TgCmd::Release;
     if (!nextWord(p, w, sizeof w) || (r.relay = findRelay(w, names, n)) < 0) {
-      r.error = "rele no encontrado: usa su numero o el principio de su nombre";
+      r.error = TXT("rele no encontrado: usa su numero o el principio de su nombre");
       return r;
     }
     if (!force) return r;
     if (!nextWord(p, w, sizeof w) || (strcmp(w, "on") && strcmp(w, "off"))) {
-      r.error = "indica on u off, p. ej. /forzar 1 on 2h";
+      r.error = TXT("indica on u off, p. ej. /forzar 1 on 2h");
       return r;
     }
     r.action = w[1] == 'n' ? Action::on() : Action::off();
     r.durationS = TG_DEFAULT_FORCE_S;
     if (nextWord(p, w, sizeof w) && !(r.durationS = parseDuration(w))) {
-      r.error = "tiempo no valido: usa 30m, 2h o minutos";
+      r.error = TXT("tiempo no valido: usa 30m, 2h o minutos");
       return r;
     }
     if (r.durationS > 24 * 3600UL) r.durationS = 24 * 3600UL;
@@ -123,14 +124,14 @@ TgRequest parseTelegram(const char* text, const char* const* names, uint8_t n) {
 }
 
 const char* telegramHelp() {
-  return "LoadPilot\n"
+  return TXT("LoadPilot\n"
          "Usa el panel de abajo: Estado y un boton por rele (si no lo ves, envia /start).\n"
          "O escribe:\n"
          "encender / apagar - el rele (si hay varios: encender 1, apagar nevera), hasta que cambie la red\n"
          "encender 2h / apagar 30m - durante un tiempo\n"
          "auto - vuelve a sus reglas\n"
          "Firmware (admin): enviame el .bin y elige donde instalarlo (LoadPilot o reles)\n"
-         "La proteccion de bateria sigue activa aunque fuerces un rele.";
+         "La proteccion de bateria sigue activa aunque fuerces un rele.");
 }
 
 size_t formatStatusText(const StatusView& v, char* buf, size_t size) {
@@ -181,22 +182,22 @@ size_t formatEventText(const Event& e, const char* relayName, char* buf, size_t 
   int k = 0;
   switch (e.type) {
     // Textos para cualquiera: qué pasa y qué hace la casa. Cómo se detectó la red (e.value) queda en el historial.
-    case EventType::GridLost: k = snprintf(buf, size, "🔌 Corte de red. La casa funciona con la batería."); break;
-    case EventType::GridBack: k = snprintf(buf, size, "⚡ Volvió la red."); break;
+    case EventType::GridLost: k = snprintf(buf, size, TXT("🔌 Corte de red. La casa funciona con la batería.")); break;
+    case EventType::GridBack: k = snprintf(buf, size, TXT("⚡ Volvió la red.")); break;
     case EventType::InverterLost:
-      k = snprintf(buf, size, "⚠️ No llegan datos del inversor. Los relés siguen como estaban.");
+      k = snprintf(buf, size, TXT("⚠️ No llegan datos del inversor. Los relés siguen como estaban."));
       break;
-    case EventType::InverterBack: k = snprintf(buf, size, "✅ Vuelven a llegar datos del inversor."); break;
+    case EventType::InverterBack: k = snprintf(buf, size, TXT("✅ Vuelven a llegar datos del inversor.")); break;
     case EventType::BatteryCritical:
-      k = snprintf(buf, size, "🪫 Batería muy baja (%.0f %%): se apagan los aparatos no esenciales.", e.value / 2.0);
+      k = snprintf(buf, size, TXT("🪫 Batería muy baja (%.0f %%): se apagan los aparatos no esenciales."), e.value / 2.0);
       break;
     case EventType::ManualOverride:
-      k = snprintf(buf, size, "✋ %s se cambió en el propio relé: se respeta 2 h y luego vuelve al automático.",
+      k = snprintf(buf, size, TXT("✋ %s se cambió en el propio relé: se respeta 2 h y luego vuelve al automático."),
                    relayName ? relayName : "Un relé");
       break;
     case EventType::Boot:
-      k = e.value > 1 ? snprintf(buf, size, "⚠️ LoadPilot se ha reiniciado %u veces seguidas.", unsigned(e.value))
-                      : snprintf(buf, size, "✅ LoadPilot está en marcha.");
+      k = e.value > 1 ? snprintf(buf, size, TXT("⚠️ LoadPilot se ha reiniciado %u veces seguidas."), unsigned(e.value))
+                      : snprintf(buf, size, TXT("✅ LoadPilot está en marcha."));
       break;
     default: k = 0; if (size) buf[0] = 0; break;
   }

@@ -1,4 +1,5 @@
 #include "ConfigCodec.h"
+#include "Text.h"
 
 #include <ArduinoJson.h>
 #include <string.h>
@@ -88,16 +89,16 @@ void copyStr(char* dst, size_t size, const char* src) {
 
 const char* decodeConfig(const char* json, size_t len, AppConfig& out, RelayConfig* built) {
   JsonDocument doc;
-  if (deserializeJson(doc, json, len)) return "configuracion: JSON no valido";
+  if (deserializeJson(doc, json, len)) return TXT("configuracion: JSON no valido");
   int schema = doc["schema"] | 0;
-  if (schema != CONFIG_SCHEMA) return "configuracion: version de esquema no soportada";
+  if (schema != CONFIG_SCHEMA) return TXT("configuracion: version de esquema no soportada");
 
   // En el montón, no en la pila: AppConfig + 8 RelayConfig son ~4,5 KB y la pila principal del ESP8266 es
   // de 4 KB (desbordarla corrompía la memoria del sistema y colgaba la placa). Se rellena aparte y solo se
   // copia a `out` si todo es válido.
   std::unique_ptr<AppConfig> cfgPtr(new AppConfig());
   std::unique_ptr<RelayConfig[]> tmp(new RelayConfig[MAX_RELAYS]);
-  if (!cfgPtr || !tmp) return "configuracion: sin memoria";
+  if (!cfgPtr || !tmp) return TXT("configuracion: sin memoria");
   AppConfig& cfg = *cfgPtr;
   cfg.dryRun = doc["dryRun"] | true;
   cfg.solar = doc["solar"] | false;
@@ -105,46 +106,46 @@ const char* decodeConfig(const char* json, size_t len, AppConfig& out, RelayConf
   cfg.batteryCells = doc["batteryCells"] | cfg.batteryCells;
   const char* socSrc = doc["socSource"] | (cfg.socFromInverter ? "inverter" : "estimator");
   cfg.socFromInverter = !strcmp(socSrc, "inverter");
-  if (!cfg.socFromInverter && strcmp(socSrc, "estimator")) return "configuracion: fuente de SOC desconocida";
+  if (!cfg.socFromInverter && strcmp(socSrc, "estimator")) return TXT("configuracion: fuente de SOC desconocida");
   JsonObjectConst sf = doc["safety"];
   cfg.safety.criticalSocPct = sf["criticalSoc"] | cfg.safety.criticalSocPct;
   cfg.safety.criticalHystPct = sf["criticalHyst"] | cfg.safety.criticalHystPct;
   cfg.safety.staggerS = sf["staggerS"] | cfg.safety.staggerS;
   cfg.safety.maxTotalW = sf["maxTotalW"] | cfg.safety.maxTotalW;
   if (const char* e = validate(cfg.safety)) return e;
-  if (!(cfg.batteryAh >= 10 && cfg.batteryAh <= 2000)) return "configuracion: capacidad de bateria fuera de rango";
-  if (cfg.batteryCells < 4 || cfg.batteryCells > 16) return "configuracion: celdas de bateria entre 4 y 16";
+  if (!(cfg.batteryAh >= 10 && cfg.batteryAh <= 2000)) return TXT("configuracion: capacidad de bateria fuera de rango");
+  if (cfg.batteryCells < 4 || cfg.batteryCells > 16) return TXT("configuracion: celdas de bateria entre 4 y 16");
 
   JsonArrayConst relays = doc["relays"];
-  if (relays.size() > MAX_RELAYS) return "configuracion: demasiados reles";
+  if (relays.size() > MAX_RELAYS) return TXT("configuracion: demasiados reles");
   for (JsonObjectConst r : relays) {
     RelaySpec& s = cfg.relays[cfg.nRelays];
     copyStr(s.name, sizeof s.name, r["name"]);
     copyStr(s.host, sizeof s.host, r["host"]);
-    if (!s.host[0]) return "rele: falta la direccion (host)";
+    if (!s.host[0]) return TXT("rele: falta la direccion (host)");
     s.open = r["open"] | false;
-    if (!parseTemplate(r["template"], s.tpl)) return "rele: plantilla desconocida";
+    if (!parseTemplate(r["template"], s.tpl)) return TXT("rele: plantilla desconocida");
     s.nominalW = r["nominalW"] | 0.0f;
     s.essential = r["essential"] | false;
-    if (!parseAction(r["fixed"], s.fixed, ActionType::Off)) return "rele: accion fija desconocida";
-    if (!parseAction(r["normal"], s.normal, ActionType::Cycle)) return "rele: rutina normal no valida";
-    if (!parseAction(r["austere"], s.austere, ActionType::Cycle)) return "rele: rutina austera no valida";
+    if (!parseAction(r["fixed"], s.fixed, ActionType::Off)) return TXT("rele: accion fija desconocida");
+    if (!parseAction(r["normal"], s.normal, ActionType::Cycle)) return TXT("rele: rutina normal no valida");
+    if (!parseAction(r["austere"], s.austere, ActionType::Cycle)) return TXT("rele: rutina austera no valida");
     s.socLow = r["socLow"] | s.socLow;
     s.hyst = r["hyst"] | s.hyst;
     s.offFirst = r["offFirst"] | false;
     s.socOff = r["socOff"] | 0.0f;
-    if (!(s.socOff >= 0 && s.socOff < 100)) return "rele: corte por bateria fuera de 0-99 %";
+    if (!(s.socOff >= 0 && s.socOff < 100)) return TXT("rele: corte por bateria fuera de 0-99 %");
     const char* sched = r["sched"] | "";
     s.sched = !strcmp(sched, "on") ? templates::SchedMode::On : !strcmp(sched, "off") ? templates::SchedMode::Off
                                                                                     : templates::SchedMode::None;
-    if (sched[0] && s.sched == templates::SchedMode::None) return "rele: horario desconocido";
+    if (sched[0] && s.sched == templates::SchedMode::None) return TXT("rele: horario desconocido");
     s.surplusW = r["surplusW"] | s.surplusW;
     s.socMin = r["socMin"] | s.socMin;
     s.minOnS = r["minOnS"] | s.minOnS;
     s.startMin = r["startMin"] | s.startMin;
     s.endMin = r["endMin"] | s.endMin;
     s.offAfterMin = r["offAfterMin"] | s.offAfterMin;
-    if (s.offAfterMin < 1 || s.offAfterMin > 720) return "rele: apagar tras volver la red: entre 1 min y 12 h";
+    if (s.offAfterMin < 1 || s.offAfterMin > 720) return TXT("rele: apagar tras volver la red: entre 1 min y 12 h");
     tmp[cfg.nRelays] = buildRelay(s);
     if (const char* e = validate(tmp[cfg.nRelays])) return e;
     cfg.nRelays++;
