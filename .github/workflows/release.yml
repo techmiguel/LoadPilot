@@ -1,0 +1,44 @@
+name: Release
+
+# Al subir una etiqueta v*: compila las placas con esa versión y deja un borrador con los .bin. Lo publica una persona.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Comprobar versión y CHANGELOG
+        run: |
+          placas=$(python scripts/release.py "$GITHUB_REF_NAME" "$RUNNER_TEMP/notas.md")
+          echo "PLACAS=$placas" >> "$GITHUB_ENV"
+
+      - name: Instalar PlatformIO
+        # click: ver ci.yml
+        run: pip install platformio "click<8.2"
+
+      - name: Compilar
+        # Sin include/secrets.h: se compila con los valores vacíos de secrets.example.h.
+        run: |
+          mkdir dist
+          for placa in $PLACAS; do
+            pio run -e "$placa"
+            bin="dist/loadpilot-${GITHUB_REF_NAME#v}-$placa.bin"
+            cp ".pio/build/$placa/firmware.bin" "$bin"
+            grep -qaF "LOADPILOT-FW:$placa:${GITHUB_REF_NAME#v}" "$bin"
+          done
+
+      - name: Crear el borrador
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.bin --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notas.md"
