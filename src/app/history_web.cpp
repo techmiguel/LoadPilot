@@ -39,6 +39,18 @@ Event pendE[PENDING_EVENTS];
 uint8_t nPendS = 0, nPendE = 0;
 uint32_t lastFlushMs = 0;
 bool ready = false;
+
+// Pasa a `use` los registros desde `from` hasta el más reciente. De 12 en 12 (≤ 240 B de pila): cada lectura abre
+// el fichero, y abrirlo por registro tardaba tanto que la web cortaba la descarga ("Load failed").
+template <typename Rec, typename Fn>
+void eachRecord(RecordRing& ring, uint32_t from, Fn use) {
+  Rec recs[12];
+  while (uint32_t got = ring.readMany(from, 12, recs)) {
+    for (uint32_t k = 0; k < got; k++) use(recs[k]);
+    from += got;
+    yield();
+  }
+}
 }  // namespace
 
 uint32_t recordTime(bool* hasWallTime) {
@@ -108,18 +120,14 @@ void historyCsv(Print& out, uint8_t kind) {
   char buf[192];
   size_t n = kind ? sampleCsvHeader(buf, sizeof buf) : eventCsvHeader(buf, sizeof buf);
   out.write(reinterpret_cast<const uint8_t*>(buf), n);
-  for (uint32_t i = from; i < count; i++) {
-    if (kind) {
-      Sample s;
-      if (!ring.read(i, &s)) break;
-      n = sampleCsv(s, buf, sizeof buf);
-    } else {
-      Event e;
-      if (!ring.read(i, &e)) break;
-      n = eventCsv(e, buf, sizeof buf);
-    }
-    out.write(reinterpret_cast<const uint8_t*>(buf), n);
-    if ((i & 31) == 0) yield();
+  if (kind) {
+    eachRecord<Sample>(ring, from, [&](const Sample& s) {
+      out.write(reinterpret_cast<const uint8_t*>(buf), sampleCsv(s, buf, sizeof buf));
+    });
+  } else {
+    eachRecord<Event>(ring, from, [&](const Event& e) {
+      out.write(reinterpret_cast<const uint8_t*>(buf), eventCsv(e, buf, sizeof buf));
+    });
   }
 }
 
@@ -135,12 +143,7 @@ bool historyDay(DaySummary& d, uint8_t& firstLocalHour) {
   localtime_r(&first, &t);
   firstLocalHour = uint8_t(t.tm_hour);
   uint32_t count = samples.count(), from = count > 1440 ? count - 1440 : 0;
-  Sample s;
-  for (uint32_t i = from; i < count; i++) {
-    if (!samples.read(i, &s)) break;
-    d.add(s);
-    if ((i & 31) == 0) yield();
-  }
+  eachRecord<Sample>(samples, from, [&](const Sample& s) { d.add(s); });
   return true;
 }
 
@@ -159,16 +162,13 @@ void streamCsv(RecordRing& ring, size_t (*header)(char*, size_t), size_t (*line)
   web.send(200, "text/csv; charset=utf-8", "");
   char buf[512];
   size_t used = header(buf, sizeof buf);
-  Rec r;
-  for (uint32_t i = from; i < count; i++) {
-    if (!ring.read(i, &r)) break;
+  eachRecord<Rec>(ring, from, [&](const Rec& r) {
     if (sizeof buf - used < 160) {
       web.sendContent(buf, used);
       used = 0;
     }
     used += line(r, buf + used, sizeof buf - used);
-    if ((i & 63) == 0) yield();
-  }
+  });
   if (used) web.sendContent(buf, used);
   web.sendContent("");  // fin de la respuesta por trozos
 }

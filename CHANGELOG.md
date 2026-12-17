@@ -17,6 +17,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - **Relé al que se le pone contraseña después de añadirlo**: el maestro seguía hablándole con la clave vacía y lo daba
   por perdido. Ahora, si se anuncia con la contraseña de los relés, pasa a usarla solo (nunca al revés).
 - La contraseña de relés vacía de `/net.json` (se guardaba al cambiar la Wi-Fi) ya no tapa la de `secrets.h`.
+- **Historial que no cargaba ("Load failed")**: la web, el CSV de Telegram y el resumen de 24 h leen la flash de 12 en
+  12 registros; antes abrían el fichero una vez por registro.
 
 ## [Sin publicar] · 0.4.1
 ### Añadido

@@ -93,6 +93,9 @@ class RecordRing {
   uint32_t count() const { return count_; }
   uint32_t capacity() const { return cap_; }
   bool read(uint32_t i, void* rec);  // i = 0 es el más antiguo
+  // Lee de una vez hasta n registros seguidos desde i, sin pasar del final del fichero (si el anillo da la
+  // vuelta, el resto sale en la siguiente llamada). Devuelve cuántos leyó; 0 = fin o error.
+  uint32_t readMany(uint32_t i, uint32_t n, void* recs);
   bool clear();
 
  private:

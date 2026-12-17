@@ -15,7 +15,9 @@ namespace {
 struct MemFile : BlockFile {
   std::vector<uint8_t> data;
   bool failWrites = false;
+  uint32_t reads = 0;
   bool readAt(uint32_t off, void* buf, size_t n) override {
+    reads++;
     if (off + n > data.size()) return false;
     memcpy(buf, data.data() + off, n);
     return true;
@@ -66,6 +68,49 @@ void test_ring_wraps_and_keeps_newest() {
   TEST_ASSERT_TRUE(r.read(2, &e));
   TEST_ASSERT_EQUAL_UINT32(5, e.t);
   TEST_ASSERT_FALSE(r.read(3, &e));
+}
+
+// Varios registros de una vez, cortando al final del fichero cuando el anillo da la vuelta.
+void test_ring_read_many_across_wrap() {
+  MemFile f;
+  RecordRing r(f, sizeof(Event), 4);
+  TEST_ASSERT_TRUE(r.open());
+  for (uint32_t t = 1; t <= 6; t++) {  // quedan 3,4,5,6; en el fichero: [5,6,3,4]
+    Event e = ev(t);
+    TEST_ASSERT_TRUE(r.append(&e, 1));
+  }
+  Event out[4];
+  TEST_ASSERT_EQUAL_UINT32(2, r.readMany(0, 4, out));  // 3,4 hasta el final del fichero
+  TEST_ASSERT_EQUAL_UINT32(3, out[0].t);
+  TEST_ASSERT_EQUAL_UINT32(4, out[1].t);
+  TEST_ASSERT_EQUAL_UINT32(2, r.readMany(2, 4, out));  // 5,6
+  TEST_ASSERT_EQUAL_UINT32(5, out[0].t);
+  TEST_ASSERT_EQUAL_UINT32(6, out[1].t);
+  TEST_ASSERT_EQUAL_UINT32(1, r.readMany(3, 9, out));
+  TEST_ASSERT_EQUAL_UINT32(0, r.readMany(4, 1, out));  // pasado el último
+  f.data.resize(8);
+  TEST_ASSERT_EQUAL_UINT32(0, r.readMany(0, 4, out));  // fallo de lectura
+}
+
+// Un día entero (1440 muestras) con el anillo ya dado la vuelta: todas, en orden y con pocas lecturas.
+void test_ring_read_many_full_day() {
+  MemFile f;
+  RecordRing r(f, sizeof(Sample), 1440);
+  TEST_ASSERT_TRUE(r.open());
+  for (uint32_t t = 0; t < 1440 + 500; t++) {
+    Sample s{};
+    s.t = t;
+    TEST_ASSERT_TRUE(r.append(&s, 1));
+  }
+  f.reads = 0;
+  Sample out[12];
+  uint32_t i = 0;
+  while (uint32_t got = r.readMany(i, 12, out)) {
+    for (uint32_t k = 0; k < got; k++) TEST_ASSERT_EQUAL_UINT32(500 + i + k, out[k].t);
+    i += got;
+  }
+  TEST_ASSERT_EQUAL_UINT32(1440, i);
+  TEST_ASSERT_LESS_OR_EQUAL_UINT32(1440 / 12 + 1, f.reads);  // una más por la vuelta del anillo
 }
 
 void test_ring_survives_reopen_and_batches() {
@@ -212,6 +257,8 @@ void test_day_summary_totals() {
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_ring_wraps_and_keeps_newest);
+  RUN_TEST(test_ring_read_many_across_wrap);
+  RUN_TEST(test_ring_read_many_full_day);
   RUN_TEST(test_ring_survives_reopen_and_batches);
   RUN_TEST(test_ring_resets_on_foreign_or_corrupt_header);
   RUN_TEST(test_ring_reports_write_failure);
