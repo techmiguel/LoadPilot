@@ -15,8 +15,9 @@ Versiones: **A** = `main` 7c77ef8 + historial por bloques · **B** = A + textos 
 | RAM libre con Telegram conectado | A | 4,6–7,1 KB; mínimo 2 320 B | Registro técnico |
 | RAM libre con Telegram conectado | B | 17 288 B; mínimo 5 752 B | Registro técnico, una línea |
 | Pila libre mínima tras "Últimas 24 h" | B | 64 B de 4 096 | Registro técnico, una línea |
-| RAM libre y pila | C | sin medir | — |
-| Lecturas del inversor | B | 245, ninguna fallida | Registro técnico |
+| RAM libre con Telegram | C | 14 528 B; mínimo 5 416 B | Registro técnico, una línea |
+| Pila libre mínima | C | 1 184 B de 4 096 | Registro técnico, una línea |
+| Lecturas del inversor | B y C | 245 y 206, ninguna fallida | Registro técnico |
 | RAM estática del firmware | `main` → LP-C6 | 49 264 → 42 636 B (−6 628 B, −13 %) | Compilación de `d1mini` |
 | Pila de la función de los botones | B | 1 056 → 128 B | `-fstack-usage` |
 
@@ -26,10 +27,11 @@ Líneas del registro:
 A  resumen: lecturas 11, fallidas 1 (9.1%), heap 5720 (mín 2320, bloque 5096), pila libre 1184
 A  resumen: lecturas 35, fallidas 1 (2.9%), heap 6128 (mín 2320, bloque 3368), pila libre 1008
 B  resumen: lecturas 245, fallidas 0 (0.0%), heap 17288 (mín 5752, bloque 13200), pila libre 64
+C  resumen: lecturas 206, fallidas 0 (0.0%), heap 14528 (mín 5416, bloque 8936), pila libre 1184
 ```
 
 Límites de estos datos:
 
 - No hay tiempo del CSV anterior al cambio: no se puede decir "N veces más rápido".
-- El mínimo de B no llega a los 6 KB que pide [PILOTO.md](../../PILOTO.md) (V13).
+- El mínimo de RAM de B y C no llega a los 6 KB que pide [PILOTO.md](../../PILOTO.md) (V13).
 - Son minutos de uso, no días: no sirven como dato de estabilidad.
