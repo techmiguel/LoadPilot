@@ -118,6 +118,7 @@ uint32_t restartAtMs = 0;
 const char* bootFwReport = "";
 
 uint32_t minHeap = UINT32_MAX;
+char webUri[20];  // petición web atendida en esta vuelta, para el resumen (el servidor borra la suya al terminar)
 
 // ---------------------------------------------------------------- utilidades
 
@@ -289,6 +290,12 @@ void setup() {
   setupWifi();
   setupOta();
   webRoutesBegin();
+#if defined(ARDUINO_ARCH_ESP8266)
+  web.addHook([](const String&, const String& url, WiFiClient*, LpWebServer::ContentTypeFunction) {
+    snprintf(webUri, sizeof webUri, "%s", url.c_str());
+    return LpWebServer::CLIENT_REQUEST_CAN_CONTINUE;
+  });
+#endif
 
   if (boots > bootguard::SAFE_MODE_AFTER) {
     safeMode = true;
@@ -641,7 +648,7 @@ void controlStep(uint32_t now) {
 // Quién deja menos memoria libre: el mínimo de cada parte del bucle, para el resumen de /log.
 static struct {
   uint32_t web = UINT32_MAX, telegram = UINT32_MAX, rest = UINT32_MAX;
-  char uri[20] = "";        // petición web del mínimo
+  char uri[20] = "";        // petición web del mínimo (vacía: solo conexiones en espera)
   bool webWithTls = false;  // y si Telegram estaba conectado
 } heapLows;
 
@@ -650,7 +657,7 @@ static void noteHeap(uint32_t& low) {
   if (h >= low) return;
   low = h;
   if (&low != &heapLows.web) return;
-  snprintf(heapLows.uri, sizeof heapLows.uri, "%s", web.uri().c_str());
+  snprintf(heapLows.uri, sizeof heapLows.uri, "%s", webUri);
   heapLows.webWithTls = telegramOpen();
 }
 
@@ -658,6 +665,7 @@ void loop() {
   board::mdnsUpdate();
   ArduinoOTA.handle();
   noteHeap(heapLows.rest);
+  webUri[0] = 0;
   web.handleClient();
   noteHeap(heapLows.web);
   uint32_t now = millis();
@@ -722,7 +730,8 @@ void loop() {
                   statReads, statFails, statReads ? 100.0f * statFails / statReads : 0.0f, heap,
                   minHeap, board::maxFreeBlock(), board::freeStack(), WiFi.status() == WL_CONNECTED ? "OK" : "sin conexión",
                   WiFi.localIP().toString().c_str());
-    LOG.printf_P(PSTR("# memoria mínima: web %u (%s%s), Telegram %u, resto %u\n"), heapLows.web, heapLows.uri,
+    LOG.printf_P(PSTR("# memoria mínima: web %u (%s%s), Telegram %u, resto %u\n"), heapLows.web,
+                 heapLows.uri[0] ? heapLows.uri : "en espera",
                  heapLows.webWithTls ? ", con Telegram" : "", heapLows.telegram, heapLows.rest);
   }
 }
