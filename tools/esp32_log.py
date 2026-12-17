@@ -199,7 +199,7 @@ def main(argv=None) -> int:
         escribir("##", f"fin: {cont['lineas']} líneas, {cont['fallos']} con !!, {cont['avisos']} avisos, "
                        f"{cont['notas']} notas, {cont['cortes']} cortes del puerto")
         f.close()
-        print(f"\nLog guardado en:\n  {ruta}\nEnvíaselo a Claude (o déjalo ahí: lo lee de la carpeta logs/).")
+        print(f"\nLog guardado en:\n  {ruta}\nQueda también en la carpeta logs/ para revisarlo después.")
     return 0
 
 
