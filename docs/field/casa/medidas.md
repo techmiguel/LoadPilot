@@ -30,6 +30,26 @@ B  resumen: lecturas 245, fallidas 0 (0.0%), heap 17288 (mín 5752, bloque 13200
 C  resumen: lecturas 206, fallidas 0 (0.0%), heap 14528 (mín 5416, bloque 8936), pila libre 1184
 ```
 
+### Memoria al abrir la web (LP-C7)
+
+Versiones: **D** = C + medidor de memoria mínima (0.4.3-prueba5) · **E** = D + como mucho 2 conexiones web en espera, en
+vez de 5, y sin pedir favicon (0.4.3-prueba6). Telegram conectado en las dos.
+
+| Memoria libre mínima | D, 1.er minuto | D, tras navegar | E, 1.er minuto | E, tras navegar |
+|---|---|---|---|---|
+| Entre vueltas del bucle (`mín` del resumen) | 10 992 B | 5 440 B | 9 880 B | **9 880 B** |
+| Dentro de la web | 8 792 B | 3 992 B | 7 808 B | 7 808 B |
+| Dentro de Telegram | 4 720 B | 4 720 B | 3 584 B | 3 584 B |
+
+```text
+D  resumen: lecturas 21, fallidas 1 (4.8%), heap 11912 (mín 5440, bloque 10688), pila libre 1264
+D  memoria mínima: web 3992 (, con Telegram), Telegram 4720, resto 5440
+E  resumen: lecturas 44, fallidas 1 (2.3%), heap 13744 (mín 9880, bloque 11864), pila libre 1616
+E  memoria mínima: web 7808 (/api/config, con Telegram), Telegram 3584, resto 9880
+```
+
+Una sesión de unos minutos con cada versión, navegando a mano: los recorridos no son idénticos.
+
 Límites de estos datos:
 
 - No hay tiempo del CSV anterior al cambio: no se puede decir "N veces más rápido".
