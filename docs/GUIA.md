@@ -214,6 +214,18 @@ Los relés con SmartRele anterior a 1.4 no hablan ESP-NOW: la primera vez se act
 Solo se instalan firmwares de LoadPilot para esa placa. Si uno nuevo falla al arrancar tres veces seguidas,
 el maestro entra en **modo seguro** (sin reglas ni relés; web, OTA y Telegram activos) para poder instalar otro.
 
+> Los `.bin` de [GitHub Releases](https://github.com/techmiguel/LoadPilot/releases) no llevan claves: la web queda en
+> solo lectura, sin OTA por red ni Wi-Fi propia, y la placa solo se conecta si la Wi-Fi ya se guardó desde su web. Si
+> tu maestro está compilado con `include/secrets.h`, compila tú la versión nueva en vez de instalar ese `.bin`.
+
+### Publicar una versión
+1. En una rama, pon la versión en `platformio.ini` (`LOADPILOT_VERSION` de la placa) y la fecha en su sección del
+   `CHANGELOG.md`: `## 0.4.3 · 18/12/2026` en vez de `## [Sin publicar] · 0.4.3`. Fusiónala.
+2. En `main` actualizado: `git tag v0.4.3` y `git push origin v0.4.3`.
+3. GitHub compila las placas que tienen esa versión y deja un **borrador** con los `.bin` y las notas. Si la versión o
+   el CHANGELOG no cuadran, falla y no crea nada.
+4. Revisa el borrador, comprueba que la CI de la etiqueta está en verde y pulsa **Publish release**.
+
 ---
 
 ## 8b. Maestro ESP32-S3 con el inversor SPI-10K-UP

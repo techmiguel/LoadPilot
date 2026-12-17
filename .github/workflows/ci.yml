@@ -23,8 +23,8 @@ jobs:
         # El esptool que trae pioarduino 54.03.21 no funciona con click 8.2 (get_metavar pide ctx): se fija 8.1.
         run: pip install platformio pyserial pytest "click<8.2"
 
-      - name: Pruebas del simulador del inversor y del lector de log (tools/)
-        run: python -m pytest -q tools/srne_sim tools/test_esp32_log.py
+      - name: Pruebas del simulador del inversor, del lector de log y de las versiones (tools/)
+        run: python -m pytest -q tools/srne_sim tools/test_esp32_log.py tools/test_release.py
 
       - name: Pruebas del núcleo (PC)
         run: pio test -e native
