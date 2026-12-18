@@ -523,9 +523,12 @@ void telegramLoop() {
   bool wasOpen = bot.isOpen();
   uint32_t before = ESP.getFreeHeap(), t0 = millis();
   bot.loop(onUpdate);
-  if (wasOpen != bot.isOpen() || millis() - t0 > 2000)  // memoria y tiempo al abrir/cerrar la conexión TLS
-    LOG.printf_P(PSTR("# telegram: conexion %s · %lu ms · heap %u -> %u\n"), bot.isOpen() ? "abierta" : "cerrada",
-               (unsigned long)(millis() - t0), before, ESP.getFreeHeap());
+  if (wasOpen != bot.isOpen() || millis() - t0 > 2000) {  // memoria y tiempo al abrir/cerrar la conexión TLS
+    LOG.printf_P(PSTR("# telegram: conexion %s · %lu ms · heap %u -> %u"), bot.isOpen() ? "abierta" : "cerrada",
+                 (unsigned long)(millis() - t0), before, ESP.getFreeHeap());
+    if (!wasOpen && bot.isOpen()) LOG.printf_P(PSTR(" · mín al conectar %u"), bot.connectLow());
+    LOG.println();
+  }
   watchRelayOta();
   static String shown;  // registrar cada error nuevo una sola vez
   if (bot.lastError() != shown) {

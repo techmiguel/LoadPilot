@@ -84,11 +84,9 @@ bool TelegramBot::ensureConnected() {
   if (WiFi.status() != WL_CONNECTED || int32_t(millis() - nextConnectMs_) < 0) return false;
   time_t now = time(nullptr);
   if (now < 1700000000) return false;  // sin hora no se puede validar el certificado
-  // Sin memoria suficiente, el saludo TLS deja el montón a cero y el maestro acaba reiniciándose por el watchdog
-  // (medido en placa: el primero gasta ~19,5 KB; los siguientes, con la sesión reanudada, ~6,5 KB). Mejor no
-  // conectar y reintentar: el control de los relés sigue funcionando sin Telegram.
-  uint32_t need = connectedOnce_ ? RECONNECT_HEAP : FIRST_CONNECT_HEAP;
-  if (ESP.getFreeHeap() < need || board::maxFreeBlock() < MIN_BLOCK) {
+  // Sin memoria suficiente, el saludo TLS deja el montón a cero y el maestro acaba reiniciándose por el watchdog.
+  // Mejor no conectar y reintentar: el control de los relés sigue funcionando sin Telegram.
+  if (ESP.getFreeHeap() < CONNECT_HEAP || board::maxFreeBlock() < MIN_BLOCK) {
     lastError_ = F("poca memoria para conectar con Telegram: se reintenta en 1 min (ver resumen en /log)");
     lowMemory_++;
     nextConnectMs_ = millis() + 60000;
@@ -110,10 +108,11 @@ bool TelegramBot::ensureConnected() {
   tls_->setCACert(TELEGRAM_ROOT_CA);
   tls_->setTimeout(IO_TIMEOUT_MS);
 #endif
-  if (tls_->connect(HOST, 443)) {
+  bool ok = tls_->connect(HOST, 443);
+  connectLow_ = board::heapLowPeek();  // el saludo TLS solo, sin los mensajes que vienen después
+  if (ok) {
     tls_->setNoDelay(true);  // sin Nagle: la cabecera y el cuerpo de cada petición salen sin esperar confirmaciones
     backoffS_ = 0;
-    connectedOnce_ = true;
     return true;
   }
   char err[96];
