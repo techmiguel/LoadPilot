@@ -62,8 +62,9 @@ class TelegramBot {
  private:
   static constexpr uint32_t FAST_FOR_MS = 120000;
   static constexpr uint32_t DOCUMENT_MS = 90000;  // plazo máximo para subir un fichero (CSV)
-  // Memoria libre necesaria para abrir la conexión TLS (medido en placa, docs/adr/0015).
-  static constexpr uint32_t FIRST_CONNECT_HEAP = 23000, RECONNECT_HEAP = 10000, MIN_BLOCK = 6500;
+  // Memoria libre necesaria para abrir la conexión TLS: el saludo gasta hasta ~21 KB, también al reconectar
+  // (medido en placa, docs/field/casa/medidas.md), y se dejan ~3 KB de margen.
+  static constexpr uint32_t CONNECT_HEAP = 24000, MIN_BLOCK = 6500;
   bool ensureConnected();
   struct Response {
     size_t length = 0;
@@ -93,7 +94,6 @@ class TelegramBot {
   long long offset_ = 0;
   uint32_t nextPollMs_ = 0, nextConnectMs_ = 0, backoffS_ = 0, fastUntilMs_ = 0, lowMemory_ = 0, connectLow_ = 0;
   uint8_t badReads_ = 0;
-  bool connectedOnce_ = false;
   String queue_[QUEUE];
   bool qPanel_[QUEUE] = {};
   String panel_;

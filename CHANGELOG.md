@@ -20,6 +20,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 ### Corregido
 - **Telegram no conectaba en el D1 Mini con la web abierta**: faltaba memoria. Se liberan 6,6 KB de RAM fija (textos a
   flash, ADR 0015).
+- **Reconectar con Telegram podía dejar al maestro sin memoria**: se intentaba con 10 KB libres y el saludo gasta
+  ~19 KB. Ahora, primera conexión y reconexiones esperan a tener 24 KB.
 - **"Últimas 24 h" en Telegram reiniciaba el maestro**: se agotaba la pila (unos 1,6 KB menos).
 - Al abrir la web quedaba poca memoria en el D1 Mini: como mucho 2 conexiones en espera (antes 5); las demás reintentan.
 - **Relé al que se le pone contraseña después de añadirlo**: el maestro seguía hablándole con la clave vacía y lo daba

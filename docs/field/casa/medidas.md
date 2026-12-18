@@ -50,7 +50,25 @@ E  memoria mínima: web 7808 (/api/config, con Telegram), Telegram 3584, resto 9
 
 Una sesión de unos minutos con cada versión, navegando a mano: los recorridos no son idénticos.
 
-Límites de estos datos:
+### Memoria al conectar con Telegram (LP-C8)
+
+Versión **F** = E + mínimo durante el saludo TLS en la línea `conexion abierta` (0.4.3-prueba7), 18/12/2026.
+
+| Conexión | Libre antes | Mínimo al conectar | Gasta el saludo | Tiempo |
+|---|---|---|---|---|
+| Primera, al arrancar | 29 584 B | 8 648 B | 20 936 B | 7 233 ms |
+| Reconexión tras cortar el hotspot | 24 824 B | 5 832 B | 18 992 B | 6 808 ms |
+
+```text
+F  telegram: conexion abierta · 7233 ms · heap 29584 -> 15240 · mín al conectar 8648
+F  telegram: conexion abierta · 6808 ms · heap 24824 -> 11688 · mín al conectar 5832
+F  resumen: lecturas 8570, fallidas 10 (0.1%), heap 12992 (mín 7904, bloque 11440), pila libre 864
+F  memoria mínima: web 6152 (/api/status, con Telegram), Telegram 6168, resto 7800
+```
+
+La reconexión gasta casi lo mismo que la primera (el código suponía ~6,5 KB). Las dos últimas líneas son de unas
+12 h de uso con otro arranque de la misma versión. Una medida de cada tipo.
+
 
 - No hay tiempo del CSV anterior al cambio: no se puede decir "N veces más rápido".
 - El mínimo de RAM de B y C no llega a los 6 KB que pide [PILOTO.md](../../PILOTO.md) (V13).
