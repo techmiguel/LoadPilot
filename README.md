@@ -72,6 +72,8 @@ against the real inverter, the simulator and the unit tests. Design decisions ar
 
 Wiring in [docs/hardware.md](docs/hardware.md); protocol and register map in
 [docs/inverters/sumry.md](docs/inverters/sumry.md).
+A dedicated master board with RS232, RS485 and USB inputs, still **design only**, is in
+[hardware/loadpilot-board/](hardware/loadpilot-board/).
 
 <p align="center">
   <img src="docs/img/loadpilot_instalacion.png" alt="Illustration of the home pilot: hybrid inverter, LiFePO4 battery, LoadPilot master and a SmartRele switching the fridge" width="100%">
