@@ -154,10 +154,10 @@ Checked with KiCad 10 and the kicad-verify gate (profile `jlcpcb-1-2-layer-stand
 
 - ERC: 0 errors, 0 warnings.
 - DRC: 0 errors, 0 unrouted connections, schematic and board in sync. 15 silkscreen warnings (text touching the board edge or a pad), cosmetic.
-- kicad-verify: 28 of 43 requirements verified, including pins against the datasheets, BOM and Gerbers against the board, and the RJ45 pin 4 left open. Open items:
+- kicad-verify: 30 of 43 requirements verified, 0 failed, including pins against the datasheets, BOM and Gerbers against the board, and the RJ45 pin 4 left open. Three findings are accepted as deviations:
   - J3 pads 9–12 have no schematic pin: they are the RJ45's two built-in LEDs, not used.
   - U1 and J1 placement coordinates differ from their pad centres (3.6 and 1.5 mm): to be confirmed in JLCPCB's preview.
-  - Human sign-offs not done: fit, polarity, placement preview and prototype test.
+- Not done yet: the independent design review, the approved-footprint list and the human sign-offs (fit, polarity, placement preview and prototype test).
 
 The tracks were routed with Freerouting. The USB lines are not impedance-controlled: fine for USB Full Speed (12 Mbit/s), which is what USB-serial bridges use.
 
