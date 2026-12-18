@@ -156,12 +156,12 @@ Checked with KiCad 10 and the kicad-verify gate (profile `jlcpcb-1-2-layer-stand
 
 - ERC: 0 errors, 0 warnings.
 - DRC: 0 errors, 0 unrouted connections, schematic and board in sync. 4 warnings: the library silkscreen of U1 and J1 runs past the board edge, where it is clipped.
-- kicad-verify gate (deterministic checks plus the independent review): 33 of 43 requirements verified, 0 failed, including pins against the datasheets, BOM and Gerbers against the board, power and protection against the part ratings, and the RJ45 pin 4 left open. Three findings are accepted as deviations:
+- kicad-verify gate (deterministic checks plus the independent review): 35 of 43 requirements verified, 0 failed, including pins against the datasheets, BOM and Gerbers against the board, power and protection against the part ratings, and the RJ45 pin 4 left open. Three findings are accepted as deviations:
   - J3 pads 9–12 have no schematic pin: they are the RJ45's two built-in LEDs, not used.
   - U1 and J1 placement coordinates differ from their pad centres (3.6 and 1.5 mm): to be confirmed in JLCPCB's preview.
-- 6 requirements are not verifiable from files alone: the approved-footprint list, two parts whose datasheets are image-only PDFs (SM712, USB-A), polarity of the two TVS parts, isolation (none on this board) and one design-intent field. The SM712 pinout was checked by hand against its datasheet drawing.
+- 5 requirements are not verifiable from files alone: pinout and footprint for the parts whose datasheets are image-only drawings (SM712, USB-C, USB-A, buttons), the automatic polarity check of the two TVS parts, isolation (none on this board) and one design-intent field. Those parts were checked by hand against their drawings instead.
 - Independent review (`kicadverify review`, run against the part datasheets): it found that rev A lacked TVS protection on the USB-C and RS485 lines, that J4 pin 2 could back-feed the regulator, and that the MAX3232E lacked the 1 µF VCC capacitor its IEC ESD rating needs. All four are fixed in rev B.
-- Still open, and the designer's call: the approved-footprint list (20 footprints) and the human sign-offs (fit, polarity, JLCPCB placement preview and prototype test).
+- Human checks: the 20 footprints are approved against the datasheets of the ordered parts, and polarity and pin 1 are signed off (HUM-POL-001). Still open: the 1:1 paper fit check with the real parts, JLCPCB's placement preview and the prototype test.
 
 The tracks were routed with Freerouting. The USB lines are not impedance-controlled: fine for USB Full Speed (12 Mbit/s), which is what USB-serial bridges use.
 
@@ -173,6 +173,7 @@ The tracks were routed with Freerouting. The USB lines are not impedance-control
 - The AMS1117-3.3 drops up to 1.3 V at 0.8 A (datasheet), so the 3.3 V rail needs about 4.6 V at the board. A long or thin USB-C cable plus Wi-Fi peaks and a loaded USB-A port could pull it below that. Not measured.
 - The AMS1117 output capacitors are ceramic (C3 22 µF, C4 10 µF); the AMS datasheet specifies 22 µF tantalum for stability. Check the 3.3 V rail for oscillation on the prototype.
 - The SMF5.0A stand-off voltage is 5.0 V; a charger at the top of the USB range (5.25 V) is above it, so the TVS leaks more than its rated 400 µA there. Its breakdown is 6.4 V minimum, so it does not clamp normal VBUS.
+- The USB-A port voltage can sag: F1 can measure up to 1 Ω before it trips (datasheet), about 0.5 V at 500 mA, on top of the USB-C cable drop. Not measured.
 - About 490 µF (C1 + C2) sits on the USB-C VBUS with no inrush limiting, more than the 10 µF the USB spec allows a device at attach. A phone charger is expected to cope, but this has not been measured; some chargers may trip on plug-in.
 - The RS232 port has one channel (TX/RX). No RTS/CTS.
 - Firmware support for the LEDs and for the RS232/RS485 UARTs is not in LoadPilot yet.
