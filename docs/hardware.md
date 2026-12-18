@@ -28,6 +28,14 @@ Línea al inversor: **2400 baudios 8N1** por UART hardware ([ADR 0017](adr/0017-
 sigue sirviendo para flashear, pero el maestro ya no escribe mensajes en él: se leen en `http://<maestro>/`
 (últimos 2 KB) o con un adaptador USB-serie en D4. Las herramientas `tools_*` usan los mismos pines D7/D8.
 
+### Prototipo en casa
+
+D1 Mini y módulo MAX3232 sobre placa perforada, leyendo el inversor Sumry. En servicio desde el 26/11/2026.
+
+| Cara superior | Cara inferior |
+|---|---|
+| ![D1 Mini en la placa perforada, cara superior](img/home-d1mini-top.jpg) | ![Cara inferior con el módulo MAX3232](img/home-d1mini-bottom.jpg) |
+
 ## ESP32-S3 ↔ SPI-10K-UP (cliente, ADR 0023)
 
 El inversor se lee por su **USB-B** (cable de impresora), que lleva un CH340 dentro. El ESP32-S3 hace de host USB
@@ -59,6 +67,12 @@ devkit, el USB-A para el inversor y protección:
 | F1: fusible rearmable (PTC) 500 mA | En el 5 V hacia VBUS | Un corto en el cable del inversor no tumba la placa |
 | C1 100 µF + C2 100 nF | VBUS–GND, junto al USB-A | Picos al enchufar el inversor |
 | C3 470 µF | 5V–GND, junto al devkit | Las caídas de tensión que reiniciaban la placa (*brownout*) |
+
+Prototipo del cliente montado:
+
+| Cara superior | Cara inferior |
+|---|---|
+| ![Devkit ESP32-S3 en la placa perforada, cara superior](img/client-esp32s3-top.jpg) | ![Cara inferior con el USB-A y los condensadores](img/client-esp32s3-bottom.jpg) |
 
 - D+ y D− cortos (< 5 cm) y paralelos; no hacen falta resistencias (el S3 las lleva dentro).
 - Una sola fuente: el USB de la placa con un cargador de 5 V ≥ 1 A. No metas otros 5 V por el pin 5V.
