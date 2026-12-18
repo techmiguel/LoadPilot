@@ -66,6 +66,18 @@ F  resumen: lecturas 8570, fallidas 10 (0.1%), heap 12992 (mín 7904, bloque 114
 F  memoria mínima: web 6152 (/api/status, con Telegram), Telegram 6168, resto 7800
 ```
 
+**G** = F + umbral único de 24 KB para conectar y reconectar (0.4.3-prueba8). Reconexión tras cortar el hotspot:
+
+```text
+G  telegram: conexion cerrada · 6340 ms · heap 12008 -> 24904
+G  resumen: lecturas 35, fallidas 0 (0.0%), heap 25728 (mín 6872, bloque 19640), pila libre 1328, Wi-Fi sin conexión
+G  memoria mínima: web 4920 (/api/status, con Telegram), Telegram 4264, resto 6656
+G  telegram: conexion abierta · 6442 ms · heap 24000 -> 11200 · mín al conectar 3984
+```
+
+Con G el saludo gastó 20 016 B y dejó 3 984 B: reconecta, con poco margen. Sin Telegram conectado quedan ~25 KB
+libres, así que el umbral no puede subir mucho más sin impedir la reconexión.
+
 La reconexión gasta casi lo mismo que la primera (el código suponía ~6,5 KB). Las dos últimas líneas son de unas
 12 h de uso con otro arranque de la misma versión. Una medida de cada tipo.
 
