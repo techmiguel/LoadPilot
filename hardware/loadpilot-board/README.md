@@ -46,7 +46,7 @@
 | MCU | ESP32-S3-WROOM-1-N4 (4 MB flash, on-board PCB antenna) |
 | Power input | 5 V from USB-C (power only, CC pins pulled down 5.1 kΩ), SMF5.0A TVS on VBUS |
 | Regulator | AMS1117-3.3 LDO |
-| RS232 | MAX3232E (±15 kV ESD on the RS232 pins, per TI), on its own UART (GPIO17 TX, GPIO18 RX) |
+| RS232 | MAX3232E (±15 kV IEC ESD on the RS232 pins per TI, which asks for the 1 µF VCC capacitor C13), on its own UART (GPIO17 TX, GPIO18 RX) |
 | RS485 | SP3485, on its own UART (GPIO15 DI, GPIO16 RO, GPIO7 DE/RE), 120 Ω terminator on a jumper, SM712 TVS on A/B |
 | USB host | USB-A socket on the ESP32-S3 native USB (GPIO19/20), 500 mA PTC fuse on VBUS, USBLC6-2 ESD protection |
 | LEDs | PWR (green, fixed on 3.3 V), WIFI GPIO4 (blue), INV GPIO5 (orange), RELAY GPIO6 (red) |
@@ -155,11 +155,13 @@ freecadcmd enclosure/generate_enclosure.py
 Checked with KiCad 10 and the kicad-verify gate (profile `jlcpcb-1-2-layer-standard`):
 
 - ERC: 0 errors, 0 warnings.
-- DRC: 0 errors, 0 unrouted connections, schematic and board in sync. 15 silkscreen warnings (text touching the board edge or a pad), cosmetic.
-- kicad-verify: 30 of 43 requirements verified, 0 failed, including pins against the datasheets, BOM and Gerbers against the board, and the RJ45 pin 4 left open. Three findings are accepted as deviations:
+- DRC: 0 errors, 0 unrouted connections, schematic and board in sync. 4 warnings: the library silkscreen of U1 and J1 runs past the board edge, where it is clipped.
+- kicad-verify gate (deterministic checks plus the independent review): 33 of 43 requirements verified, 0 failed, including pins against the datasheets, BOM and Gerbers against the board, power and protection against the part ratings, and the RJ45 pin 4 left open. Three findings are accepted as deviations:
   - J3 pads 9–12 have no schematic pin: they are the RJ45's two built-in LEDs, not used.
   - U1 and J1 placement coordinates differ from their pad centres (3.6 and 1.5 mm): to be confirmed in JLCPCB's preview.
-- Not done yet: the independent design review, the approved-footprint list and the human sign-offs (fit, polarity, placement preview and prototype test).
+- 6 requirements are not verifiable from files alone: the approved-footprint list, two parts whose datasheets are image-only PDFs (SM712, USB-A), polarity of the two TVS parts, isolation (none on this board) and one design-intent field. The SM712 pinout was checked by hand against its datasheet drawing.
+- Independent review (`kicadverify review`, run against the part datasheets): it found that rev A lacked TVS protection on the USB-C and RS485 lines, that J4 pin 2 could back-feed the regulator, and that the MAX3232E lacked the 1 µF VCC capacitor its IEC ESD rating needs. All four are fixed in rev B.
+- Still open, and the designer's call: the approved-footprint list (20 footprints) and the human sign-offs (fit, polarity, JLCPCB placement preview and prototype test).
 
 The tracks were routed with Freerouting. The USB lines are not impedance-controlled: fine for USB Full Speed (12 Mbit/s), which is what USB-serial bridges use.
 
@@ -168,6 +170,10 @@ The tracks were routed with Freerouting. The USB lines are not impedance-control
 - The SP3485 has no fail-safe bias resistors: an idle, unterminated RS485 line may read noise. Most inverters bias their own port.
 - The board does not read the charger's current advertisement (CC pins only pulled down). Use a 5 V charger of at least 1.5 A: estimated budget, ESP32-S3 Wi-Fi peaks plus up to 500 mA on the USB-A port, not measured.
 - The USB-C input has a TVS but no reverse-polarity or overvoltage cut-off.
+- The AMS1117-3.3 drops up to 1.3 V at 0.8 A (datasheet), so the 3.3 V rail needs about 4.6 V at the board. A long or thin USB-C cable plus Wi-Fi peaks and a loaded USB-A port could pull it below that. Not measured.
+- The AMS1117 output capacitors are ceramic (C3 22 µF, C4 10 µF); the AMS datasheet specifies 22 µF tantalum for stability. Check the 3.3 V rail for oscillation on the prototype.
+- The SMF5.0A stand-off voltage is 5.0 V; a charger at the top of the USB range (5.25 V) is above it, so the TVS leaks more than its rated 400 µA there. Its breakdown is 6.4 V minimum, so it does not clamp normal VBUS.
+- About 490 µF (C1 + C2) sits on the USB-C VBUS with no inrush limiting, more than the 10 µF the USB spec allows a device at attach. A phone charger is expected to cope, but this has not been measured; some chargers may trip on plug-in.
 - The RS232 port has one channel (TX/RX). No RTS/CTS.
 - Firmware support for the LEDs and for the RS232/RS485 UARTs is not in LoadPilot yet.
 

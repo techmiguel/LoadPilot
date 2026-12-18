@@ -13649,7 +13649,7 @@
 				)
 			)
 		)
-		(property "Value" "100nF"
+		(property "Value" "1uF"
 			(at 0 1.430001 0)
 			(unlocked yes)
 			(layer "F.SilkS")
@@ -13673,7 +13673,7 @@
 				)
 			)
 		)
-		(property "Description" "Unpolarized capacitor"
+		(property "Description" "1 uF 50 V X5R 0603. TI requires at least 1 uF on the MAX3232E (D package) VCC for its IEC ESD rating"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -13696,7 +13696,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C14663"
+		(property "LCSC" "C15849"
 			(at 0 0 0)
 			(layer "F.SilkS")
 			(hide yes)
