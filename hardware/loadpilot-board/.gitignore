@@ -1,0 +1,10 @@
+# Configuración y reportes locales de kicad-verify: no se publican
+verification/
+# Ficheros temporales de KiCad
+*.lck
+*-backups/
+fp-info-cache
+*.kicad_prl
+.history/
+__pycache__/
+*.FCBak

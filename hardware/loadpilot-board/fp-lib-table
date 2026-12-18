@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+
+  (lib (name "LoadPilot") (type "KiCad") (uri "${KIPRJMOD}/LoadPilot.pretty") (options "") (descr "")))
