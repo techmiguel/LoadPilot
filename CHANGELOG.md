@@ -12,7 +12,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - **Batería de 48 V** y **SOC del inversor** (si la batería tiene BMS) en Ajustes.
 - La web muestra el n.º de serie del inversor y el estado del USB.
 
-## [Sin publicar] · 0.4.3
+## 0.4.3 · 18/12/2026
 ### Añadido
 - `/log`: memoria mínima real de la web, Telegram y el resto, con la petición web que la causó.
 - `/log`: memoria mínima durante la conexión cifrada con Telegram (línea "conexion abierta").
@@ -30,7 +30,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - **Historial que no cargaba ("Load failed")**: la web, el CSV de Telegram y el resumen de 24 h leen la flash de 12 en
   12 registros; antes abrían el fichero una vez por registro.
 
-## [Sin publicar] · 0.4.1
+## 0.4.1 · sin publicar por separado: incluida en la 0.4.3
 ### Añadido
 - **Tras reiniciar el maestro, los relés siguen igual**: antes de ordenar nada pregunta a cada relé qué hace; si ya es
   lo que toca, lo deja seguir (una rutina 60/180 que llevaba 100 min apagada sigue por el minuto 100; antes volvía a
