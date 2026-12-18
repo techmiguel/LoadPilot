@@ -8,3 +8,5 @@ fp-info-cache
 .history/
 __pycache__/
 *.FCBak
+# Hojas de datos descargadas para la revisión (copyright de cada fabricante)
+datasheets/

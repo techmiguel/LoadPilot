@@ -16,8 +16,8 @@ Piezas:
         atraviesan tapa, poste y PCB, y roscan en la columna) y ventanas para los LED.
 RESET, BOOT y el conector J4 de programación quedan dentro: se usan con la tapa quitada.
 
-Las alturas de los conectores son ESTIMADAS: KiCad 10 no trae modelo 3D de estos conectores.
-Compruébalas con la hoja de datos de cada pieza antes de imprimir.
+KiCad 10 no trae modelo 3D de J1, J2 ni J3: sus alturas salen de los planos de la hoja de datos
+(Connfly DS1128-09, Connfly DS1095, HRO TYPE-C-31-M-12). El ajuste no se ha comprobado con piezas reales.
 """
 import os
 import FreeCAD as App
@@ -40,10 +40,10 @@ LT = 2.0            # grosor de la tapa
 Z_PCB = FLOOR + STAND           # cara inferior del PCB
 Z_TOP = Z_PCB + PCB_T           # cara superior del PCB
 
-# Alturas sobre la cara superior del PCB. ESTIMADAS, sin medir.
-H_RJ45 = 13.5       # J3 Connfly DS1128 (pieza más alta)
-H_USBA = 7.0        # J2 Connfly DS1095
-H_USBC = 3.3        # J1 HRO TYPE-C-31-M-12
+# Alturas sobre la cara superior del PCB, de los planos de cada hoja de datos (sin medir).
+H_RJ45 = 13.1       # J3 Connfly DS1128-09 (pieza más alta)
+H_USBA = 7.1        # J2 Connfly DS1095
+H_USBC = 3.26       # J1 HRO TYPE-C-31-M-12
 AIR = 1.5           # aire sobre la pieza más alta
 Z_LID = Z_TOP + H_RJ45 + AIR    # cara inferior de la tapa
 
