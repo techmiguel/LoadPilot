@@ -72,7 +72,7 @@ against the real inverter, the simulator and the unit tests. Design decisions ar
 
 Wiring in [docs/hardware.md](docs/hardware.md); protocol and register map in
 [docs/inverters/sumry.md](docs/inverters/sumry.md).
-A dedicated master board with RS232, RS485 and USB inputs, still **design only**, is in
+A dedicated master board with RS232, RS485 and USB inputs (rev B, ready to order, **not built yet**) is in
 [hardware/loadpilot-board/](hardware/loadpilot-board/).
 
 <p align="center">
@@ -83,6 +83,12 @@ A dedicated master board with RS232, RS485 and USB inputs, still **design only**
 The client installation uses an **ESP32-S3** master that reads a Bluesun SPI-10K-UP through the inverter's own USB
 port (the ESP32-S3 acts as USB host for the CH340 inside it), SRNE Modbus at 9600 baud; see
 [ADR 0023](docs/adr/0023-esp32s3-usb-host-y-simulador.md).
+
+The two masters in service today are dev boards on perfboard:
+
+| Home pilot: D1 Mini + MAX3232, on the ECO-LV since 26 Nov 2026 | Client: ESP32-S3 dev board + USB-A host port |
+|---|---|
+| ![D1 Mini master on perfboard](docs/img/home-d1mini-top.jpg) | ![ESP32-S3 master on perfboard](docs/img/client-esp32s3-top.jpg) |
 
 ## Build and flash
 
